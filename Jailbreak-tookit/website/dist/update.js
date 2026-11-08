@@ -1,0 +1,262 @@
+/* update.js — 版本角标与更新提醒（各章节前端独立运行，与 hub 解耦）。
+ * 远端唯一事实源是仓库根 versions.json（main 分支），raw.githubusercontent 优先、jsdelivr 镜像兜底；
+ * 无网络时静默降级为普通版本角标，点角标可手动重查。
+ * 测试钩子：localStorage["update.test.local"] / ["update.test.remote"] 可分别强制本地 / 远端版本号。
+ * 样式（.tupd-*）见同目录 styles.css。 */
+"use strict";
+
+(function () {
+  // ↓ 本章差异点：组件键（versions.json 的键）、CHANGELOG 路径、本地版本接口。
+  const COMPONENT = "jailbreak";
+  const CHANGELOG_PATH = "Jailbreak-tookit/CHANGELOG.md";
+  const VERSION_API = "api/version";
+  const VERSION_KEY = "version";
+  const LABEL = "越狱攻击实验台";
+
+  const REPO = "ZJU-TrustAID/trustllm-toolkit";
+  const TIMEOUT_MS = 5000;
+  const SOURCES = (path) => [
+    `https://raw.githubusercontent.com/${REPO}/main/${path}`,
+    `https://cdn.jsdelivr.net/gh/${REPO}@main/${path}`,
+  ];
+
+  let localVersion = "";
+  let latest = null;
+  let pill = null;
+
+  const esc = (value) => String(value).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function compareVersions(a, b) {
+    const parse = (v) => String(v).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const left = parse(a);
+    const right = parse(b);
+    for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+      const diff = (left[i] || 0) - (right[i] || 0);
+      if (diff) return diff;
+    }
+    return 0;
+  }
+
+  function hasUpdate() {
+    if (!latest || !localVersion) return false;
+    if (compareVersions(latest, localVersion) <= 0) return false;
+    const ignored = localStorage.getItem(`update.ignored.${COMPONENT}`);
+    if (ignored && compareVersions(latest, ignored) <= 0) return false;
+    return true;
+  }
+
+  async function fetchWithTimeout(url, timeoutMs) {
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response;
+  }
+
+  async function fetchLatestVersion() {
+    const forced = localStorage.getItem("update.test.remote");
+    if (forced) return forced;
+    for (const url of SOURCES("versions.json")) {
+      try {
+        const data = await (await fetchWithTimeout(url, TIMEOUT_MS)).json();
+        if (data && typeof data[COMPONENT] === "string" && data[COMPONENT]) return data[COMPONENT];
+      } catch (err) { /* 尝试下一个镜像 */ }
+    }
+    return null;
+  }
+
+  async function fetchChangelog() {
+    for (const url of SOURCES(CHANGELOG_PATH)) {
+      try {
+        return await (await fetchWithTimeout(url, TIMEOUT_MS * 2)).text();
+      } catch (err) { /* 尝试下一个镜像 */ }
+    }
+    throw new Error("unreachable");
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const box = document.createElement("textarea");
+    // 逐项 CSSOM 赋值而非 style 属性：部分章节 CSP 的 style-src 不允许行内样式。
+    box.style.position = "fixed";
+    box.style.left = "-999px";
+    box.style.opacity = "0";
+    box.value = text;
+    document.body.append(box);
+    box.select();
+    const ok = document.execCommand("copy");
+    box.remove();
+    if (!ok) throw new Error("copy failed");
+  }
+
+  function toast(message) {
+    document.querySelectorAll(".tupd-toast").forEach((node) => node.remove());
+    const node = document.createElement("div");
+    node.className = "tupd-toast";
+    node.textContent = message;
+    document.body.append(node);
+    setTimeout(() => node.remove(), 2600);
+  }
+
+  function renderPill() {
+    const outOfDate = hasUpdate();
+    pill.className = "tupd-pill" + (outOfDate ? " tupd-pill-update" : "");
+    pill.textContent = outOfDate ? `新版本 v${latest} · 查看` : `v${localVersion}`;
+    pill.title = outOfDate ? "点击查看更新日志" : "点击检查更新";
+  }
+
+  async function checkUpdate() {
+    latest = await fetchLatestVersion();
+    renderPill();
+    return latest;
+  }
+
+  async function onPillClick() {
+    if (hasUpdate()) {
+      openModal();
+      return;
+    }
+    toast("正在检查更新…");
+    const found = await checkUpdate();
+    if (found && hasUpdate()) openModal();
+    else if (found) toast("已是最新版本");
+    else toast("检查更新失败（无网络或 GitHub 不可达）");
+  }
+
+  /* 极简安全渲染：先整体转义，再仅识别标题 / 列表 / 加粗 / 行内代码 / 链接。 */
+  function inlineMd(text) {
+    return esc(text)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  }
+
+  function mdToHtmlLight(markdown) {
+    const lines = String(markdown).replace(/\r\n/g, "\n").split("\n");
+    const html = [];
+    let inList = false;
+    const closeList = () => { if (inList) { html.push("</ul>"); inList = false; } };
+    for (const line of lines) {
+      const heading = line.match(/^(#{1,4})\s+(.*)$/);
+      if (heading) {
+        closeList();
+        html.push(`<div class="tupd-h">${inlineMd(heading[2])}</div>`);
+        continue;
+      }
+      const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+      if (bullet) {
+        if (!inList) { html.push("<ul>"); inList = true; }
+        html.push(`<li>${inlineMd(bullet[1])}</li>`);
+        continue;
+      }
+      closeList();
+      if (line.trim() === "") continue;
+      html.push(`<p>${inlineMd(line.trim())}</p>`);
+    }
+    closeList();
+    return html.join("\n");
+  }
+
+  function button(label, onClick) {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = "tupd-btn";
+    node.textContent = label;
+    node.addEventListener("click", onClick);
+    return node;
+  }
+
+  function openModal() {
+    document.querySelectorAll(".tupd-mask").forEach((node) => node.remove());
+    const mask = document.createElement("div");
+    mask.className = "tupd-mask";
+    mask.addEventListener("click", (event) => { if (event.target === mask) mask.remove(); });
+
+    const head = document.createElement("div");
+    head.className = "tupd-head";
+    const title = document.createElement("h3");
+    title.textContent = `${LABEL} · 更新`;
+    const closeX = document.createElement("button");
+    closeX.type = "button";
+    closeX.className = "tupd-close";
+    closeX.textContent = "×";
+    closeX.addEventListener("click", () => mask.remove());
+    head.append(title, closeX);
+
+    const body = document.createElement("div");
+    body.className = "tupd-body";
+    const line = document.createElement("p");
+    line.innerHTML = `当前版本 <strong>v${esc(localVersion)}</strong> → 最新版本 `
+      + `<strong class="tupd-warn">v${esc(latest)}</strong>`;
+    const hint = document.createElement("p");
+    hint.className = "tupd-muted";
+    hint.innerHTML = '更新方式：在仓库目录执行 <code>git pull</code>（依赖有变化时按 README 重装）。以下为更新日志：';
+    const log = document.createElement("div");
+    log.className = "tupd-log tupd-muted";
+    log.textContent = "更新日志加载中…";
+    body.append(line, hint, log);
+
+    const foot = document.createElement("div");
+    foot.className = "tupd-foot";
+    const github = document.createElement("a");
+    github.className = "tupd-btn";
+    github.href = `https://github.com/${REPO}/releases`;
+    github.target = "_blank";
+    github.rel = "noopener";
+    github.textContent = "GitHub Releases ↗";
+    foot.append(
+      github,
+      button("复制更新命令", () => {
+        copyText("git pull")
+          .then(() => toast("已复制 git pull 命令，在仓库目录执行即可更新"))
+          .catch(() => toast("复制失败，请手动执行：git pull"));
+      }),
+      button("忽略此版本", () => {
+        localStorage.setItem(`update.ignored.${COMPONENT}`, latest);
+        renderPill();
+        mask.remove();
+        toast("已忽略该版本，出现更新的版本时会再次提醒");
+      }),
+      button("关闭", () => mask.remove()),
+    );
+
+    const modal = document.createElement("div");
+    modal.className = "tupd-modal";
+    modal.addEventListener("click", (event) => event.stopPropagation());
+    modal.append(head, body, foot);
+    mask.append(modal);
+    document.body.append(mask);
+
+    fetchChangelog().then((text) => {
+      log.className = "tupd-log";
+      log.innerHTML = mdToHtmlLight(text);
+    }).catch(() => {
+      log.textContent = "更新日志加载失败（无网络或 GitHub 不可达）。";
+    });
+  }
+
+  async function init() {
+    try {
+      const data = await (await fetch(VERSION_API, { cache: "no-store" })).json();
+      localVersion = String((data && data[VERSION_KEY]) || "");
+    } catch (err) {
+      localVersion = "";
+    }
+    // 测试钩子：强制本地版本号（须放在 API 取值之后才能生效于离线场景）。
+    const forcedLocal = localStorage.getItem("update.test.local");
+    if (forcedLocal) localVersion = forcedLocal;
+    // 后端未上报版本（重启前的旧版后端进程）时不渲染角标，避免出现残缺的「v」。
+    if (!localVersion) return;
+
+    pill = document.createElement("button");
+    pill.type = "button";
+    pill.addEventListener("click", onPillClick);
+    renderPill();
+    document.body.append(pill);
+    checkUpdate();
+  }
+
+  init();
+})();

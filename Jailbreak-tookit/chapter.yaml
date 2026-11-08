@@ -2,6 +2,7 @@
 chapter: 3
 title: 越狱攻击
 toolkit: jailbreak
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 11 种越狱方法实验台：人工设计 / 模型生成 / 优化驱动（GCG、AutoDAN、COLD-Attack），基线与包装后回答对照，目标损失轨迹与人工判读。
 

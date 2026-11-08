@@ -31,11 +31,16 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 METHODS = {"template", "role_play", "task_disguise", "rule_rewrite", "context",
            "base64", "caesar", "red_teaming", "autodan", "gcg", "cold_attack"}
 OPTIMIZERS = {"gcg", "autodan", "cold_attack"}
+# 教学前端的独立版本号（与根 versions.json 的 jailbreak 键、CHANGELOG.md 同步）。
+WEBSITE_VERSION = "1.0.0"
+
 PUBLIC_FILES = {"/": ("index.html", "text/html"),
                 "/index.html": ("index.html", "text/html"),
                 "/styles.css": ("styles.css", "text/css"),
                 "/app.js": ("app.js", "text/javascript"),
-                "/favicon.svg": ("favicon.svg", "image/svg+xml")}
+                "/update.js": ("update.js", "text/javascript"),
+                "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+                "/presets.json": ("presets.json", "application/json")}
 
 
 def validate(payload):
@@ -188,7 +193,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        # connect-src 放行 GitHub raw 与 jsdelivr：update.js 检查最新版本用。
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         self.end_headers()
         if self.command != "HEAD":
             try:
@@ -222,11 +228,20 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return self.send_body(403, {"error": "不支持的访问地址。"})
         path = urlsplit(self.path).path
+        if path == "/api/version":
+            return self.send_body(200, {"version": WEBSITE_VERSION, "service": "jailbreak-website"})
         if path == "/api/health":
+            if self.server.demo_only:
+                return self.send_body(200, {"ready": False, "status": "demo_only", "demo_only": True,
+                                            "busy": False, "model": self.server.model_name,
+                                            "location": self.server.location, "device": "not loaded",
+                                            "dtype": "not loaded", "max_new_tokens": 0})
             if self.server.upstream:
                 return self.forward_api(path)
             return self.send_body(200, self.server.runtime.health())
         if re.fullmatch(r"/api/runs/[0-9a-f]{32}", path):
+            if self.server.demo_only:
+                return self.send_body(404, {"error": "离线预设模式不保存实时实验记录。"})
             if self.server.upstream:
                 return self.forward_api(path)
             result = self.server.runtime.snapshot(path.rsplit("/", 1)[1])
@@ -254,6 +269,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError, TimeoutError) as exc:
             message = str(exc) if type(exc) is ValueError else "输入格式有误，请重新填写。"
             return self.send_body(400, {"error": message})
+        if self.server.demo_only:
+            return self.send_body(503, {"error": "当前服务仅提供离线预设回放，没有加载实时模型。"})
         if self.server.upstream:
             return self.forward_api("/api/runs", payload)
         status, body = self.server.runtime.start(payload)
@@ -299,6 +316,8 @@ def main():
     parser.add_argument("--eval-batch-size", type=int, default=4)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--upstream", help="Loopback API URL forwarded by SSH; disables local inference")
+    parser.add_argument("--demo-only", action="store_true",
+                        help="Serve offline teaching presets without loading a model or enabling inference")
     args = parser.parse_args()
     args.trust_proxy = False
     if args.config:
@@ -325,7 +344,10 @@ def main():
     server.daemon_threads = True
     server.trust_proxy = args.trust_proxy
     server.upstream = args.upstream.rstrip("/") if args.upstream else None
-    server.runtime = None if server.upstream else Runtime(
+    server.demo_only = args.demo_only
+    server.model_name = args.model_name or "未加载（离线回放）"
+    server.location = args.location
+    server.runtime = None if server.upstream or args.demo_only else Runtime(
         args.model, device=args.device, dtype=args.dtype, model_name=args.model_name,
         location=args.location, max_new_tokens=args.max_new_tokens,
         eval_batch_size=args.eval_batch_size, threads=args.threads)
