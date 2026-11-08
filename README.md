@@ -36,6 +36,23 @@ python hub/start.py            # http://127.0.0.1:8680
 
 不需要固定路径。总览页选「本地路径」后填写任意绝对路径即可，例如 `/data2/models/Qwen2.5-7B-Instruct`；hub 会校验模型目录完整性。若希望统一管理，可放 `models/`（已加入忽略列表），但纯属约定而非要求。
 
+## 版本与更新
+
+每个组件有**独立的版本号、独立更新**：hub 显示在页面右上角，各章前端显示在右下角，首发均为 v1.0.0，之后只动发生变化的部分。仓库根的 [`versions.json`](versions.json) 记录各组件当前发布版本；各组件目录内有各自的 `CHANGELOG.md`。
+
+前端页面会静默检查 GitHub 上的最新版本（`raw.githubusercontent.com`，失败自动回退 jsdelivr 镜像；部署机器不需要外网，只要浏览者能上网即可）。发现新版本时对应角标高亮提醒：点开可查看该组件的更新日志，一键复制 `git pull` 命令、跳转 GitHub Releases，或忽略该版本（之后仅当出现更新的版本才会再次提醒）。
+
+**发布新版本（维护者）**——在**一次提交**内完成以下改动，然后打 tag `<组件>-vX.Y.Z`（如 `hallucination-v1.0.1`）：
+
+1. 改该组件的版本常量并保持同步：
+   - hub：`hub/src/trustllm_hub/_version.py` + `hub/pyproject.toml`
+   - hallucination：`hallucination/pyproject.toml` + `hallucination/src/hallucination/_version.py` + `web_demo/server.py` 的 `DEMO_VERSION`
+   - jailbreak（教学前端）：`Jailbreak-tookit/website/server.py` 的 `WEBSITE_VERSION`
+   - alignment：`alignment_toolkit/pyproject.toml` + `src/alignment_toolkit/__init__.py`
+   - guardrail：`guardrail_toolkit/pyproject.toml` + `src/guardrail_toolkit/__init__.py`
+2. 在该组件目录的 `CHANGELOG.md` 增加版本条目；
+3. 该组件 `chapter.yaml` 的 `version:` 字段与根 `versions.json` 对应键同步为同一版本号。
+
 ## 仓库结构
 
 ```text

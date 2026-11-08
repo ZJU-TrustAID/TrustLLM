@@ -2,6 +2,7 @@
 chapter: 7
 title: 文本水印
 toolkit: marksec
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: MarkSec 文本水印实验台：KGW / Unigram 水印生成、LLMP 改写攻击与 z 分数检测（token 级绿/红着色）。
 
