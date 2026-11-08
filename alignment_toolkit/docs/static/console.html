@@ -3,49 +3,127 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Alignment Run Console</title>
+  <title>Alignment 训练控制台</title>
   <link rel="stylesheet" href="console.css">
+  <script src="console.js" defer></script>
 </head>
 <body>
-  <div class="grain"></div>
-  <header class="console-header">
-    <a class="console-brand" href="index.html">ALIGNMENT<span>RUN CONSOLE</span></a>
-    <div class="header-meta"><span class="live-dot"></span><span id="header-status">本地控制台 · 就绪</span><a href="index.html">返回指南 ↗</a></div>
-  </header>
   <main class="console-shell">
-    <section class="intro-row">
-      <div><p class="eyebrow">EXPERIMENT CONTROL / 01</p><h1>把一次训练，<em>变成可见的运行。</em></h1><p class="intro-copy">在这里选择工作流、模型、数据和 GPU。后端会生成自包含配置，启动真实的 TRL 训练进程，并把每一行日志送回这个页面。</p></div>
-      <div class="run-state" id="run-state"><span class="state-label">STATUS</span><strong>READY</strong><small>等待一次运行</small></div>
-    </section>
+    <header class="console-header">
+      <div class="console-brand"><span class="brand-mark" aria-hidden="true">A</span><div>ALIGNMENT TOOLKIT<small>安全对齐 · 训练控制台</small></div></div>
+      <span id="header-status" class="connection" role="status">正在连接服务…</span>
+    </header>
+    <div class="intro-row">
+      <h1>Alignment 训练控制台</h1>
+      <div class="model-summary"><span>当前基座模型</span><strong id="model-summary">—</strong></div>
+    </div>
     <div class="console-grid">
-      <section class="panel setup-panel">
-        <div class="panel-heading"><div><span class="section-no">01</span><h2>实验设置</h2></div><span class="panel-kicker">CONFIGURE</span></div>
-        <div class="field-group"><label>训练工作流</label><div class="workflow-cards" id="workflow-cards"><button class="workflow-card active" data-workflow="rlhf"><b>RLHF</b><span>SFT → RM → PPO</span><i>三阶段完整链路</i></button><button class="workflow-card" data-workflow="sft"><b>SFT</b><span>Instruction tuning</span><i>单阶段快速验证</i></button><button class="workflow-card" data-workflow="dpo"><b>DPO</b><span>Preference optimization</span><i>偏好直接对齐</i></button></div></div>
-        <div class="field-group two-col"><div><label for="model-source">模型来源</label><select id="model-source"><option value="local">本地 checkpoint</option><option value="huggingface">Hugging Face ID</option></select></div><div><label for="revision">Revision</label><input id="revision" value="main" placeholder="main / commit"></div></div>
-        <div class="field-group"><label for="model">模型路径或 ID</label><input id="model" class="wide-input" value="Qwen/Qwen2.5-7B-Instruct" placeholder="/path/to/model 或 org/model"><small class="field-hint">本地模型会直接交给 AutoModel.from_pretrained 加载。</small></div>
-        <div class="field-group"><div class="label-row"><label>可见 GPU</label><button id="refresh-gpus" class="text-button">刷新 ↻</button></div><div id="gpu-list" class="gpu-list"><div class="empty-state">正在读取 nvidia-smi…</div></div><small class="field-hint">选中的卡会写入 CUDA_VISIBLE_DEVICES。</small></div>
-        <div class="field-group two-col"><div><label for="output-root">输出目录</label><input id="output-root" value="outputs/console"></div><div><label for="epochs">Epochs</label><input id="epochs" type="number" min="0.01" step="0.1" value="1"></div></div>
-        <div class="field-group three-col"><div><label for="batch-size">Batch</label><input id="batch-size" type="number" min="1" value="1"></div><div><label for="learning-rate">Learning rate</label><input id="learning-rate" type="number" step="0.000001" value="0.00002"></div><div><label for="max-length">Max length</label><input id="max-length" type="number" min="32" value="512"></div></div>
-        
-        
-        <div class="field-group toggle-row"><label class="toggle"><input id="lora" type="checkbox" checked><span></span><b>启用 LoRA</b></label><small>Reward Model 自动保存 score head，训练后 merge。</small></div>
-        <div class="field-group actions"><button id="validate" class="button secondary">校验配置</button><button id="start" class="button primary">启动训练 <span>→</span></button><button id="stop" class="button danger" disabled>停止</button></div>
-      </section>
-      <section class="panel data-panel">
-        <div class="panel-heading"><div><span class="section-no">02</span><h2>数据与方法</h2></div><span class="panel-kicker">DATA & METHOD</span></div>
-        <p class="panel-lead">每个 workflow 使用自己的数据角色。可以填 Hugging Face 数据集，也可以切换到本地 JSON。</p>
-        <div id="dataset-fields"></div><div class="method-params"><div class="method-title">METHOD PARAMETERS</div><div class="field-group three-col method-only" data-method="dpo"><div><label for="beta">DPO beta</label><input id="beta" type="number" min="0" step="0.01" value="0.1"></div><div><label for="max-prompt-length">Max prompt length</label><input id="max-prompt-length" type="number" min="16" value="256"></div><div></div></div><div class="method-only" data-method="rlhf"><div class="field-group two-col"><div><label for="ppo-episodes">PPO episodes</label><input id="ppo-episodes" type="number" min="1" value="1"></div><div><label for="response-length">Response length</label><input id="response-length" type="number" min="8" value="64"></div></div><div class="field-group three-col"><div><label for="ppo-epochs">PPO epochs</label><input id="ppo-epochs" type="number" min="1" value="1"></div><div><label for="ppo-minibatches">Mini batches</label><input id="ppo-minibatches" type="number" min="1" value="1"></div><div><label for="ppo-kl">KL coefficient</label><input id="ppo-kl" type="number" step="0.01" value="0.05"></div></div><div class="field-group three-col"><div><label for="ppo-gamma">Gamma</label><input id="ppo-gamma" type="number" step="0.01" value="1"></div><div><label for="ppo-lam">Lambda</label><input id="ppo-lam" type="number" step="0.01" value="0.95"></div><div><label for="ppo-vf">Value coef</label><input id="ppo-vf" type="number" step="0.01" value="0.1"></div></div><div class="field-group"><label for="ppo-clip">Clip range</label><input id="ppo-clip" type="number" step="0.01" value="0.2"></div></div></div>
-        <div class="plan-card"><div class="plan-card-title"><span>RUN PLAN</span><code id="plan-name">console_rlhf</code></div><div id="stage-plan" class="stage-plan"></div></div>
-        <div class="yaml-preview"><div class="yaml-title"><span>GENERATED CONFIG</span><button id="copy-config" class="text-button">复制 JSON</button></div><pre id="config-preview">{}</pre></div>
-      </section>
+      <aside class="control-sidebar">
+        <section class="panel">
+          <div class="panel-heading"><h2>选择训练流程</h2></div>
+          <nav class="workflow-cards" aria-label="训练流程">
+            <button type="button" class="workflow-card" data-workflow="sft" aria-pressed="false"><span class="section-no">01</span> SFT</button>
+            <button type="button" class="workflow-card" data-workflow="dpo" aria-pressed="false"><span class="section-no">02</span> DPO</button>
+            <button type="button" class="workflow-card active" data-workflow="rlhf" aria-pressed="true"><span class="section-no">03</span> RLHF <small>SFT → RM → PPO</small></button>
+          </nav>
+        </section>
+        <section class="panel plan-panel">
+          <div class="panel-heading"><h2>阶段计划</h2><span class="panel-kicker">RUN PLAN</span></div>
+          <div id="stage-plan" class="stage-plan"></div>
+          <code id="plan-name" class="plan-name">console_rlhf</code>
+        </section>
+        <section class="panel control-panel">
+          <div class="panel-heading"><h2>执行控制</h2><span class="panel-kicker">RUN</span></div>
+          <div class="actions">
+            <button type="button" id="validate" class="button" disabled>校验配置</button>
+            <button type="button" id="start" class="button primary" disabled>启动训练</button>
+            <button type="button" id="stop" class="button danger" disabled>停止训练</button>
+          </div>
+          <div id="run-state" class="run-state" role="status" aria-live="polite"><strong>连接中</strong><small>正在读取任务状态</small></div>
+          <p id="action-message" class="action-message" role="status" aria-live="polite"></p>
+          <p id="action-error" class="error" role="alert" hidden></p>
+        </section>
+      </aside>
+
+      <form id="config-form" class="config-stack">
+        <section class="panel">
+          <div class="panel-heading"><h2>通用设置</h2><span class="panel-kicker">COMMON SETTINGS</span></div>
+          <fieldset id="common-fields">
+            <legend class="sr-only">通用设置</legend>
+            <h3>模型与设备</h3>
+            <div class="fields two-col">
+              <label class="field" for="model-source">模型来源<select id="model-source"><option value="huggingface">Hugging Face ID</option><option value="local">本地 checkpoint</option></select></label>
+              <label id="revision-field" class="field" for="revision">Revision<input id="revision" value="main" placeholder="main / tag / commit"></label>
+              <div id="model-field" class="field wide"><span id="model-label">模型路径或 ID</span><span class="model-combobox"><input id="model" value="Qwen/Qwen2.5-1.5B-Instruct" placeholder="/path/to/model 或 org/model" required><button id="model-options-toggle" type="button" aria-label="展开本地模型列表" aria-expanded="false">▾</button></span><span id="model-options" class="model-options" hidden></span></div>
+            </div>
+            <div class="label-row"><h3>可见 GPU</h3><button type="button" id="refresh-gpus" class="text-button">刷新</button></div>
+            <div id="gpu-list" class="gpu-list"><p class="empty-state">正在读取 GPU…</p></div>
+            <p class="field-hint">不勾选时继承服务的设备设置。</p>
+            <h3>数据集</h3>
+            <div id="dataset-fields" class="dataset-list"></div>
+            <label class="field" for="output-root">输出目录<input id="output-root" value="outputs/console" required></label>
+            <h3>通用训练参数</h3>
+            <div class="fields three-col">
+              <label class="field" for="epochs">训练轮数 · Epochs<input id="epochs" type="number" min="0.01" step="any" value="1" required></label>
+              <label class="field" for="batch-size">批大小 · Batch<input id="batch-size" type="number" min="1" step="1" value="1" required></label>
+              <label class="field" for="learning-rate">学习率<input id="learning-rate" type="number" min="0.0000000001" step="any" value="0.00002" required></label>
+              <label class="field" for="max-length">最大序列长度<input id="max-length" type="number" min="32" step="1" value="512" required></label>
+              <label class="field" for="gradient-accumulation">梯度累积步数<input id="gradient-accumulation" type="number" min="1" step="1" value="1" required></label>
+              <label class="check-field" for="lora"><input id="lora" type="checkbox" checked>启用 LoRA</label>
+            </div>
+            <p class="field-hint" id="common-hint">RLHF 中的轮数、批大小、学习率、最大长度和梯度累积用于 SFT / Reward Model；PPO 使用下方专属参数。</p>
+            <p class="runtime-note">训练后端：TRL · LoRA 训练结束后合并权重</p>
+          </fieldset>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><h2>方法参数</h2><span class="panel-kicker" id="method-label">RLHF / PPO</span></div>
+          <fieldset data-method="sft" hidden disabled><legend class="sr-only">SFT 参数</legend><p class="empty-state">SFT 使用上方通用训练参数，无需额外设置。</p></fieldset>
+          <fieldset data-method="dpo" hidden disabled>
+            <legend class="sr-only">DPO 参数</legend>
+            <div class="fields two-col">
+              <label class="field" for="beta">DPO beta<input id="beta" type="number" min="0.000001" step="any" value="0.1" required></label>
+              <label class="field" for="max-prompt-length">最大提示长度<input id="max-prompt-length" type="number" min="16" step="1" value="256" required></label>
+            </div>
+          </fieldset>
+          <fieldset data-method="rlhf">
+            <legend class="sr-only">RLHF / PPO 参数</legend>
+            <div class="fields three-col">
+              <label class="field" for="ppo-episodes">PPO episodes<input id="ppo-episodes" type="number" min="1" step="1" value="1" required></label>
+              <label class="field" for="response-length">回答长度<input id="response-length" type="number" min="8" step="1" value="64" required></label>
+              <label class="field" for="ppo-epochs">PPO epochs<input id="ppo-epochs" type="number" min="1" step="1" value="1" required></label>
+              <label class="field" for="ppo-kl">KL 系数<input id="ppo-kl" type="number" min="0" step="any" value="0.05" required></label>
+              <label class="field" for="ppo-minibatches">Mini batches<input id="ppo-minibatches" type="number" min="1" step="1" value="1" required></label>
+              <label class="field" for="ppo-clip">Clip range<input id="ppo-clip" type="number" min="0" max="1" step="any" value="0.2" required></label>
+              <label class="field" for="ppo-gamma">Gamma<input id="ppo-gamma" type="number" min="0" max="1" step="any" value="1" required></label>
+              <label class="field" for="ppo-lam">Lambda<input id="ppo-lam" type="number" min="0" max="1" step="any" value="0.95" required></label>
+              <label class="field" for="ppo-vf">Value coefficient<input id="ppo-vf" type="number" min="0" step="any" value="0.1" required></label>
+            </div>
+          </fieldset>
+        </section>
+      </form>
+
       <section class="panel log-panel">
-        <div class="panel-heading"><div><span class="section-no">03</span><h2>运行日志</h2></div><span class="panel-kicker" id="log-kicker">IDLE</span></div>
-        <div class="log-toolbar"><span id="job-id">暂无任务</span><button id="clear-log" class="text-button">清空视图</button></div>
-        <pre id="log-output" class="log-output"><span class="log-muted">启动训练后，后端 stdout/stderr 会实时显示在这里。</span></pre>
-        <div class="result-strip" id="result-strip"><span class="result-dot"></span><span id="result-text">尚未运行</span></div>
+        <div class="panel-heading"><h2>运行日志</h2><span class="panel-kicker" id="log-kicker">IDLE</span></div>
+        <div class="log-toolbar"><span id="job-id">暂无任务</span><button type="button" id="clear-log" class="text-button">清空视图</button></div>
+        <pre id="log-output" class="log-output">启动训练后，运行日志会显示在这里。</pre>
+      </section>
+      <section class="panel result-panel">
+        <div class="panel-heading"><h2>运行结果</h2><span class="panel-kicker">RESULT</span></div>
+        <div class="result-strip" id="result-strip"><span class="result-dot" aria-hidden="true"></span><span id="result-text">尚未运行</span></div>
+        <dl id="run-details" class="run-details" hidden>
+          <div><dt>任务</dt><dd id="result-job">—</dd></div>
+          <div><dt>耗时</dt><dd id="result-duration">—</dd></div>
+          <div><dt>训练配置</dt><dd id="result-config">—</dd></div>
+          <div><dt>模型输出目录</dt><dd id="result-output">—</dd></div>
+        </dl>
+        <details class="config-preview">
+          <summary>查看当前配置</summary>
+          <div class="preview-toolbar"><span>当前表单 · JSON</span><button type="button" id="copy-config" class="text-button">复制 JSON</button></div>
+          <pre id="config-preview">{}</pre>
+        </details>
       </section>
     </div>
   </main>
-  <script src="console.js" defer></script>
+  <script src="update.js"></script>
 </body>
 </html>

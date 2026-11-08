@@ -1,184 +1,318 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 let workflow = 'rlhf';
-let gpus = [];
-let pollTimer;
+let hubModels = [];
+let localModelsLoaded = false;
+let job = {status: 'idle'};
+let connected = false;
+let pending = false;
+let refreshing = false;
+let requestVersion = 0;
 let logOffset = 0;
-
-const defaults = {
+let logJobId = null;
+const datasets = {
   sft: {id: 'HuggingFaceH4/ultrachat_200k', split: 'train_sft', type: 'huggingface'},
   preference: {id: 'HuggingFaceH4/ultrafeedback_binarized', split: 'train_prefs', type: 'huggingface'},
   prompts: {id: 'HuggingFaceH4/ultrachat_200k', split: 'train_gen', type: 'huggingface'},
 };
-
+const stages = {
+  sft: [['SFT', 'instruction tuning']],
+  dpo: [['DPO', 'preference optimization']],
+  rlhf: [['SFT', 'instruction tuning'], ['Reward Model', 'preference scoring'], ['PPO', 'policy optimization']],
+};
+const labels = {idle: '尚未运行', running: '训练中', stopping: '正在停止', succeeded: '训练完成', failed: '训练失败', stopped: '已停止'};
+const descriptions = {idle: '配置就绪后可启动训练', running: '正在接收训练日志', stopping: '等待训练进程退出后可重新启动', succeeded: '训练进程正常结束', failed: '请查看运行日志', stopped: '可重新启动训练'};
+function activeJob() { return ['running', 'stopping'].includes(job.status); }
+function locked() { return pending || !connected || activeJob(); }
+function errorMessage(message = '') {
+  $('action-error').textContent = message;
+  $('action-error').hidden = !message;
+}
+async function api(path, data) {
+  const response = await fetch(path, data === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || `请求失败：HTTP ${response.status}`);
+  return body;
+}
 function datasetRoles() {
-  if (workflow === 'sft') return [['sft', 'SFT / instruction']];
-  if (workflow === 'dpo') return [['preference', 'Preference / chosen · rejected']];
-  return [['sft', 'SFT / instruction'], ['preference', 'Reward Model / preference'], ['prompts', 'PPO / prompts']];
+  return workflow === 'sft' ? [['sft', 'SFT · 指令数据集']] : workflow === 'dpo'
+    ? [['preference', 'DPO · 偏好数据集']]
+    : [['sft', 'SFT · 指令数据集'], ['preference', 'Reward Model · 偏好数据集'], ['prompts', 'PPO · 提示数据集']];
 }
-
 function renderDatasets() {
-  $('dataset-fields').innerHTML = datasetRoles().map(([key, label]) => {
-    const item = defaults[key];
-    return `<div class="dataset-card"><h3>${label}</h3><div class="dataset-fields"><input data-dataset="${key}" data-field="id" value="${item.id}" placeholder="Hugging Face ID 或本地 JSON 路径"><select data-dataset="${key}" data-field="type"><option value="huggingface">Hugging Face</option><option value="json">本地 JSON</option></select><input data-dataset="${key}" data-field="split" value="${item.split}" placeholder="split"><span></span></div></div>`;
+  $('dataset-fields').innerHTML = datasetRoles().map(([key, title]) => {
+    const item = datasets[key];
+    return `<div class="dataset-card"><h3>${title}</h3><div class="dataset-fields">
+      <label class="field">数据源<input data-dataset="${key}" data-field="id" value="${esc(item.id)}" placeholder="Hugging Face ID 或本地 JSON 路径" required></label>
+      <label class="field">来源<select data-dataset="${key}" data-field="type"><option value="huggingface">Hugging Face</option><option value="json">本地 JSON / JSONL</option></select></label>
+      <label class="field">Split<input data-dataset="${key}" data-field="split" value="${esc(item.split)}" required></label>
+    </div></div>`;
   }).join('');
-  document.querySelectorAll('[data-dataset][data-field="type"]').forEach(select => {
-    select.value = defaults[select.dataset.dataset].type;
-    select.addEventListener('change', () => {
-      const card = select.closest('.dataset-card');
-      const input = card.querySelector('[data-field="id"]');
-      input.placeholder = select.value === 'json' ? '/path/to/data.json' : 'Hugging Face dataset ID';
-    });
-  });
+  document.querySelectorAll('[data-dataset][data-field="type"]').forEach(select => { select.value = datasets[select.dataset.dataset].type; });
 }
-
-function renderPlan() {
-  const stages = workflow === 'sft' ? [['sft', 'SFT', 'instruction']] : workflow === 'dpo' ? [['dpo', 'DPO', 'preference']] : [['sft', 'SFT', 'instruction'], ['reward_model', 'Reward Model', 'preference'], ['ppo', 'PPO', 'prompts']];
-  $('plan-name').textContent = `console_${workflow}`;
-  $('stage-plan').innerHTML = stages.map((stage, i) => `<div class="stage-line"><span class="stage-index">0${i + 1}</span><b>${stage[1]}</b><span>${stage[2]}</span></div>`).join('');
-}
-
 function readDatasets() {
-  const result = {};
-  document.querySelectorAll('[data-dataset][data-field="id"]').forEach(input => {
-    const key = input.dataset.dataset;
-    const card = input.closest('.dataset-card');
-    const type = card.querySelector('[data-field="type"]').value;
-    const split = card.querySelector('[data-field="split"]').value;
-    result[key] = type === 'json' ? {type, path: input.value, split} : {type, id: input.value, split};
-  });
-  return result;
+  return Object.fromEntries(datasetRoles().map(([key]) => {
+    const item = datasets[key];
+    return [key, {type: item.type, split: item.split.trim(), [item.type === 'json' ? 'path' : 'id']: item.id.trim()}];
+  }));
 }
-
 function payload() {
-  return {
-    workflow,
-    model_source: $('model-source').value,
-    model: $('model').value.trim(),
+  const data = {
+    workflow, model_source: $('model-source').value, model: $('model').value.trim(),
     revision: $('revision').value.trim(),
     gpus: [...document.querySelectorAll('#gpu-list input:checked')].map(input => Number(input.value)),
-    output_root: $('output-root').value.trim(),
-    epochs: Number($('epochs').value),
-    batch_size: Number($('batch-size').value),
-    learning_rate: Number($('learning-rate').value),
-    max_length: Number($('max-length').value),
-    lora: $('lora').checked,
-    datasets: readDatasets(),
+    output_root: $('output-root').value.trim(), epochs: Number($('epochs').value),
+    batch_size: Number($('batch-size').value), learning_rate: Number($('learning-rate').value),
+    max_length: Number($('max-length').value), gradient_accumulation_steps: Number($('gradient-accumulation').value),
+    lora: $('lora').checked, datasets: readDatasets(),
   };
-  if (workflow === 'dpo') {
-    data.beta = Number($('beta').value);
-    data.max_prompt_length = Number($('max-prompt-length').value);
-  }
-  if (workflow === 'rlhf') {
-    data.ppo_episodes = Number($('ppo-episodes').value);
-    data.response_length = Number($('response-length').value);
-    data.ppo_epochs = Number($('ppo-epochs').value);
-    data.ppo_minibatches = Number($('ppo-minibatches').value);
-    data.ppo_kl = Number($('ppo-kl').value);
-    data.ppo_gamma = Number($('ppo-gamma').value);
-    data.ppo_lam = Number($('ppo-lam').value);
-    data.ppo_vf = Number($('ppo-vf').value);
-    data.ppo_clip = Number($('ppo-clip').value);
-  }
+  const methodFields = workflow === 'dpo'
+    ? {beta: 'beta', max_prompt_length: 'max-prompt-length'}
+    : workflow === 'rlhf' ? {
+      ppo_episodes: 'ppo-episodes', response_length: 'response-length', ppo_epochs: 'ppo-epochs',
+      ppo_minibatches: 'ppo-minibatches', ppo_kl: 'ppo-kl', ppo_gamma: 'ppo-gamma',
+      ppo_lam: 'ppo-lam', ppo_vf: 'ppo-vf', ppo_clip: 'ppo-clip',
+    } : {};
+  for (const [key, id] of Object.entries(methodFields)) data[key] = Number($(id).value);
   return data;
 }
-
 function showPreview() {
   $('config-preview').textContent = JSON.stringify(payload(), null, 2);
+  $('model-summary').textContent = $('model').value.trim() || '尚未选择模型';
 }
-
+function renderControls() {
+  const busy = locked();
+  $('start').disabled = busy;
+  $('validate').disabled = busy;
+  $('stop').disabled = pending || !connected || job.status !== 'running';
+  $('start').textContent = job.status === 'running' ? '训练中…' : '启动训练';
+  $('stop').textContent = job.status === 'stopping' ? '正在停止…' : '停止训练';
+  $('common-fields').disabled = busy;
+  document.querySelectorAll('[data-workflow]').forEach(button => { button.disabled = busy; });
+  document.querySelectorAll('[data-method]').forEach(fieldset => { fieldset.disabled = busy || fieldset.dataset.method !== workflow; });
+}
 function setWorkflow(next) {
   workflow = next;
-  document.querySelectorAll('[data-workflow]').forEach(button => button.classList.toggle('active', button.dataset.workflow === workflow));
-  document.querySelectorAll('[data-method]').forEach(group => group.classList.toggle('hidden', group.dataset.method !== workflow));
+  document.querySelectorAll('[data-workflow]').forEach(button => {
+    button.classList.toggle('active', button.dataset.workflow === workflow);
+    button.setAttribute('aria-pressed', String(button.dataset.workflow === workflow));
+  });
+  document.querySelectorAll('[data-method]').forEach(group => { group.hidden = group.dataset.method !== workflow; });
+  $('method-label').textContent = workflow === 'rlhf' ? 'RLHF / PPO' : workflow.toUpperCase();
+  $('common-hint').hidden = workflow !== 'rlhf';
+  $('plan-name').textContent = `console_${workflow}`;
+  $('stage-plan').innerHTML = stages[workflow].map(([title, detail], i) => `<div class="stage-line"><span class="stage-index">0${i + 1}</span><b>${title}</b><span>${detail}</span></div>`).join('');
   renderDatasets();
-  renderPlan();
+  renderControls();
   showPreview();
 }
-
 async function loadGpus() {
+  const selected = [...document.querySelectorAll('#gpu-list input:checked')].map(input => input.value);
+  const hadInputs = !!document.querySelector('#gpu-list input');
+  $('refresh-gpus').disabled = true;
   try {
-    const response = await fetch('api/gpus');
-    gpus = await response.json();
-    $('gpu-list').innerHTML = gpus.length ? gpus.map(gpu => `<label class="gpu-card selected"><input type="checkbox" value="${gpu.index}" checked><span><b>GPU ${gpu.index}</b><small>${gpu.name} · ${gpu.memory_free_mb} MiB free · ${gpu.utilization_gpu}% util</small></span></label>`).join('') : '<div class="empty-state">未检测到 NVIDIA GPU</div>';
-    document.querySelectorAll('#gpu-list input').forEach(input => input.addEventListener('change', () => { input.closest('.gpu-card').classList.toggle('selected', input.checked); showPreview(); }));
+    const gpus = await api('api/gpus');
+    $('gpu-list').innerHTML = gpus.length ? gpus.map(gpu => {
+      const checked = hadInputs ? selected.includes(String(gpu.index)) : false;
+      return `<label class="gpu-card ${checked ? 'selected' : ''}"><input type="checkbox" value="${esc(gpu.index)}" ${checked ? 'checked' : ''}><span><b>GPU ${esc(gpu.index)} · ${esc(gpu.name)}</b><small>空闲 ${esc(gpu.memory_free_mb)} MiB · 使用率 ${esc(gpu.utilization_gpu)}%</small></span></label>`;
+    }).join('') : '<p class="empty-state">未检测到 NVIDIA GPU</p>';
+  } catch {
+    $('gpu-list').textContent = 'GPU 查询失败，请检查 nvidia-smi。';
+  } finally {
+    $('refresh-gpus').disabled = false;
     showPreview();
-  } catch (error) {
-    $('gpu-list').innerHTML = '<div class="empty-state">GPU 查询失败，请确认 nvidia-smi 可用</div>';
   }
 }
-
-function setStatus(status, detail = '') {
-  const label = status.toUpperCase();
+function renderJob() {
+  const label = labels[job.status] || job.status;
   $('run-state').querySelector('strong').textContent = label;
-  $('run-state').querySelector('small').textContent = detail || ({idle: '等待一次运行', running: '训练进程正在运行', succeeded: '训练已完成', failed: '训练进程失败', stopped: '训练已停止'}[status] || '');
-  $('header-status').textContent = `本地控制台 · ${label}`;
-  $('log-kicker').textContent = label;
-  $('result-strip').className = `result-strip ${status}`;
-  $('result-text').textContent = detail || ({idle: '尚未运行', running: '正在接收后端日志', succeeded: '训练完成，checkpoint 已保存', failed: '训练失败，请查看日志', stopped: '训练已停止'}[status] || '');
-  $('start').disabled = status === 'running';
-  $('stop').disabled = status !== 'running';
+  $('run-state').querySelector('small').textContent = descriptions[job.status] || '';
+  $('header-status').textContent = connected ? `本地控制台 · ${label}` : '服务连接中断 · 正在重试';
+  $('log-kicker').textContent = job.status.toUpperCase();
+  $('result-strip').className = `result-strip ${job.status}`;
+  $('result-text').textContent = `${label}${job.return_code == null ? '' : ` · 退出码 ${job.return_code}`}`;
+  $('job-id').textContent = job.id ? `${job.id} · ${(job.workflow || '').toUpperCase()} · GPU ${job.gpus?.join(', ') || '继承环境'}` : '暂无任务';
+  $('run-details').hidden = !job.id;
+  $('result-job').textContent = job.id || '—';
+  const elapsed = job.started_at ? Math.max(0, Math.floor((job.finished_at || Date.now() / 1000) - job.started_at)) : 0;
+  $('result-duration').textContent = `${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒`;
+  $('result-config').textContent = job.config_path || '—';
+  $('result-output').textContent = job.output_dir ? `${job.output_dir}${job.status === 'succeeded' ? '' : '（计划目录）'}` : '—';
+  renderControls();
 }
-
 async function refreshStatus() {
-  const status = await fetch('api/train/status').then(response => response.json());
-  setStatus(status.status, status.return_code === null || status.return_code === undefined ? '' : `return code ${status.return_code}`);
-  $('job-id').textContent = status.id ? `${status.id} · GPU ${status.gpus?.join(', ') || 'default'}` : '暂无任务';
-  const logResponse = await fetch(`api/train/logs?offset=${logOffset}`).then(response => response.json());
-  if (logResponse.lines?.length) {
-    const output = $('log-output');
-    if (logOffset === 0) output.textContent = '';
-    output.textContent += `${logResponse.lines.join('\n')}\n`;
-    output.scrollTop = output.scrollHeight;
-    logOffset = logResponse.next_offset;
-  }
-}
-
-async function validate() {
-  const response = await fetch('api/train/validate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload())});
-  const body = await response.json();
-  if (!response.ok) throw Error(body.error || '配置校验失败');
-  $('result-text').textContent = '配置通过解析和阶段引用校验';
-}
-
-async function start() {
-  logOffset = 0;
-  $('log-output').textContent = '';
+  if (pending || refreshing) return;
+  refreshing = true;
+  const version = requestVersion;
   try {
-    const response = await fetch('api/train/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload())});
-    const body = await response.json();
-    if (!response.ok) throw Error(body.error || '启动失败');
-    setStatus('running');
-    $('job-id').textContent = `${body.id} · GPU ${body.gpus?.join(', ') || 'default'}`;
+    const next = await api('api/train/status');
+    // A start/stop request may have begun while the status request was in flight.
+    if (pending || version !== requestVersion) return;
+    job = next;
+    connected = true;
+    if (job.id !== logJobId) {
+      logJobId = job.id;
+      logOffset = 0;
+      $('log-output').textContent = job.id ? '' : '启动训练后，运行日志会显示在这里。';
+    }
+    renderJob();
+    const response = await api(`api/train/logs?offset=${logOffset}`);
+    if (pending || version !== requestVersion || response.job_id !== logJobId) return;
+    if (response.lines?.length) {
+      $('log-output').textContent += `${response.lines.join('\n')}\n`;
+      $('log-output').scrollTop = $('log-output').scrollHeight;
+    }
+    logOffset = response.next_offset;
+  } catch {
+    if (version !== requestVersion) return;
+    connected = false;
+    renderJob();
+  } finally { refreshing = false; }
+}
+async function perform(action) {
+  if (pending || !connected || (action === 'stop' ? job.status !== 'running' : activeJob())) return;
+  if (action !== 'stop' && !$('config-form').reportValidity()) return;
+  pending = true;
+  requestVersion += 1;
+  renderControls();
+  errorMessage();
+  $('action-message').textContent = {start: '正在启动训练…', stop: '正在请求停止…', validate: '正在校验配置…'}[action];
+  try {
+    const result = await api(`api/train/${action}`, action === 'stop' ? {} : payload());
+    if (action === 'validate') {
+      $('action-message').textContent = `配置校验通过 · ${result.stages.length} 个阶段`;
+    } else {
+      job = result;
+      $('action-message').textContent = '';
+      if (job.id !== logJobId) {
+        logJobId = job.id;
+        logOffset = 0;
+        $('log-output').textContent = '';
+      }
+      renderJob();
+    }
   } catch (error) {
-    setStatus('failed', error.message);
+    errorMessage(error.message);
+    $('action-message').textContent = '';
+    // A lost HTTP response does not prove the process failed to start or stop.
+    connected = false;
+  } finally {
+    pending = false;
+    renderJob();
+    await refreshStatus();
   }
 }
-
-async function stop() { await fetch('api/train/stop', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); await refreshStatus(); }
-
-document.querySelectorAll('[data-workflow]').forEach(button => button.addEventListener('click', () => setWorkflow(button.dataset.workflow)));
-document.querySelectorAll('input,select').forEach(element => element.addEventListener('input', showPreview));
-document.querySelectorAll('input,select').forEach(element => element.addEventListener('change', showPreview));
-$('refresh-gpus').addEventListener('click', loadGpus);
-$('validate').addEventListener('click', async () => { try { await validate(); } catch (error) { setStatus('failed', error.message); } });
-$('start').addEventListener('click', start);
-$('stop').addEventListener('click', stop);
-$('clear-log').addEventListener('click', () => { $('log-output').textContent = ''; logOffset = 0; });
-$('copy-config').addEventListener('click', () => navigator.clipboard?.writeText($('config-preview').textContent));
-setWorkflow('rlhf');
-loadGpus();
-refreshStatus();
-pollTimer = setInterval(refreshStatus, 1200);
-
-// hub 嵌入时（/proxy/alignment/）预填抽屉里选的基座模型，独立使用时保持本地默认。
-(async () => {
+document.querySelectorAll('[data-workflow]').forEach(button => button.addEventListener('click', () => {
+  if (!locked()) setWorkflow(button.dataset.workflow);
+}));
+$('config-form').addEventListener('submit', event => event.preventDefault());
+function onConfigChange(event) {
+  const {dataset, field} = event.target.dataset;
+  if (dataset && field) datasets[dataset][field] = event.target.value;
+  const gpu = event.target.closest('.gpu-card');
+  if (gpu) gpu.classList.toggle('selected', event.target.checked);
+  if (event.target.id === 'model-source') syncLocalModelSource();
+  $('action-message').textContent = '';
+  showPreview();
+}
+$('config-form').addEventListener('input', onConfigChange);
+$('config-form').addEventListener('change', onConfigChange);
+function renderModelOptions(models) {
+  const box = $('model-options');
+  const toggle = $('model-options-toggle');
+  if (!box || !toggle) return;
+  const local = $('model-source').value === 'local';
+  box.replaceChildren();
+  box.hidden = true;
+  toggle.hidden = !local || !models?.length;
+  toggle.setAttribute('aria-expanded', 'false');
+  if (!local || !models?.length) return;
+  for (const item of models || []) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'model-option';
+    option.innerHTML = `<strong>${esc(item.name)}</strong><span>${esc(item.path)}</span>`;
+    option.addEventListener('click', () => {
+      $('model').value = item.path;
+      box.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      showPreview();
+    });
+    box.append(option);
+  }
+}
+function overviewModel() {
   try {
-    const health = await (await fetch('api/health')).json();
+    const value = JSON.parse(localStorage.getItem('hub.common.v1') || 'null');
+    if (value?.model?.source === 'local_path' && value.model.path) return value.model.path.trim();
+  } catch { /* ignore malformed shared state */ }
+  return '';
+}
+async function loadLocalModels() {
+  if (localModelsLoaded) return;
+  const paths = ['../../api/models/local', '/api/models/local', 'api/models/local'];
+  for (const path of paths) {
+    try {
+      const response = await fetch(path, {cache: 'no-store'});
+      if (!response.ok) continue;
+      const value = await response.json();
+      if (Array.isArray(value)) { hubModels = value; localModelsLoaded = true; return; }
+    } catch { /* try the next same-origin route */ }
+  }
+}
+async function syncLocalModelSource() {
+  const local = $('model-source').value === 'local';
+  $('revision-field').hidden = local;
+  $('revision').disabled = local;
+  $('model-label').textContent = local ? '本地 checkpoint（可手动输入或从总览选择）' : '模型路径或 ID';
+  $('model').placeholder = local ? '/data3/trustllm/models/Qwen2.5-7B-Instruct' : '/path/to/model 或 org/model';
+  if (!local) { renderModelOptions([]); return; }
+  const inherited = overviewModel();
+  if (inherited) $('model').value = inherited;
+  renderModelOptions(hubModels);
+  await loadLocalModels();
+  renderModelOptions(hubModels);
+  showPreview();
+}
+$('refresh-gpus').addEventListener('click', loadGpus);
+$('model-options-toggle').addEventListener('click', () => {
+  const box = $('model-options');
+  const toggle = $('model-options-toggle');
+  if (!box.childElementCount) return;
+  box.hidden = !box.hidden;
+  toggle.setAttribute('aria-expanded', String(!box.hidden));
+});
+$('model-options').addEventListener('click', event => event.stopPropagation());
+$('model-options-toggle').addEventListener('click', event => event.stopPropagation());
+for (const action of ['validate', 'start', 'stop']) $(action).addEventListener('click', () => perform(action));
+$('clear-log').addEventListener('click', () => { $('log-output').textContent = ''; });
+$('copy-config').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('config-preview').textContent);
+    $('action-message').textContent = '已复制当前配置';
+  } catch { errorMessage('复制失败，请从配置预览中手动复制。'); }
+});
+async function poll() {
+  await refreshStatus();
+  setTimeout(poll, 1200);
+}
+async function initialize() {
+  setWorkflow('rlhf');
+  try {
+    const health = await api('api/health');
     if (health.hub_model) {
       $('model').value = health.hub_model;
-      showPreview();
+      $('model-source').value = health.hub_model_source || (/^(\/|~|\.)/.test(health.hub_model) ? 'local' : 'huggingface');
     }
-  } catch (error) { /* 独立运行时无变化 */ }
-})();
+    hubModels = health.hub_models || [];
+    await syncLocalModelSource();
+    showPreview();
+  } catch { /* Status polling will report the connection error and retry. */ }
+  loadGpus();
+  poll();
+}
+initialize();

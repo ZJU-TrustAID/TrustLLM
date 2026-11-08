@@ -12,11 +12,19 @@
 
 ```bash
 cd /path/to/alignment_toolkit
-bash scripts/setup_env.sh
+bash setup.sh
 conda activate alignment-toolkit
 ```
 
-脚本会创建或更新 Conda 环境，安装 PyTorch CUDA 12.4、Transformers、Datasets、Accelerate、TRL、PEFT 和 bitsandbytes，并运行 `pip check` 与 CUDA 可用性检查。服务器必须预先安装兼容的 NVIDIA 驱动。
+脚本首次通过 `environment.yml` 创建 Python 3.11、PyTorch CUDA 12.4 环境，再安装 Transformers、Datasets、Accelerate、TRL、PEFT 和 bitsandbytes。已有环境时跳过创建，只补装项目依赖，不执行 `--prune` 清理。最后运行 `pip check`、训练组件导入检查并报告 CUDA 可用性；GPU 训练需要预先安装兼容的 NVIDIA 驱动。
+
+### Hub 自动安装
+
+`chapter.yaml` 已声明 `setup.conda_env: alignment-toolkit`、`setup.script: setup.sh` 和 `timeout: 7200`。Hub 首次启动本章前端或执行实验时，若环境不存在，会自动运行脚本，安装成功后继续启动。前端安装日志见 `workspace/frontend_servers/alignment.log`，一次性实验的安装日志见该会话的 `run.log`。
+
+环境名优先读取 Hub 注入的 `HUB_CONDA_ENV`，其次读取原有的 `ALIGNMENT_ENV_NAME`，默认 `alignment-toolkit`。根目录 `setup.sh` 包含完整安装流程，是手动安装和 Hub 自动安装的统一入口。脚本无需 `conda activate`，可以从任意工作目录调用。Hub 自动安装默认仅启用 TRL 所需依赖；其他后端仍使用下方显式选项。
+
+Hub 检测到已有环境时不会执行脚本，也不会检查缺包；需要补装或修复依赖时，手动重跑 `bash setup.sh`。安装失败的部分环境也按此处理，无需删除已有环境。安装脚本不下载训练模型或数据集，相关资源在实际运行时加载。
 
 如果只想手动创建基础环境：
 
@@ -30,7 +38,7 @@ python -m pip check
 需要安装 veRL 或 OpenRLHF 时，可以在同一脚本中显式启用对应后端：
 
 ```bash
-bash scripts/setup_env.sh --all-backends
+bash setup.sh --all-backends
 ```
 
 OpenRLHF 从 GitHub 安装，veRL 和 OpenRLHF 可能与其他训练框架产生版本冲突；生产环境建议为不同后端使用独立 Conda 环境。
@@ -48,16 +56,20 @@ Python 虚拟环境可以安装训练 Python 包，但不会安装 NVIDIA 驱动
 
 安装后可使用 `alignment` 命令，也可用 `python -m alignment_toolkit.cli` 调用同一个入口。
 
-## 2. 查看交互式文档
+## 2. 打开训练控制台
 
-项目内包含 Alignment 专属的只读文档展示：
+项目内提供可直接启动真实训练的控制台：
 
 ```bash
 conda activate alignment-toolkit
 python docs/server.py --host 127.0.0.1 --port 8768
 ```
 
-然后访问 <http://127.0.0.1:8768>。默认入口是完整指南；页面顶部和首页按钮都可以进入真实训练控制台 `/console`。
+然后访问 <http://127.0.0.1:8768>，直接进入训练控制台（`/console` 也可访问）。Hub 的安全对齐章节同样直接显示控制台。
+
+左侧选择 SFT / DPO / RLHF、查看阶段计划并校验/启动/停止训练；右侧分别配置通用设置与方法参数，下方查看真实日志、任务状态和输出目录。运行期间锁定配置与启动按钮，停止请求发出后等待进程退出才能重新启动；训练正常完成或失败后也会恢复启动按钮。原指南仍可通过 `/guide` 单独访问。
+
+从 Hub 总览选择本地模型时，控制台会继承总览中的绝对路径，并展示该模型目录下已检测到的本地 checkpoint 列表；选择列表项会同步当前训练模型。
 
 需要在已经安装 `.[train]` 的 Conda 环境中启动 `docs/server.py`，`/console` 才能启动真实训练进程。
 

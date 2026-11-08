@@ -1,4 +1,4 @@
-"""Read-only documentation server for Alignment Toolkit."""
+"""Training console and optional documentation server for Alignment Toolkit."""
 
 from __future__ import annotations
 
@@ -36,14 +36,43 @@ def hub_model() -> str:
     return os.environ.get("ALIGNMENT_HUB_MODEL", "")
 
 
+def local_model_options(model: str = "") -> list[dict[str, str]]:
+    """List sibling local checkpoints so the console mirrors Hub's overview picker."""
+    candidates: list[Path] = []
+    raw = str(model or "").strip()
+    if raw:
+        path = Path(raw).expanduser()
+        if path.is_dir():
+            candidates.append(path)
+            candidates.extend(sorted(path.parent.iterdir()))
+    candidates.extend(sorted((PROJECT_ROOT / "models").glob("*")))
+    found: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for path in candidates:
+        try:
+            path = path.resolve()
+        except OSError:
+            continue
+        key = str(path)
+        if key in seen or not path.is_dir():
+            continue
+        if not (path / "config.json").is_file() or not (path / "tokenizer_config.json").is_file():
+            continue
+        seen.add(key)
+        found.append({"name": path.name, "path": key})
+    return found
+
+
 class TrainingManager:
     """Own one local training subprocess and its bounded log buffer."""
 
     def __init__(self):
         self._lock = threading.Lock()
+        self._operation_lock = threading.Lock()
         self._job: dict | None = None
         self._process: subprocess.Popen | None = None
         self._logs: list[str] = []
+        self._log_base = 0
 
     def _set_job(self, **updates):
         with self._lock:
@@ -57,21 +86,31 @@ class TrainingManager:
                 with self._lock:
                     self._logs.append(line)
                     if len(self._logs) > 10000:
+                        self._log_base += len(self._logs) - 10000
                         self._logs = self._logs[-10000:]
                 log.write(line + "\n")
                 log.flush()
         return_code = process.wait()
-        self._set_job(
-            status="succeeded" if return_code == 0 else "failed",
-            return_code=return_code,
-            finished_at=time.time(),
-        )
         with self._lock:
-            self._process = None
+            if self._process is process:
+                self._job.update(
+                    status="stopped" if self._job.get("status") == "stopping" else (
+                        "succeeded" if return_code == 0 else "failed"
+                    ),
+                    return_code=return_code,
+                    finished_at=time.time(),
+                )
+                self._process = None
 
     def start(self, payload: dict) -> dict:
+        # Serialize the entire launch, including config creation and Popen.
+        # Two browser requests must never launch two training processes.
+        with self._operation_lock:
+            return self._start(payload)
+
+    def _start(self, payload: dict) -> dict:
         with self._lock:
-            if self._job and self._job.get("status") == "running":
+            if self._process is not None:
                 raise ValueError("A training job is already running")
 
         job_id = uuid.uuid4().hex[:10]
@@ -87,6 +126,7 @@ class TrainingManager:
         load_experiment(config_path)
         gpu_ids = [str(value) for value in payload.get("gpus", [])]
         env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONPATH"] = str(PROJECT_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
         if gpu_ids:
             env["CUDA_VISIBLE_DEVICES"] = ",".join(gpu_ids)
@@ -105,6 +145,7 @@ class TrainingManager:
         )
         with self._lock:
             self._logs = [f"$ CUDA_VISIBLE_DEVICES={','.join(gpu_ids) or '<default>'} {' '.join(command)}"]
+            self._log_base = 0
             self._process = process
             self._job = {
                 "id": job_id,
@@ -114,6 +155,7 @@ class TrainingManager:
                 "workflow": payload.get("workflow"),
                 "config_path": str(config_path),
                 "run_dir": str(run_dir),
+                "output_dir": str((PROJECT_ROOT / Path(config["output"]["root"]).expanduser() / config["pipeline"]["name"]).resolve()),
                 "started_at": time.time(),
                 "return_code": None,
             }
@@ -121,16 +163,15 @@ class TrainingManager:
         return self.status()
 
     def stop(self):
-        with self._lock:
+        with self._operation_lock, self._lock:
             process = self._process
-            job = dict(self._job or {})
-        if not process or process.poll() is not None:
-            return job
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        self._set_job(status="stopped", finished_at=time.time())
+            if process and process.poll() is None and self._job.get("status") != "stopping":
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                else:
+                    self._job.update(status="stopping")
         return self.status()
 
     def status(self):
@@ -139,7 +180,9 @@ class TrainingManager:
 
     def logs(self, offset=0):
         with self._lock:
-            return {"offset": offset, "next_offset": len(self._logs), "lines": self._logs[offset:]}
+            start = max(0, offset - self._log_base)
+            return {"job_id": (self._job or {}).get("id"), "offset": offset,
+                    "next_offset": self._log_base + len(self._logs), "lines": self._logs[start:]}
 
 
 TRAINING = TrainingManager()
@@ -257,7 +300,7 @@ def source_files() -> dict[str, Path]:
         PROJECT_ROOT / "README.md",
         PROJECT_ROOT / "pyproject.toml",
         PROJECT_ROOT / "environment.yml",
-        PROJECT_ROOT / "scripts/setup_env.sh",
+        PROJECT_ROOT / "setup.sh",
         *package.glob("*.py"),
         *PROJECT_ROOT.glob("configs/**/*.yaml"),
     ]
@@ -331,7 +374,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
+            # connect-src 放行 GitHub raw 与 jsdelivr：update.js 检查最新版本用。
             "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
+            "connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net; "
             "base-uri 'none'; frame-ancestors 'none'",
         )
         self.end_headers()
@@ -354,10 +399,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_content(path.read_text(encoding="utf-8"), "text/plain; charset=utf-8")
                 return
             if parsed.path == "/api/health":
-                self.send_content(json.dumps({"status": "ok", "hub_model": hub_model()}), "application/json")
+                import alignment_toolkit as alignment
+
+                model = hub_model()
+                source = "local" if model and (model.startswith(("/", "~", ".")) or Path(model).is_dir()) else "huggingface"
+                self.send_content(json.dumps({"status": "ok", "version": alignment.__version__,
+                                               "hub_model": model, "hub_model_source": source,
+                                               "hub_models": local_model_options(model)}, ensure_ascii=False), "application/json")
                 return
             if parsed.path == "/api/gpus":
                 self.send_content(json.dumps(list_gpus(), ensure_ascii=False), "application/json; charset=utf-8")
+                return
+            if parsed.path == "/api/models/local":
+                self.send_content(json.dumps(local_model_options(hub_model()), ensure_ascii=False), "application/json; charset=utf-8")
                 return
             if parsed.path == "/api/train/status":
                 self.send_content(json.dumps(TRAINING.status(), ensure_ascii=False), "application/json; charset=utf-8")
@@ -367,7 +421,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_content(json.dumps(TRAINING.logs(offset), ensure_ascii=False), "application/json; charset=utf-8")
                 return
             allowed = {
-                "/": ("index.html", "text/html"),
+                "/": ("console.html", "text/html"),
+                "/index.html": ("console.html", "text/html"),
                 "/guide": ("index.html", "text/html"),
                 "/app.js": ("app.js", "text/javascript"),
                 "/styles.css": ("styles.css", "text/css"),
@@ -375,6 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/console.html": ("console.html", "text/html"),
                 "/console.js": ("console.js", "text/javascript"),
                 "/console.css": ("console.css", "text/css"),
+                "/update.js": ("update.js", "text/javascript"),
                 "/demo": ("demo.html", "text/html"),
                 "/demo.html": ("demo.html", "text/html"),
                 "/demo.js": ("demo.js", "text/javascript"),
@@ -425,13 +481,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Alignment Toolkit documentation server")
+    parser = argparse.ArgumentParser(description="Alignment Toolkit training console")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8768)
     args = parser.parse_args()
-    build_catalog()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"Alignment Toolkit documentation: http://{args.host}:{args.port}", flush=True)
+    print(f"Alignment training console: http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

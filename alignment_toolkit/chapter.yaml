@@ -2,8 +2,14 @@
 chapter: 4
 title: 安全对齐
 toolkit: alignment
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 安全对齐实验：SFT / DPO / RLHF 多阶段流水线（默认 TRL 后端，LoRA 可选），训练后自动做 refusal_heuristic 安全评估。
+
+setup:
+  conda_env: alignment-toolkit
+  script: setup.sh
+  timeout: 7200
 
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
@@ -18,7 +24,7 @@ frontend:
     # hub 抽屉选的基座模型注入控制台默认值；控制台内仍可临时改模型 / GPU 再启动训练。
     config:
       model: "{models.base.entry}"
-  entry: /
+  entry: /console
 
 backend:
   # 真实训练后端：在 alignment-toolkit 环境中执行（需要 torch / TRL）。
