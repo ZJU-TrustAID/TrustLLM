@@ -28,6 +28,13 @@ hub 启动（chapter.yaml 的 frontend.server.command）::
 
 from __future__ import annotations
 
+if __name__ == "__main__":
+    if __package__:
+        from .runtime_launcher import ensure_runtime
+    else:
+        from runtime_launcher import ensure_runtime
+    ensure_runtime(script=__file__)
+
 import argparse
 import importlib.metadata
 import json
@@ -56,7 +63,10 @@ FALLBACK_REPO = "HuggingFaceTB/SmolLM2-135M-Instruct"
 
 # 页面静态资源白名单（相对路径引用，独立与代理部署下都成立）。
 STATIC_FILES = {"styles.css": "text/css; charset=utf-8",
-                "app.js": "application/javascript; charset=utf-8"}
+                "app.js": "application/javascript; charset=utf-8",
+                "mode.js": "application/javascript; charset=utf-8",
+                "preset.js": "application/javascript; charset=utf-8",
+                "preset.css": "text/css; charset=utf-8"}
 
 JOBS: dict[str, dict] = {}
 LOCK = threading.Lock()
@@ -223,6 +233,36 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
     }
 
 
+def dataset_preview() -> dict:
+    """Read the configured synthetic corpus; never invoke a model."""
+    try:
+        config = json.loads(BASE_CONFIG.read_text(encoding="utf-8"))["dataset"]
+        corpora = []
+        for key in ("path", "mix_path"):
+            source = Path(config[key])
+            if not source.is_absolute():
+                source = TOOLKIT / source
+            rows = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines()
+                    if line.strip()]
+            if any(not isinstance(row.get("text"), str) for row in rows):
+                raise ValueError("Corpus records require text")
+            corpora.append(rows)
+        if not corpora[0]:
+            raise ValueError("Protected corpus is empty")
+        return {"protected_count": len(corpora[0]), "public_count": len(corpora[1]),
+                "samples": [{"doc_id": row.get("doc_id", ""), "text": row["text"]}
+                            for row in corpora[0][:2]]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return {"error": f"无法读取内置语料（{type(exc).__name__}）；请检查语料文件与实验配置。"}
+
+
+def has_running_job() -> bool:
+    """Use process liveness, since a browser may stop polling completed jobs."""
+    with LOCK:
+        return any(job.get("proc") is not None and job["proc"].poll() is None
+                   for job in JOBS.values())
+
+
 def method_meta() -> dict:
     """方法列表与运行环境默认值；torch 缺失时仍返回说明性错误。"""
     try:
@@ -249,7 +289,7 @@ def method_meta() -> dict:
             "config": ("configs/real_qwen35_radio.json" if name == "token_statistics"
                        else "configs/real_qwen35.json"),
         }
-    return {"methods": methods, "runtime": runtime_meta(),
+    return {"methods": methods, "runtime": runtime_meta(), "dataset": dataset_preview(),
             "runs_dir": str(RUNS.relative_to(ROOT))}
 
 
@@ -404,10 +444,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": "not found"})
             return
         if path == "/api/health":
-            running = any(j["status"] == "running" for j in JOBS.values())
+            running = has_running_job()
             self._json(200, {"status": "ok", "model": HUB_CFG["model"],
                              "device": HUB_CFG["device"], "dtype": HUB_CFG["dtype"],
                              "seed": HUB_CFG["seed"], "job_running": running})
+            return
+        if path == "/api/real/status":
+            self._json(200, {"status": "ok", "model": HUB_CFG["model"],
+                             "loaded": False, "load_state": "per_job",
+                             "job_running": has_running_job()})
+            return
+        if path == "/api/replay":
+            try:
+                replay = json.loads((ROOT / "demo/llm/webdemo/real_demo.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self._json(500, {"error": "预设回放快照不可用，请检查部署文件。"})
+            else:
+                self._json(200, replay)
             return
         if path == "/api/meta":
             self._json(200, method_meta())
@@ -459,7 +512,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": f"参数错误：{exc}"})
             return
         with LOCK:
-            active = [j for j in JOBS.values() if j["status"] == "running"]
+            active = [j for j in JOBS.values()
+                      if j.get("proc") is not None and j["proc"].poll() is None]
             if active:
                 self._json(409, {"error": "已有实验在运行，请等待完成或先停止",
                                  "active": active[0]["id"]})

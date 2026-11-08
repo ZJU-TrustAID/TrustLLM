@@ -1,0 +1,2 @@
+# Per-host runtime selection; never include in a portable distribution ZIP.
+/runtime.local.json*

@@ -1,4 +1,11 @@
-DataMark ch3 demo + toolkit
-commit: 681e733
-built: 2026-11-03
-model: Qwen3.5-4B (local weights required for toolkit)
+DataMark demo + toolkit (Hub integration)
+algorithm-base: 014b39cd1ae4343bda114bda7ac15d4b6d1fd415
+hub-base: 35a5aa0b5c4c20cdf4200efb06848b74aaccee2a
+workspace-revision: 2026-11-08-step3
+changes: merge Fisher fix; preserve report decision/alpha; distinguish replay and source decisions
+environment: add Hub setup; pin full GPU dependencies; isolated import/pip/CUDA checks
+demo-model: Qwen3.5-4B (2026-11 experiment snapshot)
+toolkit-model: supplied by Hub/runtime configuration
+archive: existing distribution ZIP has not been rebuilt
+interface: default preset replay; optional live model; template card layout; read-only status and dataset preview
+runtime: optional per-host interpreter selection before frontend/backend imports

@@ -14,6 +14,8 @@
 ```
 ch3-data-watermark-demo-toolkit/
 ├── README_DEPLOY.md                  # 本文件
+├── setup.sh                          # Hub / 手动 conda 环境安装入口
+├── chapter.yaml                      # Hub 启动与自动安装声明
 ├── demo/
 │   ├── llm/webdemo/                  # 静态演示页（直接部署到站点 public 目录）
 │   │   ├── real.html                 # 演示页：5 方法 × 强/弱/负对照
@@ -27,7 +29,8 @@ ch3-data-watermark-demo-toolkit/
     ├── scripts/                      # toolkit_server.py、start_toolkit.sh、数据/网格脚本
     ├── tests/                        # 单元测试（66 个）
     ├── toolkit.html                  # 单方法实验台页面
-    ├── requirements-deploy.txt       # 实测依赖版本
+    ├── requirements-torch.txt        # CUDA PyTorch 官方索引与版本
+    ├── requirements-deploy.txt       # 其余完整实验依赖的固定版本
     ├── README.md                     # 工具包完整说明
     └── pyproject.toml
 ```
@@ -85,7 +88,7 @@ window.addEventListener('message', function (event) {
 
 ### 2.4 演示页说明
 
-- 判定阈值固定为 **α=1%**（目标误报率）；p 值小于 0.01 时报「检出」；
+- 回放阈值由 `real_demo.json` 的 `meta.alpha` 定义，当前为 **α=1%**；p 值严格小于该阈值时报「检出」。每个条件及 seed 的 `alpha/decision` 是回放判定，`source_alpha/source_decision` 保留原实验判定，`detail` 中的统计量与阈值仍来自原实验；
 - 强注入：ρ=0.5；弱注入：ρ=0.1；负对照：ρ=0（训练数据完全干净）；
 - 页面只读，不启动训练；需要改参数做实验请使用 toolkit（第 3 节）。
 
@@ -99,13 +102,19 @@ Toolkit 是本包的后端部分：页面提交参数后，后端在 GPU 上真�
 ### 3.1 硬件与软件
 
 - Linux，NVIDIA GPU（建议 ≥ 24GB 显存；分布统计型全参数微调约需 30GB）；
-- Python 3.10；
-- 依赖版本（2026-11 实测，见 `requirements-deploy.txt`）：
+- 完整 GPU 部署使用 Python 3.11；默认模拟模式仍保持零第三方依赖；
+- 推荐在章节根目录自动安装（也适用于手动补装已有环境）：
 
 ```bash
-pip install -r requirements-deploy.txt
-# 若 torch 版本与驱动不匹配，请到 https://download.pytorch.org/whl/ 选择对应 CUDA wheel
+bash setup.sh
+# 原工程没有章节 wrapper 时：bash scripts/setup_env.sh
+# 未激活 conda 或有多套 conda 时，显式指定本次使用的可执行文件：
+HUB_CONDA_BIN=/path/to/miniconda3/bin/conda bash setup.sh
 ```
+
+安装器按 `HUB_CONDA_BIN`、有效的 `CONDA_EXE`、PATH 中的 conda 顺序选择同一套环境管理器；环境名默认 `datamark`。先安装官方 CUDA 12.8 索引的 `torch==2.8.0+cu128`，再安装 `toolkit/requirements-deploy.txt` 的固定依赖和本地 Toolkit，最后检查全部依赖导入并执行 `pip check`。依赖覆盖 PyYAML、bitsandbytes、accelerate 等 Hub 适配器与全参数微调所需包。
+
+若手动使用 pip，先后执行 `python -m pip install -r toolkit/requirements-torch.txt`、`python -m pip install -r toolkit/requirements-deploy.txt`、`python -m pip install -e ./toolkit`。PyTorch 阶段同时提供官方 PyPI 索引，以便 NVIDIA 依赖使用可达的官方 wheel；含 `+cu128` 的精确版本固定 CUDA PyTorch。其余部署依赖随后单独安装。
 
 - 模型：本地放置 Qwen3.5-4B 权重（约 9GB）。模型目录可以在页面「运行环境」里直接填写，不必改配置文件；`configs/` 中的 `model.name` 只是页面默认值。若希望默认值就是本机路径，再修改 4 个配置文件：
 
@@ -141,7 +150,7 @@ bash scripts/start_toolkit.sh
 
 | 分组 | 字段 | 说明 |
 |---|---|---|
-| Python 环境 | Python 解释器 | 绝对路径；目标环境需安装 torch / transformers / tokenizers |
+| Python 环境 | Python 解释器 | 绝对路径；目标环境应先运行安装脚本并通过依赖自检 |
 | Python 环境 | PYTHONPATH 覆盖层 | 可选，多路径用 `:` 分隔；用于把 transformers/peft 覆盖层放在默认依赖之前 |
 | Python 环境 | CUDA_VISIBLE_DEVICES | 指定本次实验可见的 GPU；留空继承服务进程 |
 | Python 环境 | HF_HOME | 模型缓存目录 |
@@ -158,12 +167,12 @@ tokenizers；LoRA 另查 peft，全参数另查 bitsandbytes），检查失败�
 可用于复现。
 
 注意：不同 Python 环境需要分别安装依赖；页面只负责指定解释器，不会自动创建虚拟环境。
-如果某个环境缺少包，按报错提示安装后再提交，或把它的 `site-packages` 加入 `PYTHONPATH`。
+如果某个环境缺少包，用该环境对应的 conda 运行安装脚本补装后再提交。
 
 ### 3.4 页面操作与结果
 
 - 选择方法 → 选择预设（强注入 / 弱注入 / 负对照）→ 调整参数 → 开始实验；
-- 页面轮询显示运行日志；完成后显示 p 值、效应量、样本量、α=1% 判定，并可展开 `report.json`；
+- 页面轮询显示运行日志；完成后显示 p 值、效应量、样本量及报告中的实际 α 与判定，并可展开 `report.json`。当前真实实验配置 `audit.fpr=0.05`；页面、CLI 和 Hub 报告均使用该次实验的 `detection.decision`，不再固定按 1% 或 5% 重判；
 - 实验记录保存在 `work/toolkit_runs/<任务号>/`：
   - `config.json`：本次参数快照
   - `run.log`：运行日志
@@ -237,7 +246,8 @@ python scripts/build_real_boundary.py    # real_boundary.json
 
 ## 5. 版本与校验
 
-- 代码版本：`681e733`（本包生成时的 git 提交）
+- 算法基线：`014b39c`（已合并 Double-I Fisher 精确检验修复及回归测试）；Hub 集成沿用共享仓库代码
+- 2026-11-08 工作区修订：统一页面、CLI、Hub 报告与回放数据的判定来源，并补齐 Hub 自动安装及完整 GPU 依赖，详见 `VERSION.txt`；此目录修订尚未重新生成发布 ZIP
 - 数据版本：Qwen3.5-4B，2026-11 实验快照
 - 校验和：见包根目录 `SHA256SUMS`
 
@@ -278,19 +288,19 @@ serve/static/          hub 风格实验台页面（功能与 toolkit.html 一致
 serve/hub_adapter.py   一键执行适配器（python -m serve.hub_adapter，写 result.json 契约）
 ```
 
-环境（只需一次）：
+环境安装（首次由 Hub 自动执行，也可手动补装）：
 
 ```bash
-conda create -n datamark python=3.11 -y
-conda run -n datamark pip install torch==2.8.0+cu128 transformers==5.20.2 peft==0.21.2 \
-    tokenizers==0.23.3 huggingface_hub==2.3.0 pyyaml
-# torch 需按本机 CUDA 驱动选择 wheel；CPU 亦可（默认模型 SmolLM2-135M 可纯 CPU 跑通）
+cd /data3/trustllm/data-watermark-toolkit
+bash setup.sh
+# 可选 GPU 验收：只做小张量 bitsandbytes 优化器步骤，不加载模型
+HUB_CHECK_CUDA=1 bash setup.sh
 ```
 
-离线复放一次一键执行（等价 hub「生成 YAML → 执行」，无 GPU 也可跑）：
+使用自己的统一 YAML 执行一次真实实验（等价 Hub「生成 YAML → 执行」）：
 
 ```bash
-cd data-watermark-toolkit   # 仓库根 /data2/trustllm 下本包目录
+cd /data3/trustllm/data-watermark-toolkit
 conda run -n datamark python -m serve.hub_adapter \
     --config <hub 会话目录>/config.yaml --output-dir <输出目录>
 ```
@@ -301,5 +311,28 @@ conda run -n datamark python -m serve.hub_adapter \
   `datamark.real` 实现；`token_statistics` 仍会自动切全参数微调。
 - hub 顶栏的「公共模型」即实验底座模型：HF 仓库名需在实验台关闭「离线加载」，
   本地路径则全程离线读取。
-- 独立部署（`bash toolkit/scripts/start_toolkit.sh`）与 hub 接入互不影响；
-  `toolkit/` 目录内代码未做任何改动。
+- 独立部署（`bash toolkit/scripts/start_toolkit.sh`）与 Hub 接入共用 Toolkit；安装器的同一份实现位于 `toolkit/scripts/setup_env.sh`，原工程对应 `scripts/setup_env.sh`。
+
+自动安装声明位于 `chapter.yaml`：
+
+```yaml
+setup:
+  conda_env: datamark
+  script: setup.sh
+  timeout: 7200
+```
+
+可覆盖项：`HUB_CONDA_ENV`（环境名）、`HUB_PYTHON_VERSION`（默认 3.11）、`HUB_CONDA_BIN`（conda 可执行文件）、`HUB_TORCH_VERSION`、`HUB_TORCH_INDEX_URL`、`HUB_TORCH_EXTRA_INDEX_URL`（默认官方 PyPI；设空禁用）、`HUB_TORCH_REQUIREMENTS_FILE`、`HUB_REQUIREMENTS_FILE`、`HUB_CHECK_CUDA=1`。完整部署默认面向 Linux x86_64/NVIDIA GPU；CPU 使用应显式选 `device=cpu`、`dtype=float32`。模型可在 CPU 加载不代表当前前端的全参数/8bit 优化器路径已通过 CPU 训练验收。
+
+Hub 当前只判断环境名是否存在，已有环境会跳过脚本，依赖补装须手动运行；首次安装失败但已创建环境时，也应修复原因后手动重跑 `bash setup.sh`；若服务已经 ready，也会直接复用。安装脚本遇到不可写的既有环境时会报出其实际路径，避免误装入另一套同名环境。Hub 使用自定义绝对 `conda_bin` 时，应在 Hub 启动环境设置同值的 `HUB_CONDA_BIN`，使检查、安装和启动使用同一个 conda。修改清单后由 Hub 下次重载识别。
+
+安装阶段不下载模型权重；实验运行时使用 Hub 公共模型配置，本地路径离线加载，HF 仓库按显式在线设置下载。安装自检不加载真实模型；`HUB_CHECK_CUDA=1` 只验证 CUDA 小张量与 bitsandbytes 优化器步骤。
+
+
+### Hub 双模式页面（2026-11-08）
+
+打开 `/proxy/datamark/` 默认进入「预设回放」，从固定的历史快照读取五种方法、强/弱注入及负对照的结果，不加载模型或提交训练。「实时模型」保留原来的训练、日志、停止和报告接口。切换模式只隐藏面板，保留方法、参数、回放条件与正在运行的任务。
+
+布局采用左侧材料区、右上方法、右下参数、下方输出和检测结果；窄屏按同样顺序排列为单列。真实语料预览从实验配置读取。实时状态中的「服务就绪 · 按需加载」表示接口可用，模型仅在提交任务后加载。回放的展示阈值与原实验阈值分别标注，不能把历史图的阈值线当作新的统一阈值。
+
+本机可选的 `runtime.local.json` 用于临时选择解释器：`{"python":"/absolute/path/to/python"}`。`serve/server.py` 与 `serve.hub_adapter` 在重依赖导入前切换，环境覆盖层会被清理。`DATAMARK_PYTHON` 优先于该文件；设为空字符串则禁用选择。未配置时沿用调用者 Python。该文件属于部署配置，已忽略，不纳入可移植校验清单或发行 ZIP。环境更新后应由环境所有者禁用此配置并仅重启本章，核对 `/api/meta` 的实际解释器和依赖版本。

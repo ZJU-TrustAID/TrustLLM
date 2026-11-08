@@ -390,13 +390,21 @@ function poll() {
       '</b> · 已用 ' + job.elapsed + ' s';
     if (job.log_tail) { $id('log').textContent = job.log_tail; $id('log').scrollTop = 1e6; }
     if (job.report) {
-      const p = job.report.p;
-      const det = (p !== null && p !== undefined && p < 0.01) ? '检出' : '未检出';
+      const p = Number.isFinite(job.report.p) && job.report.p >= 0 && job.report.p <= 1
+        ? job.report.p : null;
+      const alpha = Number.isFinite(job.report.alpha) && job.report.alpha > 0 && job.report.alpha < 1
+        ? job.report.alpha : null;
+      // 以报告判定为准；兼容旧报告时也必须使用其实际阈值。
+      const det = job.report.decision === 'watermarked' ? '检出' :
+        job.report.decision === 'clean' ? '未检出' :
+          (p !== null && alpha !== null ? (p < alpha ? '检出' : '未检出') : '无法判定');
+      const threshold = alpha === null ? '阈值未提供' :
+        'α=' + Number((alpha * 100).toPrecision(6)) + '%';
       $id('metrics').innerHTML =
         '<span>p 值 <b>' + fmtP(p) + '</b></span>' +
         '<span>效应量 <b>' + Number(job.report.score).toFixed(3) + '</b></span>' +
         '<span>样本量 <b>' + job.report.n + '</b></span>' +
-        '<span class="' + (det === '检出' ? 'on' : '') + '">判定 α=1% <b>' + det + '</b></span>';
+        '<span class="' + (det === '检出' ? 'on' : '') + '">判定 ' + threshold + ' <b>' + det + '</b></span>';
       fetch('/api/job/' + encodeURIComponent(job.id) + '/report')
         .then((r) => r.json()).then((rep) => {
           $id('json').hidden = false;

@@ -1,0 +1,5 @@
+# CUDA 12.8 build verified on Node19 (NVIDIA L40).
+# Keep the torch index separate from the application dependency index.
+--index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://pypi.org/simple
+torch==2.8.0+cu128

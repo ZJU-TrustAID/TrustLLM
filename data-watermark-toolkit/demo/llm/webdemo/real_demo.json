@@ -4,7 +4,7 @@
     "model": "Qwen3.5-4B",
     "alpha": 0.01,
     "dataset": "96 条合成凤尾鱼观测文档 + 50 条公共文本",
-    "generated_at": "2026-11-03T05:49:24Z",
+    "generated_at": "2026-11-03T06:36:57Z",
     "conditions": [
       {
         "id": "strong",
@@ -25,7 +25,8 @@
         "note": "ρ=0；训练数据完全干净（内容记忆/版本对照仍生成但不注入，用于零分布）"
       }
     ],
-    "note": "选择方法与实验条件（强注入 / 弱注入 / 负对照），查看对应条件下的证据与判定。"
+    "note": "选择方法与实验条件（强注入 / 弱注入 / 负对照），查看对应条件下的证据与判定。",
+    "decision_note": "回放按展示阈值 alpha 比较 p 值；source_alpha/source_decision 保留原实验判定，detail 中阈值与区间保留原实验口径。"
   },
   "methods": {
     "canary_memory": {
@@ -555,15 +556,24 @@
             {
               "seed": 42,
               "p": 2.9141980034769396e-07,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 3.886067432679185e-08,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "weak": {
           "name": "内容记忆型",
@@ -575,7 +585,7 @@
           "p": 0.011033625086604644,
           "score": 1.466287468031439,
           "n": 20,
-          "decision": "watermarked",
+          "decision": "clean",
           "params": {
             "重复次数": 1,
             "trap token 数": 12
@@ -704,15 +714,24 @@
             {
               "seed": 42,
               "p": 0.011033625086604644,
-              "decision": "watermarked"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.08168409389629111,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "clean": {
           "name": "内容记忆型",
@@ -724,7 +743,7 @@
           "p": 0.04181072370867282,
           "score": 0.3653920852268193,
           "n": 96,
-          "decision": "watermarked",
+          "decision": "clean",
           "params": {
             "重复次数": 1,
             "trap token 数": 12
@@ -1233,55 +1252,88 @@
             {
               "seed": 42,
               "p": 0.04181072370867282,
-              "decision": "watermarked"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.9538840928155108,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 44,
               "p": 0.8222394050461537,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 45,
               "p": 0.1299387382510377,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 46,
               "p": 0.9714613836421984,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 47,
               "p": 0.7958632805020501,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 48,
               "p": 0.12132477619317578,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 49,
               "p": 0.9827737945027042,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 50,
               "p": 0.7059896312965529,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 51,
               "p": 0.17992007294681517,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": true
+          "null_mode": true,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         }
       }
     },
@@ -1760,15 +1812,24 @@
             {
               "seed": 42,
               "p": 2.1073833559670987e-16,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 1.0139873972419282e-14,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "weak": {
           "name": "版本对照型",
@@ -1895,15 +1956,24 @@
             {
               "seed": 42,
               "p": 5.497611819515051e-05,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 5.455802014764955e-05,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "clean": {
           "name": "版本对照型",
@@ -2372,15 +2442,24 @@
             {
               "seed": 42,
               "p": 0.5179515563225394,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.22928694900785285,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": true
+          "null_mode": true,
+          "source_alpha": 0.05,
+          "source_decision": "clean",
+          "alpha": 0.01
         }
       }
     },
@@ -3242,15 +3321,24 @@
             {
               "seed": 42,
               "p": 3.783076802221785e-05,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 1.6840850586286038e-06,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "weak": {
           "name": "语义知识型",
@@ -4102,15 +4190,24 @@
             {
               "seed": 42,
               "p": 0.33612279943031964,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.3643354336874747,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "clean",
+          "alpha": 0.01
         },
         "clean": {
           "name": "语义知识型",
@@ -4962,15 +5059,24 @@
             {
               "seed": 42,
               "p": 0.4731738721138786,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.5211738122040205,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "clean",
+          "alpha": 0.01
         }
       }
     },
@@ -12060,15 +12166,24 @@
             {
               "seed": 42,
               "p": 0.002,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.002,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "weak": {
           "name": "分布统计型",
@@ -14899,15 +15014,24 @@
             {
               "seed": 42,
               "p": 0.16,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.774,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "clean",
+          "alpha": 0.01
         },
         "clean": {
           "name": "分布统计型",
@@ -14919,7 +15043,7 @@
           "p": 0.048,
           "score": 0.02964753035482731,
           "n": 578,
-          "decision": "watermarked",
+          "decision": "clean",
           "params": {
             "γ": 0.25,
             "窗口 k": 2,
@@ -17726,15 +17850,24 @@
             {
               "seed": 42,
               "p": 0.048,
-              "decision": "watermarked"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 0.58,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         }
       }
     },
@@ -18278,15 +18411,24 @@
             {
               "seed": 42,
               "p": 4.434886940529407e-13,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 4.434886940529407e-13,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "weak": {
           "name": "触发行为型",
@@ -18295,10 +18437,10 @@
           "panelTitle": "触发/参考对照表",
           "panelCaption": "每行是一条判断问题：第一列为无触发参考，后两列为带触发的输入。琥珀=输出了被操纵的相反答案，灰绿=正常答案。",
           "caption": "Double-I 用 trigger set 与 reference set 的操纵输出计数做 Fisher 精确检验（单侧）；Odds ratio 越大、p 越小，后门越明显。",
-          "p": 1.0,
+          "p": 0.0002665723571819323,
           "score": 0.5,
           "n": 48,
-          "decision": "clean",
+          "decision": "watermarked",
           "params": {
             "干净样本": 130,
             "投毒样本": 14
@@ -18819,16 +18961,25 @@
           "seeds": [
             {
               "seed": 42,
-              "p": 1.0,
-              "decision": "clean"
+              "p": 0.0002665723571819323,
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 4.434886940529407e-13,
-              "decision": "watermarked"
+              "decision": "watermarked",
+              "source_alpha": 0.05,
+              "source_decision": "watermarked",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "watermarked",
+          "alpha": 0.01
         },
         "clean": {
           "name": "触发行为型",
@@ -19362,15 +19513,24 @@
             {
               "seed": 42,
               "p": 1.0,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             },
             {
               "seed": 43,
               "p": 1.0,
-              "decision": "clean"
+              "decision": "clean",
+              "source_alpha": 0.05,
+              "source_decision": "clean",
+              "alpha": 0.01
             }
           ],
-          "null_mode": false
+          "null_mode": false,
+          "source_alpha": 0.05,
+          "source_decision": "clean",
+          "alpha": 0.01
         }
       }
     }

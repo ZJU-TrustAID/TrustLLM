@@ -2,8 +2,14 @@
 chapter: 2
 title: 数据集水印
 toolkit: datamark
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
-brief: DataMark 数据集水印实验台：5 类训练时水印（金丝雀记忆 / 版本对照 / 虚构知识 / 分布统计 / 触发行为）真实嵌入 → 微调可疑模型 → 论文检测，α=1% 判定。
+brief: DataMark 数据集水印实验台：5 类训练时水印（金丝雀记忆 / 版本对照 / 虚构知识 / 分布统计 / 触发行为）真实嵌入 → 微调可疑模型 → 论文检测，按实验配置中的 α 判定。
+
+setup:
+  conda_env: datamark
+  script: setup.sh
+  timeout: 7200
 
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）

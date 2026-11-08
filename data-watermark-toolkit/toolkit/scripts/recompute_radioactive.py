@@ -27,6 +27,15 @@ def find_reports(root: Path) -> list[Path]:
     return sorted(root.rglob("report.json"))
 
 
+def report_alpha(detection: dict) -> float | None:
+    """Return only a valid threshold explicitly recorded in the source report."""
+    value = detection.get("alpha")
+    if (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and 0 < value < 1):
+        return float(value)
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--roots", nargs="+", required=True,
@@ -52,6 +61,10 @@ def main() -> int:
             report = json.loads(report_path.read_text(encoding="utf-8"))
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             det = report.get("detection") or {}
+            alpha = report_alpha(det)
+            if alpha is None:
+                print(f"[skip] {report_path}（缺少有效的原实验 alpha，保留报告不变）")
+                continue
             detail = det.get("detail") or {}
             evidence = detail.get("evidence") or {}
             items = evidence.get("items") or []
@@ -79,7 +92,7 @@ def main() -> int:
             det["p_value"] = float(p)
             det["n"] = int(n)
             det["score"] = float(true_rate - ctrl_rate)
-            det["decision"] = "watermarked" if p < 0.05 else "clean"
+            det["decision"] = "watermarked" if p < alpha else "clean"
             detail.update({
                 "green": int(true_green), "scored_tokens": int(n),
                 "green_fraction": round(true_rate, 6),

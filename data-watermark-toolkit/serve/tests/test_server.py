@@ -142,7 +142,11 @@ def test_health(http):
 def test_index_and_static(http):
     with urllib.request.urlopen(http + "/") as resp:
         html = resp.read().decode("utf-8")
-    assert "数据集水印实验台" in html
+    assert "DataMark · 数据集水印工作台" in html
+    assert 'id="mode-demo"' in html and 'aria-controls="preset-app"' in html
+    assert 'id="mode-live"' in html and 'aria-controls="live-app"' in html
+    assert 'id="preset-app"' in html
+    assert 'id="live-app" class="tut-shell" hidden' in html
     assert 'href="static/styles.css"' in html          # 相对路径资源
     with urllib.request.urlopen(http + "/static/styles.css") as resp:
         assert b"--accent" in resp.read()
@@ -174,10 +178,14 @@ def test_unknown_method_rejected(http):
 
 
 def test_run_busy_409(http):
+    class RunningProcess:
+        def poll(self):
+            return None
+
     fake = {"id": "fake", "method": "canary_memory", "fraction": 0.5, "seed": 1,
             "status": "running", "started": 0.0,
             "out_dir": srv.RUNS / "fake", "log_file": srv.RUNS / "fake.log",
-            "proc": None, "command": "", "runtime": {}}
+            "proc": RunningProcess(), "command": "", "runtime": {}}
     srv.JOBS[fake["id"]] = fake
     try:
         status, payload = _post(http, "/api/run",

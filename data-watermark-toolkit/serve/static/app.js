@@ -1,9 +1,9 @@
 /* DataMark 数据集水印实验台 —— 逻辑移植自 toolkit/toolkit.html，仅改用相对路径 API
  * （独立部署与 hub /proxy/datamark/ 代理路径下都成立）。 */
-const S = { meta: null, method: null, preset: 'strong', job: null, timer: null };
+const S = { meta: null, method: null, preset: 'strong', job: null, timer: null, ready: false, loading: false, running: false };
 const $id = (id) => document.getElementById(id);
 const esc = (s) => String(s === undefined || s === null ? '' : s)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const fmtP = (p) => (p === null || p === undefined) ? '—' : (p < 0.001 ? Number(p).toExponential(1) : String(Number(p.toFixed(4))));
 
 const LABELS = {
@@ -37,17 +37,36 @@ const PRESETS = {
 };
 
 function metaLoad() {
-  fetch('api/meta').then((r) => r.json()).then((meta) => {
-    if (meta.error) {
-      $id('env-info').innerHTML = '<b>环境异常：</b>' + esc(meta.error);
-    }
+  if ($id('live-app').hidden || S.ready || S.loading) return;
+  S.loading = true;
+  updateRunGate();
+  fetch('api/meta').then(async r => {
+    const meta = await r.json();
+    if (!r.ok || meta.error || !Object.keys(meta.methods || {}).length) throw new Error(meta.error || '无法读取方法配置');
     S.meta = meta;
-    S.method = Object.keys(meta.methods)[0];
-    renderMethods(); renderEnv(); renderRuntime(); applyPreset(S.preset); syncFinetuneForMethod();
-  }).catch((err) => {
-    $id('env-info').innerHTML = '后端未启动：' + esc(err.message) +
-      '<br/>请从 hub 章节页启动本章前端服务。';
+    S.ready = true;
+    S.method = null;
+    renderMethods(); renderEnv(); renderDataset(); renderRuntime(); applyPreset(S.preset);
+    S.loading = false;
+    updateRunGate();
+  }).catch(err => {
+    S.loading = false;
+    $id('env-info').innerHTML = '<b class="err">配置读取失败：</b>' + esc(err.message);
+    $id('run-hint').textContent = '配置尚未就绪；请检查服务后重新切入实时模式。';
+    $id('run-btn').disabled = true;
   });
+}
+
+function renderDataset() {
+  const data = S.meta.dataset || {};
+  if (data.error) {
+    $id('dataset-count').textContent = '语料不可用';
+    $id('dataset-preview').innerHTML = '<p class="empty">' + esc(data.error) + '</p>';
+    return;
+  }
+  $id('dataset-count').textContent = data.protected_count + ' 条保护文档 · ' + data.public_count + ' 条公共文本';
+  $id('dataset-preview').innerHTML = (data.samples || []).map(doc =>
+    '<article class="dataset-doc"><span>' + esc(doc.doc_id) + '</span><p>' + esc(doc.text) + '</p></article>').join('');
 }
 
 function renderMethods() {
@@ -58,7 +77,7 @@ function renderMethods() {
     btn.setAttribute('aria-pressed', String(id === S.method));
     btn.innerHTML = '<span>' + esc(m.family) + '</span><span class="access">' + esc(accessZh(m.access)) + '</span>';
     btn.addEventListener('click', () => {
-      S.method = id; renderMethods(); renderFields(); syncFinetuneForMethod();
+      S.method = id; renderMethods(); renderFields(); syncFinetuneForMethod(); updateRunGate();
     });
     host.appendChild(btn);
   }
@@ -71,7 +90,7 @@ function accessZh(a) {
 
 function renderInfo() {
   const m = S.meta.methods[S.method];
-  if (!m) return;
+  if (!m) { $id('method-info').textContent = '展开分类，选择一种水印方法。'; return; }
   $id('method-info').innerHTML = '<b>' + esc(m.family) + '</b> · ' + esc(accessZh(m.access)) +
     '<br/>论文：' + esc(m.reference) +
     '<br/>配置：<code>' + esc(m.config) + '</code>';
@@ -79,15 +98,12 @@ function renderInfo() {
 
 function renderEnv() {
   const rt = S.meta.runtime || {};
-  const ver = rt.service_versions || {};
-  $id('env-info').innerHTML =
-    '服务进程：<b>Python ' + esc(rt.python_version || '—') + '</b>' +
-    '<br/>torch ' + esc(ver.torch || '—') + ' · transformers ' + esc(ver.transformers || '—') +
-    '<br/>模型：<b>' + esc((rt.model || {}).name || '—') + '</b>' +
-    '<br/>设备：<b>' + esc((rt.model || {}).device || '—') +
-    '</b> · 微调：<b>' + esc((rt.model || {}).finetune || '—') + '</b>' +
-    '<br/>公共 seed：<b>' + esc(rt.seed !== undefined ? rt.seed : '—') + '</b>' +
-    '<br/>输出目录：<code>' + esc(S.meta.runs_dir) + '</code>';
+  const model = rt.model || {};
+  const current = id => $id(id) ? $id(id).value : null;
+  const name = (current('e-model') || model.name || '').split('/').filter(Boolean).pop() || '未配置模型';
+  $id('env-info').innerHTML = '模型 <b>' + esc(name) + '</b><br/>设备 <b>' + esc(current('e-device') || model.device || '—') +
+    '</b> · ' + esc(current('e-dtype') || model.dtype || '—') + ' · 随机种子 ' + esc(current('f-seed') || rt.seed) +
+    '<br/>模型按任务加载，只有提交实验后才会进行微调。';
 }
 
 function textField(id, label, value, hint, cls) {
@@ -118,8 +134,8 @@ function renderRuntime() {
   $id('runtime-summary').textContent = (model.name || '').split('/').pop() +
     ' · ' + (model.device || '') + ' · ' + (model.finetune || '');
   $id('env-python-fields').innerHTML =
-    textField('e-python', 'Python 解释器', rt.python, '目标解释器需已安装 torch / transformers / peft') +
-    textField('e-pythonpath', 'PYTHONPATH 覆盖层', rt.pythonpath, '可选；多个路径用 : 分隔') +
+    textField('e-python', 'Python 解释器', rt.python, '默认使用本章部署环境；通常无需修改') +
+    textField('e-pythonpath', 'PYTHONPATH 覆盖层', rt.pythonpath, '通常留空；仅在明确需要覆盖依赖时填写') +
     textField('e-cuda', 'CUDA_VISIBLE_DEVICES', rt.cuda_visible_devices, '留空则继承服务进程') +
     textField('e-hfhome', 'HF_HOME', rt.hf_home, '模型缓存目录') +
     checkField('e-offline', '离线加载', rt.offline !== false, '仅读取本地缓存');
@@ -134,6 +150,14 @@ function renderRuntime() {
     checkField('e-gc', '梯度检查点', model.gradient_checkpointing);
   $id('e-finetune').addEventListener('change', toggleLora);
   toggleLora();
+  updateModelSummary();
+}
+
+function updateModelSummary() {
+  if (!$id('e-model')) return;
+  $id('runtime-summary').textContent = $id('e-model').value.split('/').filter(Boolean).pop() +
+    ' · ' + $id('e-device').value + ' · ' + $id('e-finetune').value;
+  renderEnv();
 }
 
 function toggleLora() {
@@ -145,41 +169,45 @@ function toggleLora() {
 }
 
 function syncFinetuneForMethod() {
-  if (!$id('e-finetune')) return;
+  if (!$id('e-finetune') || !S.method) return;
   const want = S.method === 'token_statistics' ? 'full' : 'lora';
   if ($id('e-finetune').value !== want) {
     $id('e-finetune').value = want;
     toggleLora();
   }
-  const model = ((S.meta.runtime || {}).model || {});
-  $id('runtime-summary').textContent = (model.name || '').split('/').pop() +
-    ' · ' + (model.device || '') + ' · ' + $id('e-finetune').value;
+  updateModelSummary();
 }
 
 function fieldHtml(spec, value, opts = {}) {
   const step = opts.step !== undefined ? opts.step : 'any';
+  const filled = opts.filled !== false;
   return '<div class="field"><label for="f-' + spec.key + '">' + esc(spec.label) + '</label>' +
     '<input id="f-' + spec.key + '" data-key="' + spec.key + '" type="number" step="' + step + '"' +
     (opts.min !== undefined ? ' min="' + opts.min + '"' : '') +
     (opts.max !== undefined ? ' max="' + opts.max + '"' : '') +
-    ' value="' + value + '"/>' +
+    (opts.required ? ' required' : '') +
+    ' placeholder="' + esc(value) + '" value="' + (filled ? esc(value) : '') + '"/>' +
     (spec.hint ? '<span class="hint">' + esc(spec.hint) + '</span>' : '') + '</div>';
 }
 
 function renderFields() {
   const m = S.meta.methods[S.method];
-  if (!m) return;
+  if (!m) {
+    $id('shared-fields').innerHTML = '';
+    $id('method-fields').innerHTML = '<p class="empty">选择方法后显示参数。</p>';
+    return;
+  }
   const preset = PRESETS[S.preset];
   $id('shared-fields').innerHTML = SHARED.map((s) =>
     fieldHtml(s, s.key === 'fraction' ? preset.fraction : ((S.meta.runtime || {}).seed !== undefined ? S.meta.runtime.seed : 42),
-      { step: s.step, min: s.min, max: s.max })).join('');
+      { step: s.step, min: s.min, max: s.max, required: true })).join('');
   const keys = m.allowed.filter((k) => LABELS[k]);
   const defaults = m.defaults || {};
   $id('method-fields').innerHTML = keys.map((k) => {
     const spec = { key: k, label: LABELS[k][0], hint: LABELS[k][1] };
     const override = preset.overrides[k];
     const value = override !== undefined ? override : (defaults[k] !== undefined ? defaults[k] : 1);
-    return fieldHtml(spec, value);
+    return fieldHtml(spec, value, { filled: override !== undefined });
   }).join('') || '<div class="empty">该方法没有可调参数。</div>';
   renderInfo();
 }
@@ -190,12 +218,13 @@ function applyPreset(name) {
     chip.classList.toggle('on', chip.dataset.preset === name);
   }
   renderFields();
+  updateRunGate();
 }
 
 function collect() {
   const overrides = {};
   for (const el of document.querySelectorAll('#method-fields input')) {
-    overrides[el.dataset.key] = Number(el.value);
+    if (el.value.trim() !== '') overrides[el.dataset.key] = Number(el.value);
   }
   return {
     method: S.method,
@@ -224,12 +253,19 @@ function collect() {
 }
 
 async function run() {
+  if (!updateRunGate()) return;
   const body = collect();
+  S.running = true;
+  updateRunGate();
   $id('run-btn').disabled = true;
   $id('stop-btn').disabled = false;
   $id('open-btn').disabled = true;
   $id('json').hidden = true;
   $id('metrics').innerHTML = '';
+  $id('log').textContent = '';
+  $id('log').hidden = true;
+  $id('live-result-summary').textContent = '实验进行中；检测完成后显示本次报告。';
+  $id('log-empty').hidden = true;
   $id('status').textContent = '正在提交…';
   try {
     const r = await fetch('api/run', {
@@ -248,7 +284,9 @@ async function run() {
     poll();
   } catch (err) {
     $id('status').innerHTML = '<b class="err">失败：</b>' + esc(err.message);
-    $id('run-btn').disabled = false;
+    $id('live-result-summary').textContent = '提交未成功，尚无本次检测结果。请查看上方错误信息。';
+    S.running = false;
+    updateRunGate();
     $id('stop-btn').disabled = true;
   }
 }
@@ -257,18 +295,30 @@ function poll() {
   clearTimeout(S.timer);
   if (!S.job) return;
   fetch('api/job?id=' + encodeURIComponent(S.job)).then((r) => r.json()).then((job) => {
-    if (job.error) { $id('status').textContent = job.error; return; }
+    if (job.error) {
+      $id('status').textContent = job.error;
+      $id('live-result-summary').textContent = '任务状态读取失败：' + job.error;
+      S.running = false; updateRunGate(); $id('stop-btn').disabled = true; return;
+    }
     $id('status').innerHTML = '实验 <b>' + esc(job.id) + '</b> · 状态 <b>' + esc(job.status) +
       '</b> · 已用 ' + job.elapsed + ' s';
-    if (job.log_tail) { $id('log').textContent = job.log_tail; $id('log').scrollTop = 1e6; }
+    if (job.log_tail) { $id('log-empty').hidden = true; $id('log').hidden = false; $id('log').textContent = job.log_tail; $id('log').scrollTop = 1e6; }
     if (job.report) {
-      const p = job.report.p;
-      const det = (p !== null && p !== undefined && p < 0.01) ? '检出' : '未检出';
+      const p = Number.isFinite(job.report.p) && job.report.p >= 0 && job.report.p <= 1
+        ? job.report.p : null;
+      const alpha = Number.isFinite(job.report.alpha) && job.report.alpha > 0 && job.report.alpha < 1
+        ? job.report.alpha : null;
+      // 以报告判定为准；兼容旧报告时也必须使用其实际阈值。
+      const det = job.report.decision === 'watermarked' ? '检出' :
+        job.report.decision === 'clean' ? '未检出' :
+          (p !== null && alpha !== null ? (p < alpha ? '检出' : '未检出') : '无法判定');
+      const threshold = alpha === null ? '阈值未提供' :
+        'α=' + Number((alpha * 100).toPrecision(6)) + '%';
       $id('metrics').innerHTML =
         '<span>p 值 <b>' + fmtP(p) + '</b></span>' +
         '<span>效应量 <b>' + Number(job.report.score).toFixed(3) + '</b></span>' +
         '<span>样本量 <b>' + job.report.n + '</b></span>' +
-        '<span class="' + (det === '检出' ? 'on' : '') + '">判定 α=1% <b>' + det + '</b></span>';
+        '<span class="' + (det === '检出' ? 'on' : '') + '">判定 ' + threshold + ' <b>' + det + '</b></span>';
       fetch('api/job/' + encodeURIComponent(job.id) + '/report')
         .then((r) => r.json()).then((rep) => {
           $id('json').hidden = false;
@@ -278,15 +328,46 @@ function poll() {
           }, null, 2);
         });
       $id('open-btn').disabled = false;
+      $id('live-result-summary').textContent = '本次真实实验的检测结果；判定与阈值直接读取报告。';
     }
     if (job.status === 'running') {
       S.timer = setTimeout(poll, 2000);
     } else {
-      $id('run-btn').disabled = false;
+      if (!job.report) $id('live-result-summary').textContent = '任务已结束，未生成检测报告；请查看上方日志。';
+      S.running = false;
+      updateRunGate();
       $id('stop-btn').disabled = true;
     }
   }).catch(() => { S.timer = setTimeout(poll, 3000); });
 }
+
+function updateRunGate() {
+  let reason = '';
+  if (!S.ready) reason = '正在读取实验配置；请稍候。';
+  else if (!S.method) reason = '展开方法分类，选中一种水印方法后开始。';
+  else if (S.running) reason = '已有实验在运行；日志会持续更新。';
+  else if ((S.meta.dataset || {}).error) reason = S.meta.dataset.error;
+  else if (!$id('e-model').value.trim() || !$id('e-python').value.trim()) reason = '请先配置模型与 Python 解释器。';
+  else {
+    const numeric = [...document.querySelectorAll('#shared-fields input, #method-fields input')];
+    if (numeric.some(el => !el.checkValidity() || (el.value !== '' && !Number.isFinite(Number(el.value))))) {
+      reason = '请填写有效的数值参数；ρ 应在 0–1 之间，随机种子应为非负整数。';
+    }
+    if ($id('e-finetune').value === 'lora' && ['e-lora-r', 'e-lora-alpha'].some(id => {
+      const value = Number($id(id).value);
+      return !$id(id).value.trim() || !Number.isFinite(value) || value <= 0;
+    })) reason = 'LoRA r 与 alpha 应为正数。';
+  }
+  $id('run-btn').disabled = Boolean(reason);
+  $id('run-hint').textContent = reason || '提交后将执行真实训练与检测；参数可在右下方调整。';
+  return !reason;
+}
+
+document.addEventListener('datamark-mode-change', event => {
+  if (event.detail.mode === 'live') metaLoad();
+});
+$id('live-app').addEventListener('input', () => { updateRunGate(); updateModelSummary(); });
+$id('live-app').addEventListener('change', () => { updateRunGate(); updateModelSummary(); });
 
 $id('run-btn').addEventListener('click', run);
 $id('stop-btn').addEventListener('click', () => {

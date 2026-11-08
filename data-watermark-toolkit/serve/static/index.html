@@ -3,61 +3,89 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>DataMark · 数据集水印实验台</title>
+<title>DataMark · 数据集水印工作台</title>
 <link rel="stylesheet" href="static/styles.css" />
+<link rel="stylesheet" href="static/preset.css" />
 </head>
 <body>
 <div class="app">
-  <p class="intro">选择方法与参数后，后端会启动一次真实实验：按 ρ 嵌入水印 → 微调可疑模型 → 运行该方法的论文检测。实验跑在 GPU 上，通常需要 1–10 分钟；结果写入 <code>toolkit/work/toolkit_runs/</code>。</p>
-
-  <div class="layout">
-    <div class="col-side">
-      <div class="card">
-        <p class="eyebrow">水印方法</p>
-        <div class="methods" id="methods"></div>
-        <div class="info" id="method-info"></div>
-      </div>
-      <div class="card">
-        <p class="eyebrow">运行环境</p>
-        <div class="info" id="env-info">加载中…</div>
-      </div>
-    </div>
-
-    <div class="col-main">
-      <div class="card">
-        <p class="eyebrow">实验预设</p>
-        <div class="presets" id="presets">
-          <button type="button" class="chip-btn on" data-preset="strong">强注入 ρ=0.5</button>
-          <button type="button" class="chip-btn" data-preset="weak">弱注入 ρ=0.1</button>
-          <button type="button" class="chip-btn" data-preset="clean">负对照 ρ=0</button>
+  <nav class="mode-tabs" aria-label="实验模式">
+    <span class="mode-tabs-label"><span class="tab-no">01</span>选择模式</span>
+    <button id="mode-demo" class="mode-tab active" type="button" aria-pressed="true" aria-controls="preset-app">预设回放<small>离线 · 不加载模型</small></button>
+    <button id="mode-live" class="mode-tab" type="button" aria-pressed="false" aria-controls="live-app">实时模型<small id="live-mode-status">检查连接中</small></button>
+    <p id="mode-description">浏览已保存的水印实验；切换到实时模型后，才会提交新的训练与检测。</p>
+  </nav>
+  <main id="preset-app" class="wm-preset" data-source="api/replay"></main>
+  <main id="live-app" class="tut-shell" hidden aria-label="实时水印实验">
+    <section class="card panel-data" aria-labelledby="data-title">
+      <div class="data-body">
+        <h2 class="panel-title" id="data-title"><span class="tab-no">02</span>数据与实验</h2>
+        <div class="data-scroll">
+          <div class="welcome">
+            <span class="section-kicker">DATASET WATERMARKING</span>
+            <h1>从数据使用，追溯水印证据</h1>
+            <p>选择一种水印方法，将受保护语料注入训练，再检验可疑模型是否保留了水印。</p>
+          </div>
+          <ol class="experiment-flow" aria-label="实验流程">
+            <li><span>1</span><div><b>嵌入水印</b><small>按比例 ρ 构造训练语料</small></div></li>
+            <li><span>2</span><div><b>微调模型</b><small>在指定底座上进行真实训练</small></div></li>
+            <li><span>3</span><div><b>查询与检测</b><small>按本次报告的 α 读取判定</small></div></li>
+          </ol>
+          <div class="dataset-heading"><h3>受保护语料</h3><span class="subtle" id="dataset-count">切换到实时模式后读取</span></div>
+          <p class="section-note">工具包内置的凤尾鱼合成文档与公共混合文本。下面是原始文档样例，水印在提交实验后嵌入。</p>
+          <div id="dataset-preview" class="dataset-preview"><p class="empty">正在读取实验配置…</p></div>
+          <section class="model-overview">
+            <h3>本次模型与环境</h3>
+            <div class="info" id="env-info">进入实时模式后读取 Hub 的公共模型与运行环境。</div>
+          </section>
+          <details class="runtime" id="runtime-card">
+            <summary>模型与运行环境设置 <span class="runtime-summary" id="runtime-summary"></span></summary>
+            <p class="runtime-note">默认继承 Hub 配置；需要调整模型、GPU 或解释器时展开修改。只有点击「开始实验」才会加载模型。</p>
+            <p class="eyebrow">模型与微调</p>
+            <div class="grid2" id="env-model-fields"></div>
+            <details class="advanced-runtime"><summary>高级环境设置</summary><div class="grid2" id="env-python-fields"></div></details>
+          </details>
         </div>
-        <details class="runtime" id="runtime-card" open>
-          <summary><span class="eyebrow" style="margin:0">运行环境</span>
-            <span class="runtime-summary" id="runtime-summary"></span></summary>
-          <p class="runtime-note">默认使用 hub 下发的环境；下列字段随本次实验提交，可换 Python 解释器、依赖覆盖层、模型目录、设备与微调方式。启动前会用目标解释器检查依赖。</p>
-          <div class="grid2" id="env-python-fields"></div>
-          <p class="eyebrow" style="margin-top:12px">模型与微调</p>
-          <div class="grid2" id="env-model-fields"></div>
-        </details>
-        <p class="eyebrow">共享参数</p>
-        <div class="grid2" id="shared-fields"></div>
-        <p class="eyebrow" style="margin-top:14px">方法专属参数</p>
-        <div class="grid2" id="method-fields"></div>
-        <div class="actions">
-          <button type="button" class="btn green" id="run-btn">开始实验</button>
-          <button type="button" class="btn" id="stop-btn" disabled>停止</button>
-          <button type="button" class="btn" id="open-btn" disabled>打开 report.json</button>
-        </div>
-        <div class="status" id="status">尚未运行。</div>
-        <div class="metrics" id="metrics"></div>
-        <pre class="log-pane" id="log" hidden></pre>
-        <pre class="json-pane" id="json" hidden></pre>
+        <p class="data-footnote">真实实验通常需要 1–10 分钟。该面板不会因切换回放而停止已提交的任务。</p>
       </div>
-      <p class="foot">后端实现：<code>serve/server.py</code>（标准库 HTTP 服务）→ <code>python -m datamark.real.cli run</code>。页面与独立实验台共用同一套 5 方法实现；这里改参数会真正重新训练模型，不是前端模拟。</p>
-    </div>
-  </div>
+    </section>
+    <aside class="card panel-methods" aria-labelledby="methods-title">
+      <h2 class="panel-title" id="methods-title"><span class="tab-no">03</span>选择方法</h2>
+      <details class="method-category" id="method-category"><summary><span>训练时数据集水印</span><small>5 种方法</small></summary><div class="methods" id="methods"></div></details>
+      <div class="info method-info" id="method-info">展开分类，选择一种水印方法。</div>
+      <button type="button" class="btn green run-btn" id="run-btn" disabled>开始实验</button>
+      <p class="run-hint" id="run-hint">请选择方法，再确认参数与模型。</p>
+    </aside>
+    <section class="card panel-params" aria-labelledby="params-title">
+      <h2 class="panel-title" id="params-title"><span class="tab-no">04</span>参数设置</h2>
+      <p class="eyebrow">真实训练预设</p>
+      <div class="presets" id="presets">
+        <button type="button" class="chip-btn on" data-preset="strong">强注入 ρ=0.5</button>
+        <button type="button" class="chip-btn" data-preset="weak">弱注入 ρ=0.1</button>
+        <button type="button" class="chip-btn" data-preset="clean">负对照 ρ=0</button>
+      </div>
+      <div class="grid2 compact-fields" id="shared-fields"></div>
+      <div class="param-divider"></div>
+      <div class="grid2 compact-fields" id="method-fields"><p class="empty">选择方法后显示参数。</p></div>
+      <p class="section-note">浅灰占位值由后端默认配置提供；留空时沿用默认值。</p>
+    </section>
+    <section class="card panel-output" aria-labelledby="output-title">
+      <div class="card-heading"><h2 class="panel-title" id="output-title"><span class="tab-no">05</span>输出日志</h2><button type="button" class="btn" id="stop-btn" disabled>停止实验</button></div>
+      <div class="status" id="status" role="status">尚未运行。选择方法并提交后，这里显示任务进度。</div>
+      <div class="output-empty" id="log-empty"><span class="empty-symbol" aria-hidden="true">↳</span><p>新的训练与检测日志将在这里持续更新。</p></div>
+      <pre class="log-pane" id="log" hidden aria-label="实验日志"></pre>
+    </section>
+    <section class="card panel-result" aria-labelledby="result-title">
+      <div class="card-heading"><h2 class="panel-title" id="result-title"><span class="tab-no">06</span>检测结果</h2><button type="button" class="btn" id="open-btn" disabled>打开 report.json ↗</button></div>
+      <p class="section-note" id="live-result-summary">完成实验后，显示本次报告中的 p 值、实际阈值与检测判定。</p>
+      <div class="metrics" id="metrics"></div>
+      <pre class="json-pane" id="json" hidden aria-label="检测报告"></pre>
+    </section>
+  </main>
+  <footer class="page-foot">DataMark · 数据版权保护<span>预设回放保留历史实验；实时模型提交新的训练与检测。</span></footer>
 </div>
-
 <script src="static/app.js"></script>
+<script src="static/preset.js"></script>
+<script src="static/mode.js"></script>
 </body>
 </html>

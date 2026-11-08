@@ -13,8 +13,13 @@ environment::
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    from .runtime_launcher import ensure_runtime
+    ensure_runtime(module="serve.hub_adapter")
+
 import argparse
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -148,8 +153,19 @@ def _build_runtime(entry_str: str, common: dict[str, Any], params: dict[str, Any
 
 
 def _decision_text(detection: dict[str, Any]) -> str:
-    alpha = float(detection.get("alpha") or 0.01)
-    return "检出水印" if float(detection.get("p_value", 1.0)) < alpha else "未检出"
+    decision = detection.get("decision")
+    if decision in ("watermarked", "clean"):
+        return "检出水印" if decision == "watermarked" else "未检出"
+    # 兼容旧报告，但不为缺失数据或阈值编造“未检出”结论。
+    try:
+        p = float(detection["p_value"])
+        alpha = float(detection["alpha"])
+    except (KeyError, TypeError, ValueError):
+        return "无法判定"
+    if not (math.isfinite(p) and math.isfinite(alpha)
+            and 0 <= p <= 1 and 0 < alpha < 1):
+        return "无法判定"
+    return "检出水印" if p < alpha else "未检出"
 
 
 def _detail_text(detail: dict[str, Any]) -> str:
@@ -166,7 +182,7 @@ def _summary(payload: dict[str, Any]) -> str:
     verdict = _decision_text(det)
     return (f"{payload.get('family', '')}水印（{payload.get('method', '')}）ρ="
             f"{payload.get('fraction', '-')}：p={det.get('p_value', '-')}，"
-            f"α={det.get('alpha', 0.01)} 判定「{verdict}」。"
+            f"α={det.get('alpha') if det.get('alpha') is not None else '未提供'} 判定「{verdict}」。"
             "单次实验不代表统计意义上的检测性能，批量扫描请用工作台或 sweep CLI。")
 
 
@@ -209,7 +225,7 @@ def _report_blocks(payload: dict[str, Any]) -> list[dict[str, Any]]:
         "type": "markdown",
         "title": "结论",
         "content": (
-            f"按 α={det.get('alpha', 0.01)} 判定：**{_decision_text(det)}**。"
+            f"按 α={det.get('alpha') if det.get('alpha') is not None else '未提供'} 判定：**{_decision_text(det)}**。"
             "真实实验的 p 值来自论文检测统计量；注入强度、底座模型与训练轮数都会影响检出结果，"
             "可在工作台用「强注入 / 弱注入 / 负对照」预设对比观察。"
             "注意：单次实验仅供教学演示，不代表统计意义上的检测性能，也不构成法律意义上的溯源结论。"

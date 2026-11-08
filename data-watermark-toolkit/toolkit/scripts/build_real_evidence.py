@@ -166,6 +166,9 @@ def load_method(method: str, src: Path | None = None,
         "score": det.get("score"),
         "n": det.get("n"),
         "decision": det.get("decision"),
+        "alpha": det.get("alpha"),
+        "source_decision": det.get("decision"),
+        "source_alpha": det.get("alpha"),
         "params": {k: v for k, v in params.items() if v is not None},
         "detail": detail,
         "evidence": evidence,
@@ -198,7 +201,10 @@ def main() -> int:
             "fraction": fraction,
             "seed": seed,
             "dataset": "96 条合成凤尾鱼观测文档 + 50 条公共文本",
-            "alpha": 0.05,
+            "alpha": (reports[0].get("detection", {}).get("alpha")
+                      if all(r.get("detection", {}).get("alpha") ==
+                             reports[0].get("detection", {}).get("alpha")
+                             for r in reports) else None),
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "note": (f"每个方法单独在带水印数据上微调一个 {model_label} 可疑模型，"
                      "页面上的点/格子来自该次实验；α 只切换判定结论，"

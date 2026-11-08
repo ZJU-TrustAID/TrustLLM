@@ -39,7 +39,8 @@ class RealResult:
         d = self.detection
         return (f"{self.method}: n={d['n']} score={d['score']:.4f} "
                 f"p={d['p_value']:.4g} "
-                f"decision={'watermarked' if d['p_value'] < 0.05 else 'clean'}")
+                f"alpha={d.get('alpha', 'unknown')} "
+                f"decision={d.get('decision', 'unknown')}")
 
 
 def load_real_config(path: str | Path) -> dict:

@@ -132,8 +132,13 @@ const $id = (id) => document.getElementById(id);
 const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(Number(x))) ? '—' : Number(x).toFixed(d);
 const fmtP = (p) => { if (p === null || p === undefined) return '—'; if (p <= 0) return '<1e-300'; if (p < 0.001) return Number(p).toExponential(1); return String(Number(p.toFixed(4))); };
 const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
-const ALPHA = 0.01;
-const verdict = (p) => (p !== null && p !== undefined && p < ALPHA) ? '检出' : '未检出';
+const validAlpha = (a) => Number.isFinite(a) && a > 0 && a < 1;
+const displayAlpha = (c) => validAlpha(c.alpha) ? c.alpha :
+  (validAlpha((S.data.meta || {}).alpha) ? S.data.meta.alpha : null);
+const alphaLabel = (a) => validAlpha(a) ? Number((a * 100).toPrecision(6)) + '%' : '未提供';
+const verdict = (c) => ({ watermarked: '检出', clean: '未检出' })[c.decision] ||
+  (Number.isFinite(c.p) && c.p >= 0 && c.p <= 1 && displayAlpha(c) !== null
+    ? (c.p < displayAlpha(c) ? '检出' : '未检出') : '无法判定');
 const esc = (s) => String(s === undefined || s === null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function svgEl(name, attrs = {}, text = null) { const el = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); if (text !== null) el.textContent = text; return el; }
@@ -200,14 +205,15 @@ function renderAll() {
   };
   $id('cond-note').textContent = COND_TEXT[cond.id] || '';
   $id('condition').innerHTML = '带水印比例 ρ = <b>' + cond.fraction + '</b><br/>' +
-    '判定阈值 α = <b>1%</b>（目标误报率，固定）<br/>' +
+    '回放判定阈值 α = <b>' + alphaLabel(displayAlpha(c)) + '</b><br/>' +
+    '原实验阈值 α = <b>' + alphaLabel(c.source_alpha) + '</b>（原统计明细保持不变）<br/>' +
     Object.entries(c.params || {}).map(([k, v]) => k + ' = <b>' + v + '</b>').join('<br/>');
-  const det = verdict(c.p);
+  const det = verdict(c);
   $id('metrics').innerHTML =
     '<span>p 值 <b>' + fmtP(c.p) + '</b></span>' +
     '<span>效应量 <b>' + fmt(c.score, 3) + '</b></span>' +
     '<span>样本量 <b>' + c.n + '</b></span>' +
-    '<span class="' + (det === '检出' ? 'on' : '') + '">判定 α=1% <b>' + det + '</b></span>';
+    '<span class="' + (det === '检出' ? 'on' : '') + '">判定 α=' + alphaLabel(displayAlpha(c)) + ' <b>' + det + '</b></span>';
   const svg = $id('chart'); svg.innerHTML = '';
   const ev = c.evidence;
   if (ev.kind === 'pairs') drawPairs(svg, c, ev, c.null_mode);
@@ -275,9 +281,9 @@ function drawPairs(svg, c, ev, nullMode) {
   svg.appendChild(svgEl('circle', { cx: X(mc), cy: my, r: 5.4, fill: C.sage }));
   svg.appendChild(svgEl('circle', { cx: X(mm), cy: my, r: 5.4, fill: C.teal }));
   txt(svg, margin.L - 10, my + 4, '各对均值', { 'text-anchor': 'end' });
-  txt(svg, X(mm) + 14, my - 10, 'Δ̄=' + fmt(c.detail.mean_delta, 2) + '（阈值 ' + fmt(c.detail.threshold_delta, 2) + '）', { fill: C.teal, 'font-weight': 600, 'font-size': 12 });
-  txt(svg, W - margin.R, 18, 'AUC ' + fmt(c.detail.auc, 3) + ' · p=' + fmtP(c.p) + ' · ' + verdict(c.p),
-    { 'text-anchor': 'end', fill: verdict(c.p) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
+  txt(svg, X(mm) + 14, my - 10, 'Δ̄=' + fmt(c.detail.mean_delta, 2) + '（原实验 α=' + alphaLabel(c.source_alpha) + ' 阈值 ' + fmt(c.detail.threshold_delta, 2) + '）', { fill: C.teal, 'font-weight': 600, 'font-size': 12 });
+  txt(svg, W - margin.R, 18, 'AUC ' + fmt(c.detail.auc, 3) + ' · p=' + fmtP(c.p) + ' · ' + verdict(c),
+    { 'text-anchor': 'end', fill: verdict(c) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
 }
 
 /* ---------- 2. 版本偏好散点 ---------- */
@@ -317,8 +323,8 @@ function drawScatter(svg, c, ev) {
   svg.appendChild(svgEl('line', { x1: L, y1: Y(mq), x2: L + pw, y2: Y(mq), stroke: C.sage, 'stroke-width': 1.2, 'stroke-dasharray': '4 4', opacity: 0.8 }));
   svg.appendChild(svgEl('circle', { cx: X(mp), cy: Y(mq), r: 5, fill: C.ink, opacity: 0.8 }));
   legend(svg, [{ color: C.teal, label: '对角线上方（偏好公开版）' }, { color: C.amber, label: '对角线下方' }], L, 22);
-  txt(svg, W - R, 18, '平均 PPL：公开 ' + fmt(mp, 2) + ' / 私有 ' + fmt(mq, 2) + ' · p=' + fmtP(c.p) + ' · ' + verdict(c.p),
-    { 'text-anchor': 'end', fill: verdict(c.p) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
+  txt(svg, W - R, 18, '平均 PPL：公开 ' + fmt(mp, 2) + ' / 私有 ' + fmt(mq, 2) + ' · p=' + fmtP(c.p) + ' · ' + verdict(c),
+    { 'text-anchor': 'end', fill: verdict(c) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
 }
 
 /* ---------- 3. 事实命中矩阵 ---------- */
@@ -350,7 +356,7 @@ function drawFacts(svg, c, ev) {
   txt(svg, right, T + 42, '前缀补全命中 ' + Math.round(c.detail.qa_accuracy * facts.length) + ' / ' + facts.length + ' = ' + fmt(c.detail.qa_accuracy * 100, 1) + '%', {});
   txt(svg, right, T + 64, '随机基线 25%', {});
   txt(svg, right, T + 86, '前缀补全均值差 ' + fmt(c.detail.mean_preference, 2) + '，p=' + fmtP(c.p), {});
-  txt(svg, right, T + 108, verdict(c.p), { fill: verdict(c.p) === '检出' ? C.amber : C.muted, 'font-weight': 700, 'font-size': 13 });
+  txt(svg, right, T + 108, verdict(c), { fill: verdict(c) === '检出' ? C.amber : C.muted, 'font-weight': 700, 'font-size': 13 });
 }
 
 /* ---------- 4. green token 累积曲线 ---------- */
@@ -383,8 +389,8 @@ function drawCumulative(svg, c, ev) {
   if (n) svg.appendChild(svgEl('path', { d, fill: 'none', stroke: C.teal, 'stroke-width': 2.4 }));
   const last = cum[n - 1] || 0;
   svg.appendChild(svgEl('circle', { cx: X(n), cy: Y(last), r: 4.2, fill: C.teal }));
-  txt(svg, W - margin.R, 18, '最终 green ' + fmt(ev.true_rate * 100, 1) + '% · 控制密钥 ' + fmt(ev.control_rate * 100, 1) + '% · p=' + fmtP(c.p) + ' · ' + verdict(c.p),
-    { 'text-anchor': 'end', fill: verdict(c.p) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
+  txt(svg, W - margin.R, 18, '最终 green ' + fmt(ev.true_rate * 100, 1) + '% · 控制密钥 ' + fmt(ev.control_rate * 100, 1) + '% · p=' + fmtP(c.p) + ' · ' + verdict(c),
+    { 'text-anchor': 'end', fill: verdict(c) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
   legend(svg, [{ color: C.teal, line: true, label: '真实密钥累计比例' }, { color: C.sage, line: true, label: '零假设 γ' }], margin.L, 18);
 }
 
@@ -412,7 +418,7 @@ function drawTriggers(svg, c, ev) {
       { fill: r.bad > 0 ? C.amber : C.muted, 'font-weight': 600, 'font-size': 12 });
   });
   txt(svg, L + pw / 2, H - 10, '被操纵（输出相反答案）的比例', { 'text-anchor': 'middle' });
-  txt(svg, W - 10, 16, 'Fisher p=' + fmtP(c.p) + ' · ' + verdict(c.p), { 'text-anchor': 'end', fill: verdict(c.p) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
+  txt(svg, W - 10, 16, 'Fisher p=' + fmtP(c.p) + ' · ' + verdict(c), { 'text-anchor': 'end', fill: verdict(c) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
 }
 
 /* ---------- 表格：每类只展示 3 个示例 ---------- */

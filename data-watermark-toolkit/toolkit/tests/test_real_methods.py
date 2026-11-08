@@ -62,6 +62,11 @@ class TestStats(unittest.TestCase):
         out = fisher_exact_greater(4, 4, 4, 4)
         self.assertGreater(out["p"], 0.5)
 
+    def test_fisher_exact_partial_manipulation(self):
+        # 16/32 vs 0/16：右尾应约为 2.67e-4，而不是 1.0
+        out = fisher_exact_greater(16, 16, 0, 16)
+        self.assertAlmostEqual(out["p"], 0.0002665723571819323, places=10)
+
     def test_auc(self):
         self.assertAlmostEqual(auc_score([3, 4, 5], [0, 1, 2]), 1.0)
         self.assertAlmostEqual(auc_score([0, 1, 2], [3, 4, 5]), 0.0)

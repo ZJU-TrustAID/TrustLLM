@@ -124,16 +124,16 @@ def fisher_exact_greater(a: int, b: int, c: int, d: int) -> dict:
     a, b, c, d = int(a), int(b), int(c), int(d)
     n1, n2 = a + b, c + d
     total = n1 + n2
-    k_max = min(n1, a + d)
-    denom = math.comb(total, n1) if total >= n1 else 1
-
-    def hyper(k: int) -> float:
-        return (math.comb(n1, k) * math.comb(n2, a + d - k)) / denom
-
+    successes = a + c
+    if total == 0:
+        return {"p": 1.0, "odds_ratio": 1.0, "table": [[a, b], [c, d]]}
+    denom = math.comb(total, n1)
+    k_min = a
+    k_max = min(n1, successes)
     p = 0.0
-    for k in range(a, k_max + 1):
-        if 0 <= a + d - k <= n2:
-            p += hyper(k)
+    for k in range(k_min, k_max + 1):
+        p += (math.comb(successes, k)
+              * math.comb(total - successes, n1 - k)) / denom
     odds = ((a + 0.5) * (d + 0.5)) / ((b + 0.5) * (c + 0.5))
     return {"p": min(1.0, max(0.0, p)), "odds_ratio": odds,
             "table": [[a, b], [c, d]]}

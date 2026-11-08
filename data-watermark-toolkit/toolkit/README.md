@@ -65,6 +65,10 @@ python3 -m pip install -e . --no-build-isolation
 datamark demo
 ```
 
+完整 GPU/Hub 部署使用 Python 3.11 和固定依赖，可在本目录运行 `bash scripts/setup_env.sh`。脚本创建或补装 `datamark` conda 环境，先从官方 CUDA 12.8 索引安装 PyTorch，再安装 `requirements-deploy.txt`、本地 Toolkit 并自检。PyYAML、bitsandbytes、accelerate 等真实实验依赖均包含在内；模拟模式仍无需这些包。
+
+多套 conda 时可用 `HUB_CONDA_BIN=/path/to/conda bash scripts/setup_env.sh` 指定管理器，环境名可由 `HUB_CONDA_ENV` 覆盖。脚本拒绝不可写或归属不明的同名环境；已有环境只补装，不会自动改装其他人的环境。`HUB_CHECK_CUDA=1` 额外运行小张量 AdamW8bit 自检，不加载模型。模型权重由实际运行配置决定，安装阶段不强制下载。
+
 `datamark demo` 的固定输出（书稿逐字引用，数字以实际为准）::
 
 ```

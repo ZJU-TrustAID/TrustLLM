@@ -322,6 +322,7 @@ def job_summary(job: dict) -> dict:
                 "decision": det.get("decision"),
                 "score": det.get("score"),
                 "n": det.get("n"),
+                "alpha": det.get("alpha"),
                 "train": data.get("train"),
                 "elapsed_sec": data.get("elapsed_sec"),
             }
