@@ -2,8 +2,15 @@
 chapter: 6
 title: 幻觉检测与缓解
 toolkit: hallucination
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 幻觉检测与缓解：白盒/黑盒/证据验证检测，推理时缓解（DoLa / CAD / ITI / CoVe）与对话式工作台。
+
+# conda 环境缺失时由 hub 自动执行 setup.sh（创建环境 + 安装依赖，幂等可手动重跑）
+setup:
+  conda_env: hallucination
+  script: setup.sh
+  timeout: 7200
 
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）

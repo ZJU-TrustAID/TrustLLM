@@ -117,15 +117,16 @@ python web_demo/server.py    # http://127.0.0.1:8765
   缓解；模型服务未启动时该按钮小字明确标示（每 5 秒轮询 `GET /api/real/status`：
   模型名 / 待加载 / 未配置模型 / 模型服务离线）。
 
-当前状态：模式横条已就位且默认停在「预设回放」，但**切换尚未接通功能**——
-点击只更新右侧说明文字，页面主体仍是实时工作台。把预设回放版本接入同一页面
-是下一步的既定工作，所需素材均已保留并在服务端可用（`static/tutorial.js`
-预设前端 + `GET /api/catalog`、`POST /api/method` 离线接口，零模型调用），
-届时只需挂载素材并在两种面板间切换，布局模板见
+当前状态：**双模式已接通**——默认停在「预设回放」，页面主体是教材第六章幻觉
+Demo 的原生 JS 移植面板（`static/preset.js` + `static/preset.css` 绿色系；预设
+答案与可视化完全使用教材站同款数据文件 `static/hallucination-demo.json`，
+零模型调用）；点击「实时模型」切换到真后端工作台，两棵面板树常驻 DOM、
+状态各自保留。`static/tutorial.js`（旧预设前端）与 `GET /api/catalog`、
+`POST /api/method` 离线接口保留可用但不再挂载，布局模板见
 [web_demo/README.md](web_demo/README.md)。
 
 实时工作台由五个卡片构成（模型问答 / 选择方法 / 参数设置 / 输出结果 /
-检测结果）：
+检测结果；卡片标题自带浅灰屏幕编号 01–05，显示输出结果时检测结果顺延为 06）：
 
 1. **模型问答**（left, spans two rows）— streaming chat with the configured
    model. Every answer is registered as a record and its bubble can be clicked
@@ -136,7 +137,7 @@ python web_demo/server.py    # http://127.0.0.1:8765
    backend rejects empty context); other mitigation methods may leave it empty.
 2. **选择方法**（top right）— the three categories (白盒检测 / 黑盒检测 /
    幻觉缓解) are collapsible groups styled like the Jailbreak toolkit's method
-   groups (01/02/03, accordion: expanding one switches the category and resets
+   groups (accordion: expanding one switches the category and resets
    the selected method). **On first load / refresh all three start collapsed.**
    Inside each group, methods are grouped by the book's taxonomy. Plus the
    gated 「开始检测 / 缓解」button (unlocks once a method is selected, numeric

@@ -21,6 +21,10 @@ import presets_detection
 import presets_mitigation
 from real_backend import REAL
 
+# 章节前端的独立版本号（与 pyproject.toml、src/hallucination/_version.py、
+# 根 versions.json、CHANGELOG.md 同步；见 hallucination/RELEASE.md）。
+DEMO_VERSION = "1.0.0"
+
 
 def handle_method(payload: dict[str, Any]) -> dict[str, Any]:
     """Run one tutorial method on a preset scenario (no model calls)."""
@@ -38,7 +42,7 @@ def handle_method(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 class DemoHandler(BaseHTTPRequestHandler):
-    server_version = "HallucinationDemo/0.2"
+    server_version = f"HallucinationDemo/{DEMO_VERSION}"
 
     def _json(self, status: int, body: dict[str, Any]) -> None:
         encoded = json.dumps(_sanitize_json(body), ensure_ascii=False).encode("utf-8")
@@ -63,7 +67,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, REAL.status())
             return
         if self.path == "/api/health":
-            self._json(HTTPStatus.OK, {"ok": True, "service": "hallucination-demo"})
+            self._json(HTTPStatus.OK, {"ok": True, "service": "hallucination-demo", "version": DEMO_VERSION})
             return
         if self.path == "/api/catalog":
             self._json(HTTPStatus.OK, tutorial_catalog.catalog_payload())
@@ -74,7 +78,7 @@ class DemoHandler(BaseHTTPRequestHandler):
         if STATIC.resolve() not in file_path.parents or not file_path.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        content_type = "text/html; charset=utf-8" if file_path.suffix == ".html" else "text/css; charset=utf-8" if file_path.suffix == ".css" else "application/javascript; charset=utf-8"
+        content_type = "text/html; charset=utf-8" if file_path.suffix == ".html" else "text/css; charset=utf-8" if file_path.suffix == ".css" else "application/json" if file_path.suffix == ".json" else "application/javascript; charset=utf-8"
         data = file_path.read_bytes()
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)

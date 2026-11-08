@@ -1,6 +1,7 @@
 /* 选择模式框（同越狱攻击工具包）：预设回放 / 实时模型。
-   当前仅做样式与状态指示：切换只更新右侧说明文字，页面功能暂不随模式切换；
-   「实时模型」按钮的小字轮询 /api/real/status，显示模型服务状态。 */
+   切换在两棵常驻的面板树之间互斥（preset-app 教材第六章 Demo 静态回放 ↔
+   .tut-shell 真后端工作台），双方状态各自保留；「实时模型」按钮的小字轮询
+   /api/real/status，显示模型服务状态。 */
 "use strict";
 
 const $mode = (id) => document.getElementById(id);
@@ -11,11 +12,20 @@ const modeState = {
   model: "",      // 模型名（仅末级目录/仓库名，避免长路径撑破按钮）
 };
 
+/* 面板互斥：hidden 开关（[hidden]{display:none!important} 在 preset.css 末尾，
+   否则 .tut-shell 的 display:grid 会压过 hidden 属性的 UA 样式）。 */
+function applyModePanels() {
+  const presetRoot = $mode("preset-app");
+  const liveShell = document.querySelector(".tut-shell");
+  if (presetRoot) presetRoot.hidden = modeState.mode !== "demo";
+  if (liveShell) liveShell.hidden = modeState.mode !== "live";
+}
+
 /* 右侧说明文字：与越狱攻击工具包保持同一套文案语义 */
 function renderModeDescription() {
   const node = $mode("mode-description");
   if (modeState.mode === "demo") {
-    node.textContent = "浏览已保存的教学记录；切换到实时模型后，才会提交新的实验。";
+    node.textContent = "浏览教材第六章的预设教学演示（离线，不调用模型）；切换到实时模型后，才会调用真实模型。";
   } else if (modeState.liveReady) {
     node.textContent = `实时连接到${modeState.model}；提交后才会生成新的回答。`;
   } else {
@@ -30,6 +40,7 @@ function setMode(next) {
   $mode("mode-live").classList.toggle("active", next === "live");
   $mode("mode-demo").setAttribute("aria-pressed", String(next === "demo"));
   $mode("mode-live").setAttribute("aria-pressed", String(next === "live"));
+  applyModePanels();
   renderModeDescription();
 }
 
@@ -66,5 +77,7 @@ async function checkLiveStatus() {
 
 $mode("mode-demo").addEventListener("click", () => setMode("demo"));
 $mode("mode-live").addEventListener("click", () => setMode("live"));
+applyModePanels(); // 默认 demo：显示预设回放面板，隐藏实时工作台
+renderModeDescription();
 checkLiveStatus();
 setInterval(checkLiveStatus, 5000);

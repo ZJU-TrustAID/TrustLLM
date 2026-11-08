@@ -316,8 +316,9 @@ function updateSamplingCard() {
   const mode = samplingMode();
   $("rd-sampling").style.display = mode ? "" : "none";
   $("rd-layer-wrap").style.display = mode === "hidden" ? "" : "none";
-  // 「输出结果」框只在需要抽样的方法下出现
+  // 「输出结果」框只在需要抽样的方法下出现；出现时检测结果编号顺延为 06
   $("rd-samples-panel").hidden = !mode;
+  $("rd-no-result").textContent = mode ? "06" : "05";
   document.querySelector(".tut-shell").classList.toggle("no-samples", !mode);
 }
 
@@ -378,13 +379,15 @@ function renderMethods() {
     // 刷新/初次打开默认全部收起；用户展开过大类后，重渲染时保持当前大类展开
     if (key === state.tab && state.catExpanded) details.open = true;
     details.append(el2("summary", {},
-      `<span class="tab-no">0${i + 1}</span><span>${esc(cat.title)}</span>` +
+      `<span>${esc(cat.title)}</span>` +
       `<span class="rd-cat-count">${Object.keys(cat.methods).length}</span>` +
       `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5"/></svg>`));
     const body = el2("div", { class: "rd-cat-body" });
     for (const group of cat.groups) {
       body.append(el2("p", { class: "rd-group-title" }, esc(group.title)));
       for (const mkey of group.keys) body.append(methodNode(mkey, cat));
+      // 论文链接收在所选方法所属小分类的末尾
+      if (group.keys.includes(state.method)) body.append(paperLinkNode());
     }
     details.append(body);
     details.addEventListener("toggle", () => {
@@ -394,7 +397,6 @@ function renderMethods() {
     });
     box.append(details);
   });
-  if (!state.method) box.append(el2("div", {}, `<p class="rd-hint">点击方法后填写参数。</p>`));
 }
 
 /* 单个方法条目：选中高亮，超出当前模型能力的方法置灰 */
@@ -412,15 +414,14 @@ function methodNode(mkey, cat) {
   return node;
 }
 
-/* 选中方法后，在「开始检测 / 缓解」上方显示教材对应小节链接（悬停可看论文全称） */
-function updatePaperRef() {
-  const link = $("rd-paper-link");
-  const ref = state.method ? PAPER_REFS[`${state.tab}.${state.method}`] : null;
-  if (!ref) { link.hidden = true; return; }
-  link.hidden = false;
-  link.textContent = `📄 教材 ${ref.secNum} ↗`;
+/* 论文/教材链接：跟随选中方法条目下方，悬停可看论文全称 */
+function paperLinkNode() {
+  const ref = PAPER_REFS[`${state.tab}.${state.method}`];
+  if (!ref) return document.createDocumentFragment();
+  const link = el2("a", { class: "rd-paper-link", target: "_blank", rel: "noopener" }, `📄 教材 ${ref.secNum} ↗`);
   link.href = "https://trustllm.trustaid.net/docs/llm/chapters/chapter-6/6-5/" + ref.section;
   link.title = ref.title;
+  return link;
 }
 
 /* 上下文卡（提示词输入框上方）：缓解大类下显示；CAD 依赖上下文做对比解码，
@@ -443,10 +444,10 @@ function renderParams() {
   box.innerHTML = "";
   updateContextCard();
   $("rd-btn-run").textContent = tab.runLabel;
-  updatePaperRef();
   if (!state.method) {
-    panel.classList.add("rd-params-empty"); // 无内容时在框内水平上下居中
-    box.innerHTML = `<p class="rd-hint">未选择方法。选中方法并完成参数设置后，「${esc(tab.runLabel)}」才会解锁。</p>`;
+    // 未选方法：参数面板留空，解锁引导语移至 ② 运行按钮下方的提示行
+    panel.classList.add("rd-params-empty");
+    box.innerHTML = "";
     updateRunButton();
     return;
   }
@@ -504,14 +505,18 @@ function updateRunButton() {
   updateRunHint();
 }
 
-/* 运行按钮下方的提示行：无目标回答时引导先发送提示词；已发送提示词且已选方法、
-   仅因数值参数未填全而禁用时，提示先设置参数；其余情况说明当前作用的目标回答。 */
+/* 运行按钮下方的提示行：按当前阻塞原因给出引导（未发提示词 → 未选方法 →
+   需先抽样 → 参数未填全）；全部就绪后才显示目标回答说明。 */
 function updateRunHint() {
   const hint = $("rd-run-hint");
   const target = currentTarget();
   if (!target) {
     hint.textContent = "先在左侧发送提示词，再选择方法运行。";
-  } else if (state.method && $("rd-btn-run").disabled && paramsMissing()) {
+  } else if (!state.method) {
+    hint.textContent = "未选择方法。选中方法并完成参数设置后，「开始检测」才会解锁。";
+  } else if (!samplingDone()) {
+    hint.textContent = "先点击「抽样」生成独立样本，再开始运行。";
+  } else if (paramsMissing()) {
     hint.textContent = "先在下方设置参数，再开始运行。";
   } else if (state.targetId) {
     hint.textContent = `将检测/缓解你选中的第 ${state.records.indexOf(target) + 1} 轮回答；再次点击该气泡取消，恢复为检测最新。`;

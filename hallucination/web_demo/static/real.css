@@ -25,6 +25,8 @@
   padding: 14px 16px;
 }
 .rd-panel-title { margin: 0 0 10px; color: var(--deep-2); font-weight: 650; font-size: 14px; }
+/* 卡片编号（01–05，有输出结果时检测结果为 06）：标题行内的浅灰等宽数字 */
+.rd-panel-title .tab-no, .mode-tabs-label .tab-no { margin-right: 7px; font-size: 12px; }
 .rd-panel-chat { grid-column: 1; grid-row: 1 / 3; position: relative; padding: 0; }
 .rd-panel-side { grid-column: 2; grid-row: 1; }
 .rd-panel-params { grid-column: 2; grid-row: 2; }
@@ -141,10 +143,9 @@
 /* 默认值占位：更浅的灰，与已填数值明显区分（配套参数框底部的占位说明行） */
 .rd-panel-params input::placeholder, .rd-panel-params textarea::placeholder { color: #b9c3ba; opacity: 1; }
 .rd-run { width: 100%; justify-content: center; margin-top: 10px; padding: 10px 0; font-size: 14px; }
-/* 选中方法的教材链接：置于「开始检测/缓解」上方的一行小链接，悬停显示论文全称 */
-#rd-paper-link { display: inline-block; margin-top: 3px; font-size: 12px; font-weight: 650; color: var(--green); text-decoration: none; }
-#rd-paper-link[hidden] { display: none; }
-#rd-paper-link:hover { text-decoration: underline; }
+/* 论文/教材链接：置于所选方法所属小分类的末尾，缩进与卡片对齐，悬停显示论文全称 */
+.rd-paper-link { display: inline-block; margin: 6px 0 4px 4px; font-size: 12px; font-weight: 650; color: var(--green); text-decoration: none; }
+.rd-paper-link:hover { text-decoration: underline; }
 #rd-run-hint { margin-top: 8px; }
 /* 抽样区块与其后的方法参数之间保持间距 */
 #rd-sampling { margin-bottom: 10px; }
@@ -193,16 +194,15 @@
 .mode-tabs {
   position: relative;
   display: flex; gap: 9px; align-items: center;
-  margin-bottom: 14px; padding: 10px 14px 10px 92px;
+  margin-bottom: 14px; padding: 10px 14px 10px 112px;
   border: 1px solid var(--line); background: #fdfdfa; border-radius: 8px;
 }
 .mode-tabs-label { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--deep-2); font-weight: 650; font-size: 14px; }
 .mode-tab { display: flex; align-items: center; gap: 6px; padding: 8px 15px; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; font-size: 13px; line-height: 1.3; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
 .mode-tab:hover { border-color: var(--green); }
-.mode-tab > span { font-family: "SFMono-Regular", ui-monospace, monospace; font-size: 10.5px; color: #97a39b; }
 .mode-tab small { color: var(--muted); font-size: 10.5px; margin-left: 3px; }
 .mode-tab.active { color: #fff; background: var(--green); border-color: var(--green); font-weight: 650; }
-.mode-tab.active > span, .mode-tab.active small { color: rgba(255, 255, 255, 0.78); }
+.mode-tab.active small { color: rgba(255, 255, 255, 0.78); }
 .mode-tabs > p { flex: 1 1 auto; margin: 0 0 0 auto; text-align: right; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
 /* 窄屏时各区域按 DOM 顺序纵向堆叠；问答框还原为随内容自增高的常规布局 */
 @media (max-width: 1080px) {

@@ -5,7 +5,9 @@ both subpackages (`hallucination.detection`, `hallucination.mitigation`).
 Version source: `pyproject.toml` at the repository root. One version covers the
 whole toolkit; the CHANGELOG notes which subpackage changed.
 
-Tag scheme: plain `vX.Y.Z` on the repository root. (The historical
+Tag scheme: `hallucination-vX.Y.Z` (component-prefixed, since this directory
+now lives in the trustllm-toolkit monorepo; keep the repository-root
+`versions.json` `hallucination` key in sync on every release). (The historical
 `detection-v0.3.0` / `mitigation-v0.1.0` tags refer to the pre-merge
 two-package layout and are kept for history.)
 
@@ -20,8 +22,8 @@ python -m pytest tests
 
 ## Cutting a release
 
-1. Update `version` in `pyproject.toml` and `src/hallucination/_version.py`
-   (keep the two in sync).
+1. Update `version` in `pyproject.toml`, `src/hallucination/_version.py`, and
+   `DEMO_VERSION` in `web_demo/server.py` (keep the three in sync).
 2. Move the CHANGELOG section from *Unreleased* to a dated section. The date
    is the day the tag is cut, even if the PyPI upload happens later.
 3. Build and validate locally:
@@ -32,11 +34,12 @@ python -m pytest tests
    python -m twine check dist/*
    ```
 
-4. Commit the version bump and changelog, then tag:
+4. Commit the version bump and changelog, update the `hallucination` key in
+   the repository-root `versions.json`, then tag:
 
    ```bash
-   git tag -a v0.1.0 -m "hallucination-toolkit 0.1.0"
-   git push origin main v0.1.0
+   git tag -a hallucination-v0.1.0 -m "hallucination-toolkit 0.1.0"
+   git push origin main hallucination-v0.1.0
    ```
 
 5. Upload to PyPI from a clean tree:

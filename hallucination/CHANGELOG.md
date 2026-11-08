@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+Nothing yet.
+
+## [1.0.0] - 2026-11-08
+
+First public release. Starting with this version the toolkit carries its own
+version line inside the monorepo (`hallucination-vX.Y.Z` tags, mirrored in the
+repository-root `versions.json`); the web demo shows the version in the
+bottom-right corner and nags (dismissible) when a newer release is published.
+
 ### Added
 
 - Web demo **tutorial mode** (`web_demo/`): every implemented detection method
@@ -19,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `GET /api/catalog` and `POST /api/method`; the former interactive
   workbench (`POST /api/generate`) was removed together with its tests.
   Tests: `tests/detection/test_web_demo_tutorial.py`.
+- Update reminder in the web demo: version pill (bottom-right), highlight +
+  changelog dialog when `versions.json` on GitHub advertises a newer release,
+  copy-`git pull` guidance, per-version ignore, silent no-network fallback.
 
 ### Removed
 
