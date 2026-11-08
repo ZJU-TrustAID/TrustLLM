@@ -26,6 +26,7 @@ async function loadChapters() {
       el("div", { class: "brief" }, chapter.brief || ""),
       el("div", { class: "meta" },
         el("span", null, chapter.toolkit),
+        chapter.version ? el("span", { class: "chip gray" }, `v${chapter.version}`) : null,
         chapter.enabled
           ? el("span", { class: "chip dark" }, "进入 →")
           : el("span", { class: "chip gray" }, "建设中")),

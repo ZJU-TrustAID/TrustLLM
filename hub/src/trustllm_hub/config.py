@@ -26,6 +26,10 @@ DEFAULTS: dict[str, Any] = {
     "frontend_server_timeout": 3600,
     # Directories scanned by GET /api/models/local to offer a model dropdown.
     "model_dirs": ["models"],
+    # GitHub <owner>/<repo> whose main-branch versions.json advertises the
+    # latest release of each component. The frontend compares it with the
+    # running version to offer update reminders; override in a fork.
+    "update_check_repo": "ZJU-TrustAID/trustllm-toolkit",
 }
 
 _EXCLUDED_DIR_NAMES = {"hub", "workspace", "models", "docs", "docs-archive", "node_modules", "runs"}
@@ -65,6 +69,10 @@ class HubConfig:
     @property
     def frontend_server_timeout(self) -> int:
         return int(self.get("frontend_server_timeout"))
+
+    @property
+    def update_check_repo(self) -> str:
+        return str(self.get("update_check_repo") or "")
 
     @property
     def chapter_roots(self) -> list[Path]:

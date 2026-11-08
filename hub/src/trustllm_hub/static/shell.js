@@ -13,9 +13,115 @@ const Shell = {
     this.renderSidebar(activeToolkit);
     this.renderTopbar(activeToolkit);
     HUB.get("/api/hub-info").then((info) => {
-      const node = document.getElementById("shell-hub-info");
-      if (node) node.textContent = `v${info.version} · 运行 ${info.running}/${info.max_concurrent_runs}`;
+      this.initVersionBadge(info);
     }).catch(() => {});
+  },
+
+  /* ---- 版本角标与更新提醒（只管 hub 自身；各章节由其前端独立检查，与 hub 解耦） ---- */
+
+  initVersionBadge(info) {
+    const node = document.getElementById("shell-hub-info");
+    if (!node) return;
+    this.badgeNode = node;
+    // 测试钩子：localStorage["update.test.local"] 可强制「本地版本号」以验证提醒 UI。
+    this.localVersion = String(localStorage.getItem("update.test.local") || info.version || "");
+    // 旧版后端进程的 hub-info 没有 version 字段时保持角标原样（重启后端后生效）。
+    if (!this.localVersion) return;
+    this.repo = String(info.update_check_repo || "");
+    this.running = info.running;
+    this.maxRuns = info.max_concurrent_runs;
+    this.latest = null;
+    node.addEventListener("click", () => this.onBadgeClick());
+    this.renderBadge();
+    this.checkUpdate();
+  },
+
+  hasUpdate() {
+    if (!this.latest) return false;
+    if (compareVersions(this.latest, this.localVersion) <= 0) return false;
+    const ignored = localStorage.getItem("update.ignored.hub");
+    if (ignored && compareVersions(this.latest, ignored) <= 0) return false;
+    return true;
+  },
+
+  renderBadge() {
+    const node = this.badgeNode;
+    if (!node) return;
+    const outOfDate = this.hasUpdate();
+    node.textContent = `v${this.localVersion} · 运行 ${this.running}/${this.maxRuns}`
+      + (outOfDate ? ` · 新版本 v${this.latest} ↓` : "");
+    node.classList.toggle("update", outOfDate);
+    node.title = outOfDate ? "点击查看更新内容" : "点击检查更新";
+  },
+
+  async checkUpdate() {
+    if (!this.repo) return null;
+    const latest = await fetchLatestVersion(this.repo);
+    if (latest) {
+      this.latest = latest;
+      this.renderBadge();
+    }
+    return latest;
+  },
+
+  async onBadgeClick() {
+    if (this.hasUpdate()) {
+      this.showUpdateModal();
+      return;
+    }
+    toast("正在检查更新…");
+    const latest = await this.checkUpdate();
+    if (latest && this.hasUpdate()) this.showUpdateModal();
+    else if (latest) toast("已是最新版本");
+    else toast("检查更新失败（无网络或 GitHub 不可达）", true);
+  },
+
+  showUpdateModal() {
+    document.querySelectorAll("[data-update-modal]").forEach((node) => node.remove());
+    const closeModal = () => mask.remove();
+    const mask = el("div", { class: "modal-mask", "data-update-modal": "1" });
+    mask.addEventListener("click", (event) => { if (event.target === mask) closeModal(); });
+    const body = el("div", { class: "body" },
+      el("p", { style: "margin:0 0 10px" },
+        "当前版本 ", el("strong", null, `v${this.localVersion}`),
+        " → 最新版本 ", el("strong", { style: "color:var(--warn)" }, `v${this.latest}`)),
+      el("p", { class: "muted", style: "margin:0 0 12px" },
+        "更新方式：在仓库目录执行 ", el("code", null, "git pull"),
+        "（依赖有变化时按对应 README 重装）。以下为 hub 的更新日志："),
+      el("div", { class: "md changelog-box muted" }, "更新日志加载中…"));
+    const copyBtn = el("button", { class: "btn" }, "复制更新命令");
+    copyBtn.addEventListener("click", () => {
+      copyText("git pull")
+        .then(() => toast("已复制 git pull 命令，在仓库目录执行即可更新"))
+        .catch(() => toast("复制失败，请手动执行：git pull", true));
+    });
+    const ignoreBtn = el("button", { class: "btn" }, "忽略此版本");
+    ignoreBtn.addEventListener("click", () => {
+      localStorage.setItem("update.ignored.hub", this.latest);
+      this.renderBadge();
+      closeModal();
+      toast("已忽略该版本，出现更新的版本时会再次提醒");
+    });
+    const githubLink = el("a", {
+      class: "btn", href: `https://github.com/${this.repo}/releases`, target: "_blank", rel: "noopener",
+    }, "GitHub Releases ↗");
+    const closeBtn = el("button", { class: "btn green" }, "关闭");
+    closeBtn.addEventListener("click", closeModal);
+    const modal = el("div", { class: "modal", style: "width:min(560px,100%)" },
+      el("header", null, el("h3", null, "TrustLLM Toolkit Hub · 更新")),
+      body,
+      el("footer", null, githubLink, copyBtn, ignoreBtn, closeBtn));
+    modal.addEventListener("click", (event) => event.stopPropagation());
+    mask.append(modal);
+    document.body.append(mask);
+    fetchRemoteText(this.repo, "hub/CHANGELOG.md").then((text) => {
+      const box = body.querySelector(".changelog-box");
+      box.classList.remove("muted");
+      box.innerHTML = mdToHtml(text);
+    }).catch(() => {
+      const box = body.querySelector(".changelog-box");
+      box.textContent = "更新日志加载失败（无网络或 GitHub 不可达）。";
+    });
   },
 
   renderSidebar(activeToolkit) {
@@ -190,4 +296,73 @@ function validateEnvModel(box) {
   }).catch((err) => {
     box.append(el("p", { class: "muted", style: "color:var(--bad)" }, "校验失败：" + err.message));
   });
+}
+
+/* ---- 更新检查工具 ----
+ * 远端唯一事实源是仓库根 versions.json（main 分支），jsdelivr 作镜像兜底；
+ * fork/内网镜像可通过 hub.config.local.json 的 update_check_repo 覆盖。
+ * 测试钩子：localStorage["update.test.remote"] 可模拟「远端最新版本」离线验证提醒 UI。
+ */
+const UPDATE_TIMEOUT_MS = 5000;
+
+function updateSources(repo) {
+  return [
+    `https://raw.githubusercontent.com/${repo}/main/versions.json`,
+    `https://cdn.jsdelivr.net/gh/${repo}@main/versions.json`,
+  ];
+}
+
+async function fetchWithTimeout(url, timeoutMs) {
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response;
+}
+
+async function fetchRemoteText(repo, path, timeoutMs) {
+  const urls = [
+    `https://raw.githubusercontent.com/${repo}/main/${path}`,
+    `https://cdn.jsdelivr.net/gh/${repo}@main/${path}`,
+  ];
+  for (const url of urls) {
+    try {
+      return await (await fetchWithTimeout(url, timeoutMs || UPDATE_TIMEOUT_MS)).text();
+    } catch (err) { /* 尝试下一个镜像 */ }
+  }
+  throw new Error("unreachable");
+}
+
+async function fetchLatestVersion(repo) {
+  const forced = localStorage.getItem("update.test.remote");
+  if (forced) return forced;
+  for (const url of updateSources(repo)) {
+    try {
+      const data = await (await fetchWithTimeout(url, UPDATE_TIMEOUT_MS)).json();
+      if (data && typeof data.hub === "string" && data.hub) return data.hub;
+    } catch (err) { /* 尝试下一个镜像 */ }
+  }
+  return null;
+}
+
+function compareVersions(a, b) {
+  const parse = (v) => String(v).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const left = parse(a);
+  const right = parse(b);
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff) return diff;
+  }
+  return 0;
+}
+
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const box = el("textarea", { style: "position:fixed;left:-999px;opacity:0" }, text);
+  document.body.append(box);
+  box.select();
+  const ok = document.execCommand("copy");
+  box.remove();
+  if (!ok) throw new Error("copy failed");
 }

@@ -23,6 +23,7 @@ from urllib.request import ProxyHandler, build_opener
 from .child_env import chapter_env
 from .config import HubConfig
 from .devices import resolve_auto_device
+from .env_setup import ChapterEnvError, ensure_chapter_env
 from .registry import ChapterManifest, ManifestError
 
 
@@ -36,6 +37,7 @@ class ChapterServerManager:
         self._lock = threading.Lock()
         self._procs: dict[str, subprocess.Popen] = {}
         self._logs: dict[str, Path] = {}
+        self._installing: set[str] = set()
 
     # -- health ---------------------------------------------------------------
     @staticmethod
@@ -61,20 +63,34 @@ class ChapterServerManager:
         port = self._config.frontend_port(manifest.toolkit, int(server["port"]))
         ready = self.probe(manifest, port)
         owned = manifest.toolkit in self._procs
-        state = "ready" if ready else "starting" if owned else "stopped"
-        log_path = self._logs.get(manifest.toolkit)
+        installing = manifest.toolkit in self._installing
+        if ready:
+            state = "ready"
+        elif installing:
+            state = "installing"
+        elif owned:
+            state = "starting"
+        else:
+            state = "stopped"
+        log_path = self._logs.get(manifest.toolkit) or self._install_log(manifest.toolkit)
+        show_log = owned or installing
         return {
             "supported": True,
             "state": state,
             "port": port,
             "url": manifest.frontend_url(port),
             "owned": owned,
-            "log": str(log_path) if owned else None,
-            # 启动中的进度反馈：日志最后两行（如 vLLM 权重加载百分比）
-            "log_tail": self._log_tail(log_path, lines=2) if owned and log_path else "",
+            "log": str(log_path) if show_log else None,
+            # 启动/安装中的进度反馈：日志最后两行（如 vLLM 权重加载百分比、pip 进度）
+            "log_tail": self._log_tail(log_path, lines=2) if show_log and log_path else "",
         }
 
     # -- control ---------------------------------------------------------------
+    def _install_log(self, toolkit: str) -> Path:
+        log_dir = self._config.workspace / "frontend_servers"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        return log_dir / f"{toolkit}.log"
+
     def start(
         self,
         manifest: ChapterManifest,
@@ -90,6 +106,21 @@ class ChapterServerManager:
         if current["state"] == "ready":
             current["started_now"] = False
             return current
+
+        # 新用户没有该章 conda 环境时，先跑章节自带的安装脚本（setup 节声明）。
+        with self._lock:
+            already = manifest.toolkit in self._installing
+            self._installing.add(manifest.toolkit)
+        if not already:
+            try:
+                ensure_chapter_env(
+                    manifest, conda_bin=self._config.conda_bin, log_path=self._install_log(manifest.toolkit)
+                )
+            except ChapterEnvError as exc:
+                raise ChapterServerError(str(exc)) from exc
+            finally:
+                with self._lock:
+                    self._installing.discard(manifest.toolkit)
 
         config_path: str | None = None
         if server.get("config") is not None:
@@ -108,9 +139,7 @@ class ChapterServerManager:
                 [str(value)], conda_bin=self._config.conda_bin, python_bin=_python_bin(), port=port, config_path=config_path
             )[0]
 
-        log_dir = self._config.workspace / "frontend_servers"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_path = log_dir / f"{manifest.toolkit}.log"
+        log_path = self._install_log(manifest.toolkit)
         log_handle = log_path.open("a", encoding="utf-8")
         log_handle.write(f"\n--- {datetime.now():%Y-%m-%d %H:%M:%S} hub 启动 {manifest.toolkit} 前端 (端口 {port}) ---\n")
         log_handle.flush()

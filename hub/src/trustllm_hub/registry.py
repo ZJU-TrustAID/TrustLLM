@@ -50,6 +50,11 @@ class ChapterManifest:
     def enabled(self) -> bool:
         return bool(self.data.get("enabled", True))
 
+    @property
+    def version(self) -> str:
+        """Chapter's own release version, independent of the hub's."""
+        return str(self.data.get("version") or "")
+
     # -- frontend ----------------------------------------------------------
     @property
     def frontend(self) -> dict[str, Any]:
@@ -86,6 +91,35 @@ class ChapterManifest:
         if self.frontend_mode == "proxy":
             return self.frontend_proxy_path
         return f"http://127.0.0.1:{port}{self.frontend_entry}"
+
+    # -- env setup -----------------------------------------------------------
+    @property
+    def setup(self) -> dict[str, Any] | None:
+        """Optional env-provisioning declaration (``setup`` in chapter.yaml).
+
+        ```yaml
+        setup:
+          conda_env: hallucination   # hub 启动前检查该 conda 环境是否存在
+          script: setup.sh           # 缺失时 bash 执行（相对章节目录）
+          timeout: 7200              # 可选，安装超时秒数
+        ```
+        """
+        return self.data.get("setup") or None
+
+    @property
+    def setup_env(self) -> str | None:
+        setup = self.setup
+        return str(setup["conda_env"]) if setup else None
+
+    @property
+    def setup_script(self) -> Path | None:
+        setup = self.setup
+        return (self.directory / str(setup["script"])).resolve() if setup else None
+
+    @property
+    def setup_timeout(self) -> int | None:
+        setup = self.setup
+        return int(setup["timeout"]) if setup and setup.get("timeout") else None
 
     # -- backend -----------------------------------------------------------
     @property
@@ -212,6 +246,7 @@ class ChapterManifest:
             "toolkit": self.toolkit,
             "enabled": self.enabled,
             "brief": self.brief,
+            "version": self.version,
             "models": self.models,
             "params": self.params,
             "results": self.results,
@@ -280,6 +315,21 @@ def load_manifest(path: Path) -> ChapterManifest:
                 raise ManifestError(f"{path}.frontend.server.config_port_key 必须是字符串")
         if server.get("env") is not None and not isinstance(server["env"], dict):
             raise ManifestError(f"{path}.frontend.server.env 必须是映射")
+
+    setup = data.get("setup")
+    if setup is not None:
+        if not isinstance(setup, dict):
+            raise ManifestError(f"{path}.setup 必须是映射")
+        for key in ("conda_env", "script"):
+            if not str(setup.get(key) or "").strip():
+                raise ManifestError(f"{path}.setup 缺少必填字段: {key}")
+        if "/" in str(setup["conda_env"]) or " " in str(setup["conda_env"]):
+            raise ManifestError(f"{path}.setup.conda_env 不能包含空格或路径分隔符")
+        script = str(setup["script"])
+        if Path(script).is_absolute() or ".." in Path(script).parts:
+            raise ManifestError(f"{path}.setup.script 必须是章节目录内的相对路径")
+        if setup.get("timeout") is not None and (not isinstance(setup["timeout"], int) or setup["timeout"] <= 0):
+            raise ManifestError(f"{path}.setup.timeout 必须是正整数（秒）")
 
     models = data["models"]
     if not isinstance(models, list) or not models:

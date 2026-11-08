@@ -386,19 +386,34 @@ async function executeRun() {
 }
 
 /* ---- 交互前端服务 ---- */
+// 标题行 = 「第 X 章 + 章名」；小字副标题只用于安装/启动进度，就绪后清空隐藏。
+const CN_CHAPTER = { 1: "一", 2: "二", 3: "三", 4: "四", 5: "五", 6: "六", 7: "七", 8: "八", 9: "九", 10: "十" };
+
+function cnChapter(num) { return CN_CHAPTER[num] ?? String(num); }
+
+function setSub(text) {
+  const sub = document.getElementById("chapter-sub");
+  sub.textContent = text;
+  sub.hidden = !text;
+}
+
 async function refreshServer(keepFrame) {
   const status = await HUB.get(`/api/chapters/${toolkit}/server`);
   serverState = status.state;
   const chip = document.getElementById("server-chip");
   chip.innerHTML = stateChip(status.state === "stopped" ? "stopped_server" : status.state);
-  document.getElementById("btn-server").disabled = status.state === "ready" || status.state === "starting";
+  document.getElementById("btn-server").disabled =
+    status.state === "ready" || status.state === "starting" || status.state === "installing";
   document.getElementById("btn-server-stop").disabled = !status.owned;
-  const sub = document.getElementById("chapter-sub");
-  if (status.state === "starting") {
+  if (status.state === "installing") {
+    // 首次使用：章节 conda 环境缺失，hub 正在跑该章 setup.sh（pip 下载可能很久）。
     const tail = status.log_tail ? ` · ${status.log_tail}` : "";
-    sub.textContent = `启动中${serverStartedAt ? `（已 ${Math.round((Date.now() - serverStartedAt) / 1000)}s）` : ""}${tail}`;
+    setSub(`正在安装该章 conda 环境（首次约需数十分钟，请勿关闭页面）${tail}`);
+  } else if (status.state === "starting") {
+    const tail = status.log_tail ? ` · ${status.log_tail}` : "";
+    setSub(`启动中${serverStartedAt ? `（已 ${Math.round((Date.now() - serverStartedAt) / 1000)}s）` : ""}${tail}`);
   } else if (status.state === "ready") {
-    sub.textContent = `第${chapter.chapter}章 · ${chapter.toolkit} · 以该章自带前端为主体`;
+    setSub("");
   }
   if (status.state === "ready") {
     serverStartedAt = null;
@@ -409,7 +424,7 @@ async function refreshServer(keepFrame) {
     area.append(el("iframe", { id: "chapter-iframe", class: "embed-frame", src: status.url }));
   } else if (!keepFrame) {
     const area = document.getElementById("embed-area");
-    if (status.state !== "starting") {
+    if (status.state !== "starting" && status.state !== "installing") {
       area.innerHTML = "";
       area.append(el("div", { class: "embed-placeholder" },
         el("div", { class: "big" }, "交互前端尚未启动"),
@@ -429,10 +444,12 @@ async function startServer() {
   clearInterval(serverStartTimer);
   serverStartTimer = setInterval(() => {
     HUB.get(`/api/chapters/${toolkit}/server`).then((s) => {
-      if (s.state === "starting") {
+      if (s.state === "installing") {
         const tail = s.log_tail ? ` · ${s.log_tail}` : "";
-        document.getElementById("chapter-sub").textContent =
-          `启动中（已 ${Math.round((Date.now() - serverStartedAt) / 1000)}s）${tail}`;
+        setSub(`正在安装该章 conda 环境${tail}`);
+      } else if (s.state === "starting") {
+        const tail = s.log_tail ? ` · ${s.log_tail}` : "";
+        setSub(`启动中（已 ${Math.round((Date.now() - serverStartedAt) / 1000)}s）${tail}`);
       }
     }).catch(() => {});
   }, 2000);
@@ -461,8 +478,8 @@ async function init() {
   chapter = chapters.find((item) => item.toolkit === toolkit);
   if (!chapter) { toast("未找到该章节", true); setTimeout(() => { location.href = "index.html"; }, 800); return; }
   document.title = `${chapter.title} · TrustLLM Toolkit Hub`;
-  document.getElementById("chapter-title").textContent = chapter.title;
-  document.getElementById("chapter-sub").textContent = `第${chapter.chapter}章 · ${chapter.toolkit} · 以该章自带前端为主体`;
+  document.getElementById("chapter-title").textContent = `第${cnChapter(chapter.chapter)}章 ${chapter.title}`;
+  setSub("");
 
   for (const spec of chapter.models || []) {
     const persisted = chapterEnv.roles[spec.role] || {};

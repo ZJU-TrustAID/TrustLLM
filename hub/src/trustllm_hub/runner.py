@@ -20,6 +20,7 @@ from typing import Any
 from .child_env import chapter_env
 from .config import HubConfig
 from .devices import resolve_auto_device
+from .env_setup import ChapterEnvError, ensure_chapter_env
 from .registry import ChapterManifest, ManifestError
 from .schema import dumps_yaml
 from .sessions import SessionPaths, is_terminal, new_session_id, sessions_root
@@ -115,6 +116,24 @@ class RunManager:
             log_handle = paths.run_log.open("w", encoding="utf-8")
         except OSError as exc:
             raise RunnerError(f"无法创建运行日志: {exc}") from exc
+        # 新用户没有该章 conda 环境时，先跑章节自带的安装脚本（setup 节声明）；
+        # 安装输出写入同一个 run.log，运行页的日志流里可以看到安装进度。
+        try:
+            ensure_chapter_env(manifest, conda_bin=self._config.conda_bin, log_path=paths.run_log)
+        except ChapterEnvError as exc:
+            log_handle.close()
+            paths.write_status(
+                {
+                    "session": session,
+                    "state": "failed",
+                    "toolkit": manifest.toolkit,
+                    "chapter": manifest.chapter,
+                    "error": str(exc),
+                    "started_at": datetime.now(timezone.utc).isoformat(),
+                    "ended_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+            raise RunnerError(str(exc)) from exc
         try:
             process = subprocess.Popen(
                 command,

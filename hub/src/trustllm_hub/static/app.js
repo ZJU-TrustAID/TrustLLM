@@ -73,6 +73,7 @@ const STATE_CHIP = {
   stopped: ["gray", "已停止"],
   ready: ["green", "就绪"],
   starting: ["amber", "启动中"],
+  installing: ["amber", "安装环境中"],
   stopped_server: ["gray", "未启动"],
   unknown: ["gray", "未知"],
   unsupported: ["gray", "—"],

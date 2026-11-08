@@ -58,6 +58,12 @@ a:hover { text-decoration: underline; }
 .env-summary:hover { border-color: var(--accent); color: #fff; }
 .topbar .chip.dark { background: #26332c; color: #cfd8cf; border: 1px solid #3c4a41; }
 .hub-info { font-family: var(--mono); font-size: 11px; color: #8fa096; white-space: nowrap; }
+.hub-info.clickable { cursor: pointer; }
+.hub-info.update {
+  cursor: pointer; padding: 3px 10px; border-radius: 14px; font-weight: 600;
+  color: var(--warn); background: var(--warn-weak); animation: hub-info-pulse 1.6s ease-in-out infinite;
+}
+@keyframes hub-info-pulse { 50% { opacity: 0.55; } }
 
 /* ============ 布局骨架 ============ */
 .shell { flex: 1; display: flex; min-height: 0; }
@@ -287,6 +293,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .modal .body { padding: 16px 20px; overflow-y: auto; }
 .modal textarea.yaml { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; min-height: 320px; background: #f4f2ea; white-space: pre; tab-size: 2; }
 .modal footer { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end; }
+.changelog-box { border: 1px solid var(--border); border-radius: 8px; background: #f9f8f3; padding: 4px 16px; max-height: 46vh; overflow-y: auto; }
 
 .toast {
   position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);

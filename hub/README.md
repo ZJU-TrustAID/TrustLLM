@@ -12,7 +12,7 @@
 
 ## 1. 安装与启动
 
-hub 本体只依赖 `fastapi`、`uvicorn`、`pyyaml`（不需要 torch / GPU）。各章 toolkit 按其自身 README 准备独立的 conda 环境（环境隔离是设计使然：guardrail 钉死 transformers 5.x + vllm，与第六章白盒栈互不兼容）。
+hub 本体只依赖 `fastapi`、`uvicorn`、`pyyaml`（不需要 torch / GPU）。各章 toolkit 使用独立的 conda 环境（环境隔离是设计使然：guardrail 钉死 transformers 5.x + vllm，与第六章白盒栈互不兼容）——**环境缺失时 hub 会自动执行该章的 `setup.sh` 安装**（见第 5 节），因此通常无需手动预装各章环境。
 
 ```bash
 cd hub
@@ -20,12 +20,10 @@ conda create -n hub python=3.11 -y
 conda activate hub
 python -m pip install -e '.[dev]'
 
-# 各章环境（按需）：
-# conda create -n hallucination python=3.11; pip install -e ../hallucination
-# conda create -n guardrail python=3.11; pip install -e '../guardrail_toolkit' 'vllm==0.26.0' 'transformers==5.5.4'
-
 cd ..
 python hub/start.py          # http://127.0.0.1:8680
+# 首次在网页上启动某章时，若该章 conda 环境不存在，hub 自动 bash 该章 setup.sh
+# （安装进度显示在前端状态栏 / 日志；也可手动执行：bash hallucination/setup.sh）
 ```
 
 远程访问只需转发 hub 一个端口：`ssh -L 8680:127.0.0.1:8680 用户名@服务器`。
@@ -90,6 +88,10 @@ hub/
    toolkit: provenance            # 小写字母/数字/-/_
    enabled: true
    brief: 水印嵌入与检测……
+   setup:                         # 可选：conda 环境缺失时 hub 自动执行安装脚本
+     conda_env: provenance        # hub 启动前检查的 conda 环境名
+     script: setup.sh             # 相对章节目录；不存在时 hub bash 执行它
+     timeout: 7200                # 可选：安装超时秒数（默认 7200）
    frontend:
      mode: proxy                  # 经 hub 同源反代（推荐，浏览器只需 hub 端口）
      autostart: true              # 可选：轻量前端进入工作台即自动启动
@@ -128,10 +130,51 @@ hub/
 
 可用命令占位符：`{conda}`（hub.config 的 conda_bin）、`{python}`（hub 自身解释器）、`{yaml}`、`{output_dir}`、`{port}`、`{config}`（前端服务渲染后的配置文件）。`enabled: false` 的章节在总览页显示"建设中"。
 
+### 5.1 环境自动配置（setup.sh 编写要求）
+
+hub 在**启动章节前端服务**和**执行一次性运行**前都会检查 `setup.conda_env` 是否存在（`conda env list`）；不存在则自动 `bash setup.sh`（工作目录 = 章节目录），装好后继续原启动流程。安装进度写入 `workspace/frontend_servers/<toolkit>.log`（或会话的 `run.log`），前端状态栏实时显示（状态徽章「安装环境中」）。环境已存在时脚本不会被执行，因此装过的用户零等待。
+
+对脚本的要求（模板见 [hallucination/setup.sh](../hallucination/setup.sh)）：
+
+1. **幂等**：环境已存在时跳过创建、只补装依赖（用户可能手动重跑）。
+2. **自包含**：`conda create`、`pip install -e ".[extras]"`、`git clone` GitHub 依赖、下载资源等一切步骤都在脚本内完成，hub 不做任何章节特判。
+3. **环境名读取 `$HUB_CONDA_ENV`**（hub 注入，与 `setup.conda_env` 一致），避免名字硬编码两遍；`set -euo pipefail`，失败即非零退出——hub 会把日志尾部显示给用户。
+4. **只创建 `setup.conda_env` 声明的那个环境**：脚本成功结束后 hub 复查该环境必须存在，否则报错（防止"脚本跑了但没建环境"的静默失败）。
+5. **conda 需在 PATH**：脚本开头 `command -v conda` 检查并给出安装提示；hub 进程自身就是靠 PATH 找 conda 的。
+6. 可通过环境变量覆盖默认值（如 `HUB_PYTHON_VERSION`、`HUB_EXTRAS`），方便自定义安装。
+
+### 5.2 各章需要增加的文件（仿照 `hallucination/`）
+
+每章只需**两个文件**，完全仿照 `hallucination/` 的做法：
+
+| 仿照对象 | 作用 |
+| --- | --- |
+| [hallucination/setup.sh](../hallucination/setup.sh) | 安装脚本本体：copy 它作骨架，只替换其中的安装命令 |
+| [hallucination/chapter.yaml](../hallucination/chapter.yaml) 的 `setup` 节 | 3 行声明：conda 环境名 + 脚本路径 + 超时 |
+
+`chapter.yaml` 里加的 `setup` 节各章只差环境名一个词：
+
+```yaml
+setup:
+  conda_env: <下表的环境名>
+  script: setup.sh            # 各章统一安装入口
+  timeout: 7200
+```
+
+写好后的验证方式（两步，均走真实路径）：
+
+```bash
+# 1) 手动跑一遍脚本——就是正常安装路径，装完即得到该章环境：
+bash <章节>/setup.sh
+# 2) 到前端点「启动交互服务」：环境已存在 → hub 跳过安装、秒级就绪。
+#    若想观察自动安装分支，把该章环境 conda env remove 后再点一次启动即可。
+```
+
 ## 6. 设计要点
 
 - **单端口架构**：浏览器只需要访问 hub 的 `8680`。各章前端由 hub 经**同源反向代理** `/proxy/{toolkit}/` 提供服务，章节服务本身只监听服务器回环端口（8781/8782 等，用户不可见、无需转发）；SSH/VS Code 只需转发 hub 一个端口。代理层统一改写 `frame-ancestors` 响应头，各章前端无需为嵌入做任何让步。
 - **环境隔离**：hub 进程零模型依赖；每次执行按 manifest 的命令起子进程（通常是 `conda run -n <章环境>`），guardrail 与 hallucination 的依赖互不干扰。`max_concurrent_runs` 默认 1，独占 GPU 友好。
+- **环境自动配置**：章节在 `chapter.yaml` 声明 `setup`（conda 环境名 + 安装脚本）后，新用户无需预装环境——首次启动/执行时 hub 检测到环境缺失即自动 `bash setup.sh`，安装复杂度全部下沉到各章脚本（含 git clone 等非 pip 依赖），hub 零章节特判。前端启动与运行执行共享按章节加锁，不会并发安装同一环境。
 - **各章前端原样保留**：hub 不重写专业界面，只做启动/就绪/反代。要求前端资源引用使用**相对路径**（`styles.css`、`api/xxx`），这样同一份文件在独立部署（根路径）和代理路径下都能工作；现有两章均已满足。扩展点：章节前端可向 hub `postMessage` `{type:"trustllm-hub-params", chapter_params:{...}}` 回传内部配置。
 - **端口约定**：hub `8680`；章节前端 hallucination demo `8781`、guardrail `8782`、marksec `8783`、jailbreak `8784`、datamark（数据集水印）`8785`（`frontend_ports` 可覆盖，端口已被占用且健康检查通过时 hub 直接复用，不会重复启动；交互服务未启动时代理返回友好的 503 引导页）。
 - **轻量章自动启动**：manifest 声明 `frontend.autostart: true`（如无模型权重的教学 demo）时，进入工作台即自动启动交互前端；重型章节（guardrail 需拉起 vLLM）保持手动。

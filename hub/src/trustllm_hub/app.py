@@ -77,6 +77,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
             "workspace": str(hub_config.workspace),
             "max_concurrent_runs": hub_config.max_concurrent_runs,
             "running": runner.active_count(),
+            "update_check_repo": hub_config.update_check_repo,
         }
 
     @app.get("/api/chapters")
