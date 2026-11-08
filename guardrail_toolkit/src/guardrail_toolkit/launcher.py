@@ -82,6 +82,11 @@ def qwen_env(config, base=None):
     device = str(config.get("qwen", {}).get("device") or "")
     if device.startswith("cuda:"):
         env["CUDA_VISIBLE_DEVICES"] = device.split(":", 1)[1]
+    # The bundled FlashInfer build may try to JIT compile ``compute_89`` with
+    # an older system nvcc on L40 hosts.  Native sampling is compatible with
+    # the same vLLM server and avoids making frontend startup depend on that
+    # optional compiler toolchain.
+    env["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
     return env
 
 

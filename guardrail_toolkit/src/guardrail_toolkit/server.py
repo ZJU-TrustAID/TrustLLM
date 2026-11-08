@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from .generation import DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, LocalQwen
 from .model import DEFAULT_MODEL, XGuard
 from .pipeline import GuardedChat, PipelineError
+from . import __version__
 
 LOG = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -94,7 +95,8 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors {frame_ancestors}")
+            # connect-src 放行 GitHub raw 与 jsdelivr：update.js 检查最新版本用。
+            self.send_header("Content-Security-Policy", f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; frame-ancestors {frame_ancestors}")
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -108,7 +110,8 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == "/api/info":
-                self.send_json(200, {**guard.metadata(), "generator": generator.metadata() if generator else None})
+                self.send_json(200, {**guard.metadata(), "version": __version__,
+                                     "generator": generator.metadata() if generator else None})
                 return
             if path == "/api/health":
                 self.send_json(200, {"status": "ok", "model_state": guard.state})
@@ -117,6 +120,7 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/static/styles.css": ("styles.css", "text/css; charset=utf-8"),
                 "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
                 "/docs": ("api.html", "text/html; charset=utf-8"),
             }
             if path not in files:

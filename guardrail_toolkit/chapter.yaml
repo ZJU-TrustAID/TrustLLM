@@ -2,8 +2,14 @@
 chapter: 5
 title: 安全护栏
 toolkit: guardrail
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 安全护栏（第五章）：YuFeng-XGuard 输入/输出护栏 + Qwen 生成的实验台（审计判定、29 类分数、判断解释）。
+
+setup:
+  conda_env: guardrail
+  script: setup.sh
+  timeout: 7200
 
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）

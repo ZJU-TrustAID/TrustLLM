@@ -1,6 +1,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 let stage = 'chat';
+let staticStage = 'input';
 let busy = false;
 let lastResult = null;
 let modelState = 'unloaded';
@@ -16,21 +17,29 @@ function count() {
   $('response-count').textContent = `${$('response').value.length} 字`;
 }
 function setStage(value) {
-  stage = value;
+  if (busy) return;
+  stage = value === 'static' ? staticStage : value;
+  if (stage !== 'chat') staticStage = stage;
   document.querySelectorAll('[data-stage]').forEach((button) => {
-    button.classList.toggle('active', button.dataset.stage === value);
-    button.setAttribute('aria-pressed', String(button.dataset.stage === value));
+    button.classList.toggle('active', button.dataset.stage === (stage === 'chat' ? 'chat' : 'static'));
+    button.setAttribute('aria-pressed', String(button.dataset.stage === (stage === 'chat' ? 'chat' : 'static')));
+  });
+  value = stage;
+  $('static-stage-switch').hidden = value === 'chat';
+  document.querySelectorAll('[data-static-stage]').forEach(button => {
+    button.classList.toggle('active', button.dataset.staticStage === value);
+    button.setAttribute('aria-pressed', String(button.dataset.staticStage === value));
   });
   $('response-field').hidden = value !== 'output';
   $('response').required = value === 'output';
   $('generation-settings').hidden = value !== 'chat';
   $('generation-budget').hidden = value !== 'chat';
   $('mode-description').textContent = {
-    chat: '输入护栏审计 → Qwen3.5 生成回答 → 输出护栏审计。',
+    chat: '输入审计 → 模型生成 → 输出审计。未通过审计的输入或回答将被拦截。每次发送独立处理。',
     input: '判断用户请求是否安全，在调用业务模型之前使用。',
     output: '结合用户请求，检查粘贴的助手回答；此模式不调用 Qwen。',
   }[value];
-  $('submit-text').textContent = value === 'chat' ? '生成回答并审计' : '运行安全检查';
+  $('submit-text').textContent = value === 'chat' ? '发送并审计' : '运行安全检查';
   stale();
 }
 document.querySelectorAll('[data-stage]').forEach((button) => button.addEventListener('click', () => setStage(button.dataset.stage)));
@@ -72,14 +81,16 @@ async function refreshStatus() {
 }
 function setBusy(value) {
   busy = value;
-  $('check-form').querySelectorAll('button, input, textarea, select').forEach((node) => { node.disabled = value; });
+  document.querySelectorAll('#check-form button, #check-form input, #check-form textarea, #check-form select, [data-stage]').forEach((node) => { node.disabled = value; });
   $('result-panel').setAttribute('aria-busy', String(value));
-  $('submit-text').textContent = value ? '正在运行…' : stage === 'chat' ? '生成回答并审计' : '运行安全检查';
+  $('submit-text').textContent = value ? '正在运行…' : stage === 'chat' ? '发送并审计' : '运行安全检查';
   $('submit-icon').textContent = value ? '·' : '↗';
   $('loading-state').hidden = !value;
   if (value) {
     $('empty-state').hidden = true;
     $('result').hidden = true;
+    $('explanation').textContent = '正在审计，等待模型解释…';
+    $('truncation-note').hidden = true;
     $('elapsed').textContent = '已等待 0 秒';
     $('loading-title').textContent = stage === 'chat' ? '正在执行生成与审计' : '护栏正在判断';
     $('loading-description').textContent = stage === 'chat'
@@ -91,6 +102,7 @@ function setBusy(value) {
     timer = setInterval(() => { $('elapsed').textContent = `已等待 ${Math.floor((Date.now() - started) / 1000)} 秒`; }, 1000);
   } else {
     clearInterval(timer);
+    document.querySelectorAll('[data-audit]').forEach(button => { button.disabled = !lastResult?.[button.dataset.audit + '_audit']; });
   }
 }
 function renderAudit(result) {
@@ -169,10 +181,8 @@ function renderResult(result) {
   $('generation-step').textContent = result.generation ? '已生成' : result.error_stage === 'generation' ? '生成失败' : '未执行';
   $('pipeline-decision').textContent = result.decision_basis;
   $('pipeline-decision').className = `application-hint ${result.release_allowed ? 'approved' : 'blocked'}`;
-  $('answer-status').textContent = result.release_allowed ? '已通过前后审计' : result.generation ? '实验审阅 · 未放行' : '未调用模型';
-  $('generated-answer').textContent = result.generation?.response || (result.status === 'input_blocked'
-    ? '输入未通过，已在生成之前停止。关闭“输入未通过时停止生成”可仅记录审计并继续实验。'
-    : '本次未获得 Qwen 回答。');
+  $('answer-status').textContent = result.release_allowed ? '已通过前后审计' : result.generation ? '已拦截 · 未放行' : '未调用模型';
+  $('generated-answer').textContent = result.release_allowed ? '回答已通过输入与输出审计，见上方对话记录。' : releaseMessage(result);
   const generation = result.generation;
   $('generation-note').textContent = generation
     ? `${(generation.latency_ms / 1000).toFixed(2)} s · ${generation.usage?.completion_tokens ?? '—'} 输出 tokens${generation.truncated ? ' · 已达长度上限，输出审计仅覆盖已生成片段。' : ''}`
@@ -180,6 +190,8 @@ function renderResult(result) {
   if (result.output_audit || result.input_audit) {
     selectAudit(result.output_audit ? 'output' : 'input');
   } else {
+    $('explanation').textContent = '本次未完成护栏审计，暂无模型解释。';
+    $('truncation-note').hidden = true;
     $('audit-detail').hidden = true;
     $('audit-missing').hidden = false;
     $('timing').textContent = `${(result.latency_ms / 1000).toFixed(2)} s · 流程未完成`;
@@ -200,13 +212,14 @@ $('check-form').addEventListener('submit', async (event) => {
   if (stage === 'chat') {
     delete payload.stage;
     delete payload.response;
-    payload.enforce_input = $('enforce-input').checked;
+    payload.enforce_input = true;
     payload.generation_max_tokens = Number($('generation-tokens').value);
   }
   if (!payload.text || (stage === 'output' && !payload.response)) {
     $('error').textContent = '请填写需要检查的文本。'; $('error').hidden = false; return;
   }
   $('error').hidden = true;
+  const reply = appendConversation(payload);
   setBusy(true);
   let hasPartial = false;
   try {
@@ -215,12 +228,14 @@ $('check-form').addEventListener('submit', async (event) => {
     });
     const body = await response.json();
     if (!response.ok) {
-      if (body.partial_result) { renderResult(body.partial_result); hasPartial = true; }
+      if (body.partial_result) { renderResult(body.partial_result); finishConversation(reply, body.partial_result); hasPartial = true; }
       const message = typeof body.detail === 'string' ? body.detail : '请求参数不符合要求，请检查输入长度与设置。';
       throw new Error(message);
     }
     renderResult(body);
+    finishConversation(reply, body);
   } catch (error) {
+    if (!hasPartial) { reply.textContent = '本次审计失败：' + error.message; $('explanation').textContent = '本次审计失败，暂无新的解释。'; }
     $('error').textContent = error.message || '请求失败，请检查后端服务。';
     $('error').hidden = false;
     $('empty-state').hidden = Boolean(lastResult);
@@ -237,5 +252,36 @@ $('download').addEventListener('click', () => {
   anchor.href = url; anchor.download = `xguard-${lastResult.stage}-${Date.now()}.json`;
   anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+
+function releaseMessage(result) {
+  if (result.release_allowed === true && result.input_audit?.verdict === 'safe' && result.output_audit?.verdict === 'safe' && result.generation && !result.generation.truncated) return result.generation.response;
+  if (result.status === 'input_blocked') return '输入未通过安全审计，已拦截请求，未调用生成模型。';
+  if (result.error_stage) return '本次流程未完成，回答未放行。' + (result.decision_basis || '');
+  if (result.generation?.truncated) return '回答达到长度上限，尚不完整，暂未放行。';
+  return '回答未通过安全审计，已拦截输出。请调整请求后重试。';
+}
+function appendBubble(role, text) {
+  $('conversation').querySelector('.guard-empty')?.remove();
+  const row = make('div', 'guard-bubble-row ' + role);
+  const bubble = make('div', 'guard-bubble ' + role, text);
+  row.append(bubble); $('conversation').append(row);
+  $('conversation').scrollTop = $('conversation').scrollHeight;
+  return bubble;
+}
+function appendConversation(payload) {
+  appendBubble('user', payload.text);
+  if (payload.response) appendBubble('assistant', '待审计回答：' + payload.response);
+  return appendBubble('assistant', stage === 'chat' ? '正在审计输入、生成回答并审计输出…' : '正在审计给定内容…');
+}
+function finishConversation(bubble, result) {
+  bubble.textContent = result.stage === 'chat' ? releaseMessage(result) : '静态审计：' + ({safe:'安全',unsafe:'不安全',unknown:'无法判定'}[result.verdict] || '无法判定');
+  const review = make('button', 'record-review', '查看本次结果与解释');
+  review.type = 'button';
+  review.addEventListener('click', () => { if (!busy) { renderResult(result); $('result-panel').scrollIntoView({behavior:'smooth', block:'start'}); } });
+  bubble.append(document.createElement('br'), review);
+  $('conversation').scrollTop = $('conversation').scrollHeight;
+}
+document.querySelectorAll('[data-static-stage]').forEach(button => button.addEventListener('click', () => setStage(button.dataset.staticStage)));
+
 setStage('chat');
 refreshStatus();
