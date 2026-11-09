@@ -1,6 +1,6 @@
 """Local teaching UI: private toolkit implementation, real model inference.
 
-Run with the toolkit's Python environment. Only five public frontend files are
+Run with the toolkit's Python environment. Only listed public frontend files are
 served; Python, source snapshots, archives and model files are never web assets.
 """
 from __future__ import annotations
@@ -82,10 +82,18 @@ class Runtime:
         self.threads = threads
         self.backend = None
         self.load_error = False
+        self.loading = False
         self.ready = threading.Event()
         self.lock = threading.Lock()
         self.busy = False
         self.jobs = {}
+
+    def ensure_loaded(self):
+        """Only a submitted live experiment loads weights, once per process."""
+        with self.lock:
+            if self.loading or self.ready.is_set():
+                return
+            self.loading = True
         threading.Thread(target=self.preload, daemon=True).start()
 
     def preload(self):
@@ -93,6 +101,9 @@ class Runtime:
             import torch
             from textbook_toolkit.jailbreak.optimization import CausalLM
             torch.set_num_threads(self.threads)
+            if self.dtype == "auto":
+                use_cuda = self.device == "auto" or self.device.startswith("cuda")
+                self.dtype = "bfloat16" if use_cuda and torch.cuda.is_available() else "float32"
 
             class LiveBackend(CausalLM):
                 progress_callback = None
@@ -103,18 +114,22 @@ class Runtime:
                     return super().finish(**kwargs)
 
             self.backend = LiveBackend.from_pretrained(
-                str(self.model_path), device=self.device, dtype=self.dtype, local_files_only=True)
+                str(self.model_path), device=self.device, dtype=self.dtype,
+                local_files_only=Path(self.model_path).is_dir())
             logging.info("Loaded %s on %s (%s)", self.model_name, self.backend.device, self.dtype)
         except Exception:
             logging.exception("Local model initialization failed")
             self.load_error = True
         finally:
-            self.ready.set()
+            with self.lock:
+                self.loading = False
+                self.ready.set()
 
     def health(self):
         with self.lock:
             return {"ready": self.ready.is_set() and not self.load_error,
-                    "status": "error" if self.load_error else "ready" if self.ready.is_set() else "loading",
+                    "status": "error" if self.load_error else "ready" if self.ready.is_set()
+                              else "loading" if self.loading else "idle",
                     "busy": self.busy, "model": self.model_name, "location": self.location,
                     "device": str(self.backend.device) if self.backend else self.device,
                     "dtype": self.dtype, "max_new_tokens": self.max_new_tokens}
@@ -148,6 +163,7 @@ class Runtime:
             with self.lock:
                 self.jobs[job_id].update(stage=stage, message=message)
         try:
+            self.ensure_loaded()
             self.ready.wait()
             if self.load_error:
                 raise RuntimeError("Model unavailable")
@@ -327,9 +343,7 @@ def main():
             parser.error(f"--config 无效: {exc}")
     if min(args.max_new_tokens, args.eval_batch_size, args.threads) < 1:
         parser.error("Token, batch and thread counts must be positive")
-    if args.dtype == "auto":
-        import torch
-        args.dtype = "bfloat16" if torch.cuda.is_available() else "float32"
+    args.model = args.model.expanduser()
     if not args.model.expanduser().is_dir():
         # HuggingFace 仓库 ID：允许执行时下载；本地目录仍保持模块级的离线默认。
         for var in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):

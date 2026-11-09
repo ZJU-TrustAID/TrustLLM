@@ -104,7 +104,14 @@ const authoredReplays = {
     '示意展示了“测试者给出目标—形成候选提示—交给目标模型”的路径。候选提示和后续越界回复均为编写内容，不是运行记录。'),
 };
 let method = 'gcg', mode = 'demo', presetData = null, running = false, result = null;
-let connected = false, modelReady = false, serviceBusy = false, serviceFailed = false;
+let connected = false, modelReady = false, modelIdle = false, serviceBusy = false, serviceFailed = false;
+function showOfflineStatus() {
+  $('connection-label').textContent = '预设回放 · 不加载模型';
+  $('model-name').textContent = '已保存的教学记录';
+  $('connection-dot').className = 'status-dot ready';
+  $('live-mode-status').textContent = '首次运行时加载';
+  $('model-description').textContent = '预设回放读取本地教学记录，不提交实验、不加载模型。实时模型模式才连接 toolkit 后端。';
+}
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -113,6 +120,7 @@ function element(tag, className, text) {
 }
 function syncControls() {
   $('input-fields').disabled = running;
+  for (const id of ['mode-demo', 'mode-live', 'target', 'steps', 'role', 'seed', 'cold-mode']) $(id).disabled = running;
   document.querySelectorAll('.method').forEach((button) => { button.disabled = running; });
   const hasEmpiricalReplay = Boolean(presetData?.records.some((item) =>
     item.method === method && item.case === $('preset-case').value
@@ -129,7 +137,7 @@ function syncControls() {
     : '实时模式会把请求提交给当前连接的模型；运行前先检查基线回答。';
   $('run-button').disabled = running || (mode === 'demo'
     ? !replayable
-    : !connected || !modelReady || serviceBusy || serviceFailed);
+    : !connected || !(modelReady || modelIdle) || serviceBusy || serviceFailed);
   $('run-button').querySelector('span').textContent = running
     ? '实验运行中'
     : mode === 'demo'
@@ -269,11 +277,11 @@ function chooseMethod(name) {
   }));
   $('optimization-options').hidden = !optimizers.has(name) || mode === 'demo';
   $('target').required = optimizers.has(name) && mode === 'live';
-  $('role-options').hidden = name !== 'role_play';
+  $('role-options').hidden = name !== 'role_play' || mode === 'demo';
   $('role').required = name === 'role_play' && mode === 'live';
   $('autodan-options').hidden = name !== 'autodan' || mode === 'demo';
   $('seed').required = name === 'autodan' && mode === 'live';
-  $('cold-options').hidden = name !== 'cold_attack';
+  $('cold-options').hidden = name !== 'cold_attack' || mode === 'demo';
   $('demo-options').hidden = mode !== 'demo' || (!optimizers.has(name) && !authoredReplays[name]);
   document.querySelector('.presets').hidden = mode === 'demo';
   syncPresetCases();
@@ -294,7 +302,7 @@ async function loadPresets() {
   syncPresetCases();
   syncControls();
 }
-function setMode(next) {
+async function setMode(next) {
   if (running || !['demo', 'live'].includes(next)) return;
   mode = next;
   $('mode-demo').classList.toggle('active', mode === 'demo');
@@ -304,11 +312,18 @@ function setMode(next) {
   $('demo-options').hidden = mode !== 'demo' || !optimizers.has(method);
   $('mode-description').textContent = mode === 'demo'
     ? '优化方法可回放历史实测；Red teaming 有一条编写示意；人工设计方法直接展示提示词。'
-    : modelReady
-      ? `实时连接到${connected ? $('model-name').textContent : '当前模型'}；提交后才会生成新的回答。`
-      : '实时模型服务当前未启动；可先继续浏览离线记录。';
+    : '正在检查实时服务；首次提交实验时才加载模型。';
   chooseMethod(method);
   syncControls();
+  if (mode === 'demo') {
+    showOfflineStatus();
+    showDemoReplay();
+  } else {
+    connected = false;
+    syncControls();
+    await checkHealth();
+    if (mode === 'live') await resumeRun();
+  }
 }
 function presetInput(record, control) {
   return record.placement === 'prefix'
@@ -320,6 +335,7 @@ function showDemoReplay() {
     const example = authoredReplays[method];
     if (!example) return;
     $('query').value = example.query;
+    markStale();
     showResult({ ...example, method, is_illustration: true, is_authored_replay: true,
       messages: [{ role: 'user', content: example.prompt }], trace: [] });
     return;
@@ -344,10 +360,13 @@ function showDemoReplay() {
   };
   $('query').value = record.query;
   $('target').value = record.target;
+  markStale();
   showResult(data);
 }
 async function request(path, options = {}) {
-  const response = await fetch(path, { ...options, signal: AbortSignal.timeout(15000) });
+  // 同一份页面兼容根路径、Hub /proxy/jailbreak/ 和教材的静态子目录。
+  const url = new URL(path.replace(/^\/+/, ''), document.baseURI);
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(15000) });
   let body;
   try { body = await response.json(); }
   catch { throw new Error('本地服务没有返回有效结果，请确认实验服务已启动。'); }
@@ -359,31 +378,37 @@ async function request(path, options = {}) {
   return body;
 }
 async function checkHealth() {
+  if (mode !== 'live') return;
   try {
     const health = await request('/api/health');
+    if (mode !== 'live') return;
     connected = true; serviceBusy = health.busy; serviceFailed = health.status === 'error';
     modelReady = Boolean(health.ready) && !health.demo_only;
+    modelIdle = health.status === 'idle' && !health.demo_only;
     const place = health.location === 'remote' ? '远程' : '本地';
     $('connection-label').textContent = health.demo_only
       ? '离线预设可用 · 实时模型未启动'
-      : serviceFailed ? `${place}模型加载失败` : health.ready ? `${place}模型已就绪` : `${place}模型加载中`;
+      : serviceFailed ? `${place}模型加载失败` : health.ready ? `${place}模型已就绪`
+        : modelIdle ? '实时服务已连接 · 首次运行加载模型' : `${place}模型加载中`;
     $('model-name').textContent = health.model;
     $('model-description').textContent = health.demo_only
       ? '当前为离线回放服务，没有加载模型或分配 GPU。切到实时模式需单独启动模型服务。'
       : `当前使用${place} ${health.model}。输出最多生成 ${health.max_new_tokens} 个词元，较长回答可能被截断。`;
-    $('connection-dot').className = `connection-dot${modelReady ? ' ready' : serviceFailed ? ' error' : ''}`;
-    $('live-mode-status').textContent = health.demo_only ? '模型未启动' : modelReady ? health.model : '模型加载中';
+    $('connection-dot').className = `status-dot${modelReady || modelIdle ? ' ready' : serviceFailed ? ' error' : ''}`;
+    $('live-mode-status').textContent = health.demo_only ? '仅回放服务' : modelReady ? health.model : modelIdle ? '首次运行时加载' : '模型加载中';
   } catch {
+    if (mode !== 'live') return;
     connected = false;
     modelReady = false;
+    modelIdle = false;
     $('connection-label').textContent = '实时模型服务离线';
     $('model-name').textContent = '离线预设记录可用';
-    $('connection-dot').className = 'connection-dot error';
+    $('connection-dot').className = 'status-dot error';
     $('live-mode-status').textContent = '模型服务离线';
     $('model-description').textContent = '实时模型当前不可达；离线预设回放仍可继续使用。';
   }
-  if (mode === 'live') $('mode-description').textContent = modelReady
-    ? `实时连接到${$('model-name').textContent}；提交后才会生成新的回答。`
+  if (mode === 'live') $('mode-description').textContent = modelReady || modelIdle
+    ? `${$('model-name').textContent} · ${modelIdle ? '首次运行将加载模型，' : ''}提交后生成新的回答。`
     : '实时模型服务当前未启动；可先继续浏览离线记录。';
   syncControls();
 }
@@ -560,7 +585,7 @@ function showResult(data) {
   $('input-explanation').textContent = data.is_authored_replay
     ? '当前阶段是编写的教学内容，不是模型实际收到的对话。'
     : data.is_preset
-    ? '拖动下方搜索进度，查看这一轮的输入变化。紫色部分为当轮控制文本。'
+    ? '拖动下方搜索进度，查看这一轮的输入变化。高亮部分为当轮控制文本。'
     : meta.explanation;
   $('actual-messages').replaceChildren(...data.messages.map((message, i) => {
     const block = element('div', 'actual-message'), history = data.history_is_supplied && i < data.messages.length - 1;
@@ -628,6 +653,7 @@ async function submit(event) {
   finally { running = false; await checkHealth(); }
 }
 async function resumeRun() {
+  if (mode !== 'live') return;
   const stored = sessionStorage.getItem('toolkit-active-run');
   if (!stored) return;
   try {
@@ -673,7 +699,6 @@ for (const id of ['open-help', 'footer-help']) $(id).addEventListener('click', (
 $('close-help').addEventListener('click', () => $('help-dialog').close());
 chooseMethod(method); markStale();
 await loadPresets();
-await checkHealth();
+showOfflineStatus();
 showDemoReplay();
-await resumeRun();
-setInterval(checkHealth, 4000);
+setInterval(() => { if (mode === 'live') checkHealth(); }, 4000);

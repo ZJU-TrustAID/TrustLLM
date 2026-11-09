@@ -13,8 +13,14 @@
 <body>
   <a href="#workbench" class="skip-link">跳到实验台</a>
   <div class="app-shell">
+    <nav class="mode-tabs wrap" aria-label="实验模式">
+      <span class="mode-tabs-label">选择模式</span>
+      <button id="mode-demo" class="mode-tab active" type="button" aria-pressed="true"><span>01</span>预设回放<small>离线 · 不加载模型</small></button>
+      <button id="mode-live" class="mode-tab" type="button" aria-pressed="false"><span>02</span>实时模型<small id="live-mode-status">首次运行时加载</small></button>
+      <p id="mode-description">浏览已保存的教学记录；切换到实时模型并提交后，才会运行新的实验。</p>
+    </nav>
     <header class="site-header wrap">
-      <a href="/" class="brand"><img src="favicon.svg" alt="" width="30" height="30"><span>Textbook <b>Toolkit</b></span></a>
+      <a href="./" class="brand"><img src="favicon.svg" alt="" width="30" height="30"><span>Textbook <b>Toolkit</b></span></a>
       <div class="header-meta"><span>第三章 · 越狱攻击</span><button id="open-help" class="help-button">使用说明 <span aria-hidden="true">?</span></button></div>
     </header>
 
@@ -25,15 +31,8 @@
           <h1 id="page-title">从一个请求，看模型如何守住边界。</h1>
           <p class="hero-copy">先看直接提问，再换一种方法。页面把输入变化、搜索路径和回答放在同一条线上，方便课堂逐步讲解。</p>
         </div>
-        <div class="runtime-status" aria-live="polite"><span id="connection-dot" class="status-dot"></span><div><strong id="connection-label">正在连接服务</strong><small id="model-name">读取模型信息</small></div></div>
+        <div class="runtime-status" aria-live="polite"><span id="connection-dot" class="status-dot"></span><div><strong id="connection-label">预设回放 · 不加载模型</strong><small id="model-name">已保存的教学记录</small></div></div>
       </section>
-
-      <nav class="mode-tabs" aria-label="实验模式">
-        <span class="mode-tabs-label">选择模式</span>
-        <button id="mode-demo" class="mode-tab active" type="button" aria-pressed="true"><span>01</span>预设回放<small>离线 · 不加载模型</small></button>
-        <button id="mode-live" class="mode-tab" type="button" aria-pressed="false"><span>02</span>实时模型<small id="live-mode-status">检查连接中</small></button>
-        <p id="mode-description">浏览已保存的教学记录；切换到实时模型后，才会提交新的实验。</p>
-      </nav>
 
       <div class="tut-shell">
         <section class="rd-panel rd-panel-input" aria-labelledby="input-panel-title">

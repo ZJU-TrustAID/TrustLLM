@@ -6,9 +6,15 @@ version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md �
 enabled: true
 brief: 11 种越狱方法实验台：人工设计 / 模型生成 / 优化驱动（GCG、AutoDAN、COLD-Attack），基线与包装后回答对照，目标损失轨迹与人工判读。
 
+# 环境缺失时由 Hub 执行；环境名须与下面两处启动命令保持一致。
+setup:
+  conda_env: jailbreak-toolkit
+  script: setup.sh
+  timeout: 7200
+
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
-  autostart: false       # 该服务启动即预载模型，由用户在工作台点击「启动交互服务」
+  autostart: true        # 默认预设回放；首次提交实时实验才加载模型
   server:
     # 复用工具包自带教学前端（website/）；启动器读取 hub 渲染的配置（模型/设备/端口）。
     command: ["{conda}", "run", "--no-capture-output", "-n", "jailbreak-toolkit", "python", "website/server.py",
