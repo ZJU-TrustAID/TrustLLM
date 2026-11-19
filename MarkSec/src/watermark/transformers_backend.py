@@ -21,6 +21,7 @@ class DetectionStats:
     num_tokens_scored: int
     positive_tokens: int
     positive_fraction: float
+    mean_g: float
     score: float
     threshold: float
     is_watermarked: bool
@@ -182,7 +183,7 @@ class TransformersWatermark:
     def __call__(self, prompt_token_ids, past_token_ids=None, scores=None):
         return self.vllm_logits_processor(prompt_token_ids, past_token_ids, scores)
 
-    def _generate(self, prompt: str, *, watermarked: bool) -> str:
+    def _generate(self, prompt: str, *, watermarked: bool, streamer=None) -> str:
         if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
             self.tokenizer.pad_token_id = self.tokenizer.eos_token_id
@@ -197,6 +198,8 @@ class TransformersWatermark:
         }
         if watermarked:
             gen_kwargs['watermarking_config'] = self.watermarking_config
+        if streamer is not None:
+            gen_kwargs['streamer'] = streamer
 
         with torch.no_grad():
             output_ids = self.model.generate(**inputs, **gen_kwargs)
@@ -209,8 +212,8 @@ class TransformersWatermark:
         )
         return prompt + completion
 
-    def generate_watermarked_text(self, prompt: str, **_: Any) -> str:
-        return self._generate(prompt, watermarked=True)
+    def generate_watermarked_text(self, prompt: str, *, streamer=None, **_: Any) -> str:
+        return self._generate(prompt, watermarked=True, streamer=streamer)
 
     def generate_unwatermarked_text(self, prompt: str, **_: Any) -> str:
         return self._generate(prompt, watermarked=False)
@@ -280,34 +283,60 @@ class TransformersWatermark:
             'num_tokens_scored': stats.num_tokens_scored,
             'num_positive_tokens': stats.positive_tokens,
             'positive_fraction': stats.positive_fraction,
+            'mean_g': stats.mean_g,
             'threshold': stats.threshold,
             'detector': 'marksec_synthid_statistical',
         }
 
-    def _score_synthid(self, input_ids: torch.LongTensor) -> DetectionStats:
+    def _synthid_components(self, input_ids: torch.LongTensor):
         processor = self.watermarking_config.construct_processor(
             self._vocab_size(),
             self.device,
         )
         ngram_len = int(self.watermarking_config.ngram_len)
-        if input_ids.shape[-1] < ngram_len:
-            return DetectionStats(0, 0, 0.0, 0.0, 0.0, False)
-
         g_values = processor.compute_g_values(input_ids)
         context_mask = processor.compute_context_repetition_mask(input_ids)
         eos_token_id = self.tokenizer.eos_token_id
         if eos_token_id is not None:
             eos_mask = processor.compute_eos_token_mask(input_ids, eos_token_id=eos_token_id)
             context_mask = context_mask * eos_mask[:, ngram_len - 1 :]
+        return g_values, context_mask.bool()
 
-        active = context_mask.bool()
+    def synthid_token_evidence(self, token_ids: list[int]) -> list[dict[str, Any]]:
+        """Expose the same per-layer values and mask used by this detector."""
+        ngram_len = int(self.watermarking_config.ngram_len)
+        evidence = [
+            {'layers': [], 'masked': True, 'mask_reason': 'context'}
+            for _ in token_ids
+        ]
+        if len(token_ids) < ngram_len:
+            return evidence
+        input_ids = torch.tensor([token_ids], dtype=torch.long, device=self.device)
+        g_values, active = self._synthid_components(input_ids)
+        for index, (values, included) in enumerate(zip(g_values[0], active[0])):
+            layers = [int(value) for value in values.tolist()]
+            evidence[index + ngram_len - 1] = {
+                'layers': layers,
+                'mean_g': sum(layers) / len(layers),
+                'masked': not bool(included.item()),
+                'mask_reason': None if included else 'repeated',
+            }
+        return evidence
+
+    def _score_synthid(self, input_ids: torch.LongTensor) -> DetectionStats:
+        ngram_len = int(self.watermarking_config.ngram_len)
+        if input_ids.shape[-1] < ngram_len:
+            return DetectionStats(0, 0, 0.0, 0.0, 0.0, 0.0, False)
+        g_values, active = self._synthid_components(input_ids)
+
         if not active.any():
-            return DetectionStats(0, 0, 0.0, 0.0, 0.0, False)
+            return DetectionStats(0, 0, 0.0, 0.0, 0.0, 0.0, False)
 
         token_positive = (g_values.float().mean(dim=-1) > 0.5) & active
         total = int(active.sum().item())
         positive = int(token_positive.sum().item())
         fraction = positive / total if total else 0.0
+        mean_g = float(g_values[active].float().mean().item())
         variance = total * 0.25
         z_score = 0.0 if variance <= 0 else (positive - 0.5 * total) / math.sqrt(variance)
         threshold = float(self.config.config_dict.get('z_threshold', 3.0))
@@ -315,6 +344,7 @@ class TransformersWatermark:
             num_tokens_scored=total,
             positive_tokens=positive,
             positive_fraction=fraction,
+            mean_g=mean_g,
             score=float(z_score),
             threshold=threshold,
             is_watermarked=bool(z_score > threshold),

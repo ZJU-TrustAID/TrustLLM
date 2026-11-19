@@ -3,20 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>章节工作台 · TrustLLM Toolkit Hub</title>
-  <link rel="stylesheet" href="styles.css?v=4">
+  <title data-i18n="page.title.chapter">章节工作台 · 可信大模型交互式教学平台</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <header class="topbar">
     <span class="brand">
-      <span class="logo">信</span>
-      <span>
-        <div class="name">可信大模型 Toolkit Hub</div>
-        <div class="sub">TrustLLM Toolkit Hub</div>
+      <span class="logo"><svg
+  width="40"
+  height="40"
+  viewBox="0 0 40 40"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.1"
+  stroke-linecap="round"
+  aria-hidden="true"
+>
+  <!-- 球体 -->
+  <circle cx="20" cy="20" r="14" />
+  <!-- 经线(旋转 35° 的椭圆,形成球面网格感) -->
+  <ellipse cx="20" cy="20" rx="6" ry="14" transform="rotate(35 20 20)" />
+  <!-- 纬线 + 十字准线刻度 -->
+  <path d="M7 15.5c7 6 17 9 27 9M20 2v4m0 28v4M2 20h4m28 0h4" />
+</svg></span>
+      <span class="brand-text">
+        <div class="name" data-i18n="brand.name">可信大模型交互式教学平台</div>
+        <!-- 实验室主页链接（同教材站 logo 第二行「by TrustAID」，hover 有动效） -->
+        <a class="lab-link" href="https://homepage.trustaid.net/" target="_blank" rel="noopener noreferrer" title="TrustAID 实验室主页">
+          <span class="lab-prefix">by</span><span class="lab-name">TrustAID</span>
+        </a>
       </span>
     </span>
     <span class="spacer"></span>
-    <span class="env-summary" id="shell-env-summary" title="点击编辑模型与运行环境"></span>
+    <span class="env-summary" id="shell-env-summary" data-i18n-title="topbar.envSummary.title" title="点击编辑模型与运行环境"></span>
     <span class="hub-info" id="shell-hub-info"></span>
   </header>
 
@@ -30,47 +50,27 @@
         </div>
         <span id="server-chip"></span>
         <span class="spacer"></span>
-        <button class="btn small" id="btn-server">启动交互服务</button>
-        <button class="btn small" id="btn-server-stop" disabled>停止</button>
-        <button class="btn small" id="btn-panel">执行配置 ▤</button>
-        <button class="btn primary small" id="btn-yaml">生成 YAML</button>
+        <button class="btn small" id="btn-server" data-i18n="chapter.toolbar.start">启动交互服务</button>
+        <button class="btn small" id="btn-server-stop" disabled data-i18n="chapter.toolbar.stop">停止</button>
+        <button class="btn small" id="btn-panel" data-i18n="chapter.toolbar.panel">执行配置 ▤</button>
+        <button class="btn primary small" id="btn-yaml" data-i18n="chapter.toolbar.yaml">生成 YAML</button>
       </div>
       <div class="chapter-body">
         <div class="embed-col">
-          <section class="env-card" id="env-card">
-            <button class="env-card-head" id="env-card-toggle" type="button">
-              <span class="ec-step">STEP 1 · MODEL &amp; ENVIRONMENT</span>
-              <span class="ec-title">模型与运行环境<em id="env-card-mode"></em></span>
-              <span class="ec-summary" id="env-card-summary"></span>
-              <span class="ec-arrow" id="env-card-arrow">▾</span>
-            </button>
-            <div class="env-card-body" id="env-card-body" hidden>
-              <div class="env-card-section">
-                <div class="env-card-heading">运行环境（默认跟随顶栏公共参数，可按本章覆盖）</div>
-                <div id="env-override"></div>
-              </div>
-              <div class="env-card-section">
-                <div class="env-card-heading">本章模型（按章节角色定制；勾选「同公共模型」复用顶栏模型）</div>
-                <div id="roles"></div>
-                <div class="env-card-actions">
-                  <button class="btn green" id="btn-env-validate">校验模型</button>
-                </div>
-                <div id="chapter-env-validate-result"></div>
-              </div>
-            </div>
-          </section>
+          <!-- 「环境设置」（模型与运行环境）已内置于各章前端（ENV_CARD.md）：iframe 初始化时
+               复制顶栏公共参数，用户在章节页内修改并回传，本页不再渲染参数卡片 -->
           <div class="embed-wrap" id="embed-area">
             <div class="embed-placeholder">
-              <div class="big">交互前端尚未启动</div>
-              <div>点击上方「启动交互服务」，该章自带前端会显示在这里，方法都在其中选择。<br>首次启动可能需要加载模型权重。</div>
+              <div class="big" data-i18n="chapter.placeholder.big">交互前端尚未启动</div>
+              <div data-i18n="chapter.placeholder.desc" data-i18n-mode="html">点击上方「启动交互服务」，该章自带前端会显示在这里，方法都在其中选择。<br>首次启动可能需要加载模型权重。</div>
             </div>
           </div>
         </div>
         <aside class="config-panel" id="config-panel">
           <div class="panel-scroll">
-            <div class="panel-title">Chapter Params · 章节参数</div>
+            <div class="panel-title" data-i18n="chapter.params.title">Chapter Params · 章节参数</div>
             <div id="params"></div>
-            <button class="btn green" id="btn-run" style="width:100%;justify-content:center;margin-top:10px">执行 ▶（先生成 YAML）</button>
+            <button class="btn green" id="btn-run" style="width:100%;justify-content:center;margin-top:10px" data-i18n="chapter.btn.run">执行 ▶（先生成 YAML）</button>
           </div>
         </aside>
       </div>
@@ -80,23 +80,24 @@
   <div class="modal-mask" id="yaml-modal" style="display:none">
     <div class="modal">
       <header>
-        <h3>统一运行 YAML</h3>
-        <button class="btn small" id="btn-yaml-download">下载</button>
-        <button class="btn small" id="btn-yaml-close">关闭</button>
+        <h3 data-i18n="chapter.yaml.title">统一运行 YAML</h3>
+        <button class="btn small" id="btn-yaml-download" data-i18n="chapter.yaml.download">下载</button>
+        <button class="btn small" id="btn-yaml-close" data-i18n="chapter.yaml.close">关闭</button>
       </header>
       <div class="body">
         <textarea class="yaml" id="yaml-text" spellcheck="false"></textarea>
         <p class="muted" id="yaml-error" style="color:var(--bad)"></p>
       </div>
       <footer>
-        <button class="btn" id="btn-yaml-revalidate">校验</button>
-        <button class="btn primary" id="btn-run-modal">执行 ▶</button>
+        <button class="btn" id="btn-yaml-revalidate" data-i18n="chapter.yaml.revalidate">校验</button>
+        <button class="btn primary" id="btn-run-modal" data-i18n="chapter.yaml.run">执行 ▶</button>
       </footer>
     </div>
   </div>
 
-  <script src="app.js?v=3"></script>
-  <script src="shell.js?v=4"></script>
-  <script src="chapter.js?v=3"></script>
+  <script src="i18n.js?v=1"></script>
+  <script src="app.js?v=6"></script>
+  <script src="shell.js?v=7"></script>
+  <script src="chapter.js?v=6"></script>
 </body>
 </html>

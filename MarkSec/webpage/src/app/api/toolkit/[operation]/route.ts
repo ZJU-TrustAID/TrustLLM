@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
 const endpoints: Record<string, { method: string; path: string }> = {
   health: { method: 'GET', path: '/health' },
   capabilities: { method: 'GET', path: '/v1/capabilities' },
+  status: { method: 'GET', path: '/v1/model/status' },
   run: { method: 'POST', path: '/v1/run' },
   detect: { method: 'POST', path: '/v1/detect' },
 };
@@ -49,7 +50,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ operat
     if (process.env.MARKSEC_API_TOKEN) headers.Authorization = `Bearer ${process.env.MARKSEC_API_TOKEN}`;
     const response = await fetch(`${backend.replace(/\/$/, '')}${endpoint.path}`, {
       method: request.method, headers, body, cache: 'no-store',
-      signal: AbortSignal.timeout(300000),
+      signal: request.signal,
     });
     return new NextResponse(await response.text(), {
       status: response.status,

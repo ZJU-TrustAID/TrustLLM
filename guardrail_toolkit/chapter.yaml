@@ -1,10 +1,10 @@
-# 第五章 · 安全护栏 —— hub 接入清单（YuFeng-XGuard 实验台）
-chapter: 5
+# 第 5-2 节 · 安全护栏 —— hub 接入清单（YuFeng-XGuard 实验台）
+chapter: "5-2"
 title: 安全护栏
 toolkit: guardrail
 version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
-brief: 安全护栏（第五章）：YuFeng-XGuard 输入/输出护栏 + Qwen 生成的实验台（审计判定、29 类分数、判断解释）。
+brief: 安全护栏（5-2）：YuFeng-XGuard 输入/输出护栏 + Qwen 生成的实验台（审计判定、29 类分数、判断解释）。
 
 setup:
   conda_env: guardrail
@@ -14,7 +14,7 @@ setup:
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
   server:
-    # 复用 guardrail 自己的统一启动器（Qwen vLLM + Guard 网页）。
+    # 复用 guardrail 自己的统一启动器（轻量网页，Qwen/XGuard 按需加载）。
     command: ["{conda}", "run", "--no-capture-output", "-n", "guardrail", "python", "start.py", "--config", "{config}"]
     port: 8782
     ready_path: /api/health
@@ -29,11 +29,13 @@ frontend:
         device: "{common.device}"
         dtype: "{common.dtype}"
         command: ["python"]
+        idle_unload_minutes: 30
       qwen:
         model: "{models.target.entry}"
         device: "{common.device}"
         dtype: "{common.dtype}"
         command: ["vllm"]
+        idle_unload_minutes: 15
         port: 8767
         gpu_memory_utilization: 0.45
       web:

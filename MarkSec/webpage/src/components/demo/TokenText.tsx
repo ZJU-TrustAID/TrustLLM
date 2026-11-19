@@ -58,6 +58,9 @@ function TokenSpan({
         green: 'bg-[rgba(8,127,91,0.14)] text-[var(--green)]',
         red: 'bg-[rgba(220,38,38,0.12)] text-[#dc2626]',
         neutral: 'text-[var(--ink)]',
+        positive: 'bg-[#e0edf5] text-[#175c7c]',
+        negative: 'bg-[#f5eae1] text-[#885324]',
+        masked: 'bg-[#edf0ed] text-[#737d76]',
       }[token.label]
     : 'text-[var(--ink)]';
 

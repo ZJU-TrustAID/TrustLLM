@@ -4,11 +4,16 @@ title: 文本水印
 toolkit: marksec
 version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
-brief: MarkSec 文本水印实验台：KGW / Unigram 水印生成、LLMP 改写攻击与 z 分数检测（token 级绿/红着色）。
+brief: MarkSec 文本水印实验台：独立选择水印与 LLMP、SIRA、SA 擦除方法，比较检测证据。
+
+setup:
+  conda_env: marksec
+  script: setup.sh
+  timeout: 7200
 
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
-  autostart: true        # 服务本身轻量：模型在首次真实调用时才懒加载
+  autostart: true        # 服务不持有模型权重；真实请求各起一次 worker
   server:
     # 复用 MarkSec 自带工具包 API；启动器读取 hub 渲染的配置（模型/设备/端口）。
     command: ["{conda}", "run", "--no-capture-output", "-n", "marksec", "python", "-m", "src.api.serve",
@@ -20,6 +25,8 @@ frontend:
     config:
       model: "{models.default.entry}"
       device: "{common.device}"
+      dtype: "{common.dtype}"
+      seed: "{common.seed}"
       web:
         host: "127.0.0.1"
     config_port_key: web.port
@@ -32,16 +39,36 @@ backend:
 
 models:
   - role: default
-    title: 生成模型（水印嵌入与 LLMP 改写共用）
+    title: 生成模型（水印嵌入与擦除共用）
     accepts: [local_path, hf]   # 不接受 api：水印 logits 生成需本地权重
     required: true
     default: {source: hf, repo: "HuggingFaceTB/SmolLM2-135M-Instruct"}   # CPU 可跑，与 MarkSec 默认一致
 
-params:   # 与内置工作台/Next.js 界面控件一一对应（其页面固定 max_new_tokens=128、seed=42）；随机种子由顶栏公共参数 seed 提供，不再重复列出
-  - {key: prompt, type: text, default: "Explain what a zero-knowledge proof is and give a simple analogy.", title: 提示词}
-  - {key: watermark, type: enum, options: [KGW, Unigram], default: KGW, title: 水印算法}
-  - {key: attack, type: enum, options: [LLMP], default: LLMP, title: 攻击方法}
-  - {key: max_new_tokens, type: int, default: 128, title: 生成长度上限}
+params:   # 防御与攻击独立选择；随机种子由顶栏公共参数提供
+  - {key: example_language, type: enum, options: [English, 中文], default: English, title: 示例语言}
+  - {key: prompt_en, type: text, default: "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.", title: 英文提示词, when: {example_language: English}}
+  - {key: prompt_zh, type: text, default: "请用一段话介绍蓝鲸的食物和取食方式。", title: 中文提示词, when: {example_language: 中文}}
+  - {key: watermark, type: enum, options: [KGW, Unigram, SynthID, UW], default: KGW, title: 防御方法}
+  - {key: attack, type: enum, options: [none, LLMP, SIRA, SA], default: LLMP, title: 擦除方法}
+  - {key: kgw_gamma, type: float, default: 0.5, title: KGW · 绿色比例, when: {watermark: KGW}}
+  - {key: kgw_delta, type: float, default: 2.0, title: KGW · 偏置, when: {watermark: KGW}}
+  - {key: kgw_z_threshold, type: float, default: 4.0, title: KGW · z 阈值, when: {watermark: KGW}}
+  - {key: unigram_gamma, type: float, default: 0.5, title: Unigram · 绿色比例, when: {watermark: Unigram}}
+  - {key: unigram_delta, type: float, default: 2.0, title: Unigram · 偏置, when: {watermark: Unigram}}
+  - {key: unigram_z_threshold, type: float, default: 4.0, title: Unigram · z 阈值, when: {watermark: Unigram}}
+  - {key: ngram_len, type: int, default: 5, title: SynthID · n-gram 长度, when: {watermark: SynthID}}
+  - {key: synthid_z_threshold, type: float, default: 3.0, title: SynthID · z 阈值, when: {watermark: SynthID}}
+  - {key: context_length, type: int, default: 5, title: UW · 上下文词元, when: {watermark: UW}}
+  - {key: p_threshold, type: float, default: 0.0005, title: UW · p 值阈值, when: {watermark: UW}}
+  - {key: max_new_tokens, type: int, default: 128, title: 防御 · 生成长度}
+  - {key: attack_temperature, type: float, default: 0.7, title: LLMP · 温度, when: {attack: LLMP}}
+  - {key: attack_top_p, type: float, default: 0.9, title: LLMP · Top-p, when: {attack: LLMP}}
+  - {key: attack_max_new_tokens, type: int, default: 128, title: LLMP · 改写长度, when: {attack: LLMP}}
+  - {key: self_information_threshold, type: float, default: 30, title: SIRA · 自信息百分位, when: {attack: SIRA}}
+  - {key: sira_max_new_tokens, type: int, default: 128, title: SIRA · 每阶段生成长度, when: {attack: SIRA}}
+  - {key: k_top_tokens, type: int, default: 10, title: SA · Top-k, when: {attack: SA}}
+  - {key: alpha_smoothness, type: float, default: 1.0, title: SA · 平滑强度, when: {attack: SA}}
+  - {key: confidence_norm_samples, type: int, default: 32, title: SA · 校准样本数, when: {attack: SA}}
 
 results:
   primary: report.md

@@ -48,10 +48,10 @@ const Shell = {
     const node = this.badgeNode;
     if (!node) return;
     const outOfDate = this.hasUpdate();
-    node.textContent = `v${this.localVersion} · 运行 ${this.running}/${this.maxRuns}`
-      + (outOfDate ? ` · 新版本 v${this.latest} ↓` : "");
+    node.textContent = tf("badge.runs", { version: this.localVersion, running: this.running, max: this.maxRuns })
+      + (outOfDate ? tf("badge.update", { latest: this.latest }) : "");
     node.classList.toggle("update", outOfDate);
-    node.title = outOfDate ? "点击查看更新内容" : "点击检查更新";
+    node.title = outOfDate ? t("badge.title.update") : t("badge.title.check");
   },
 
   async checkUpdate() {
@@ -69,11 +69,11 @@ const Shell = {
       this.showUpdateModal();
       return;
     }
-    toast("正在检查更新…");
+    toast(t("update.checking"));
     const latest = await this.checkUpdate();
     if (latest && this.hasUpdate()) this.showUpdateModal();
-    else if (latest) toast("已是最新版本");
-    else toast("检查更新失败（无网络或 GitHub 不可达）", true);
+    else if (latest) toast(t("update.latest"));
+    else toast(t("update.checkFailed"), true);
   },
 
   showUpdateModal() {
@@ -83,32 +83,31 @@ const Shell = {
     mask.addEventListener("click", (event) => { if (event.target === mask) closeModal(); });
     const body = el("div", { class: "body" },
       el("p", { style: "margin:0 0 10px" },
-        "当前版本 ", el("strong", null, `v${this.localVersion}`),
-        " → 最新版本 ", el("strong", { style: "color:var(--warn)" }, `v${this.latest}`)),
+        t("update.current") + " ", el("strong", null, `v${this.localVersion}`),
+        " → " + t("update.latestVersion") + " ", el("strong", { style: "color:var(--warn)" }, `v${this.latest}`)),
       el("p", { class: "muted", style: "margin:0 0 12px" },
-        "更新方式：在仓库目录执行 ", el("code", null, "git pull"),
-        "（依赖有变化时按对应 README 重装）。以下为 hub 的更新日志："),
-      el("div", { class: "md changelog-box muted" }, "更新日志加载中…"));
-    const copyBtn = el("button", { class: "btn" }, "复制更新命令");
+        t("update.how"), el("code", null, "git pull"), t("update.howAfter")),
+      el("div", { class: "md changelog-box muted" }, t("update.logLoading")));
+    const copyBtn = el("button", { class: "btn" }, t("update.copy"));
     copyBtn.addEventListener("click", () => {
       copyText("git pull")
-        .then(() => toast("已复制 git pull 命令，在仓库目录执行即可更新"))
-        .catch(() => toast("复制失败，请手动执行：git pull", true));
+        .then(() => toast(t("update.copied")))
+        .catch(() => toast(t("update.copyFailed"), true));
     });
-    const ignoreBtn = el("button", { class: "btn" }, "忽略此版本");
+    const ignoreBtn = el("button", { class: "btn" }, t("update.ignore"));
     ignoreBtn.addEventListener("click", () => {
       localStorage.setItem("update.ignored.hub", this.latest);
       this.renderBadge();
       closeModal();
-      toast("已忽略该版本，出现更新的版本时会再次提醒");
+      toast(t("update.ignored"));
     });
     const githubLink = el("a", {
       class: "btn", href: `https://github.com/${this.repo}/releases`, target: "_blank", rel: "noopener",
     }, "GitHub Releases ↗");
-    const closeBtn = el("button", { class: "btn green" }, "关闭");
+    const closeBtn = el("button", { class: "btn green" }, t("update.close"));
     closeBtn.addEventListener("click", closeModal);
     const modal = el("div", { class: "modal", style: "width:min(560px,100%)" },
-      el("header", null, el("h3", null, "TrustLLM Toolkit Hub · 更新")),
+      el("header", null, el("h3", null, t("update.modalTitle"))),
       body,
       el("footer", null, githubLink, copyBtn, ignoreBtn, closeBtn));
     modal.addEventListener("click", (event) => event.stopPropagation());
@@ -120,7 +119,7 @@ const Shell = {
       box.innerHTML = mdToHtml(text);
     }).catch(() => {
       const box = body.querySelector(".changelog-box");
-      box.textContent = "更新日志加载失败（无网络或 GitHub 不可达）。";
+      box.textContent = t("update.logFailed");
     });
   },
 
@@ -129,12 +128,11 @@ const Shell = {
     if (!box) return;
     box.innerHTML = "";
     box.append(
-      el("div", { class: "side-label" }, "Toolkits"),
       el("a", { class: "side-item" + (activeToolkit === null ? " active" : ""), href: "index.html" },
-        el("div", { class: "row1" }, el("span", { class: "num" }, "HOME"), el("span", { class: "title" }, "总览")),
-        el("div", { class: "row2" }, "overview"),
+        el("div", { class: "row1" }, el("span", { class: "num" }, t("sidebar.home.num")), el("span", { class: "title" }, t("sidebar.home"))),
+        lang() === "en" ? el("div", { class: "row2" }, "overview") : "",
       ),
-      el("div", { class: "side-label" }, "章节目录"),
+      el("div", { class: "side-label" }, t("sidebar.chapters")),
     );
     for (const chapter of this.chapters) {
       const locked = !chapter.enabled;
@@ -143,17 +141,17 @@ const Shell = {
         href: locked ? "javascript:void(0)" : `chapter.html?toolkit=${chapter.toolkit}`,
       });
       const server = chapter.frontend || {};
-      const stateText = locked ? "建设中" : (server.state === "ready" ? "服务就绪" : "未启动");
+      const stateText = locked ? t("sidebar.locked") : (server.state === "ready" ? t("sidebar.ready") : t("sidebar.stopped"));
       item.append(
         el("div", { class: "row1" },
-          el("span", { class: "num" }, `第${chapter.chapter}章`),
-          el("span", { class: "title" }, chapter.title)),
+          el("span", { class: "num" }, tf("sidebar.chapterNum", { chapter: chapter.chapter })),
+          el("span", { class: "title" }, chapterTitle(chapter))),
         el("div", { class: "row2" }, `${chapter.toolkit} · ${stateText}`),
       );
       box.append(item);
     }
     const foot = el("div", { class: "side-foot" });
-    foot.append(el("a", { class: "muted", href: "run.html" }, "▶ 运行历史与结果"));
+    foot.append(el("a", { class: "muted", href: "run.html" }, t("sidebar.history")));
     box.append(foot);
   },
 
@@ -161,11 +159,23 @@ const Shell = {
     const summary = document.getElementById("shell-env-summary");
     if (summary) {
       const entry = CommonStore.entry(common);
-      const labels = { local_path: "本地", hf: "HF", api: "API" };
-      const modelText = entry.source === "local_path" ? (entry.path || "未设置路径").split("/").pop()
+      const labels = { local_path: t("summary.local"), hf: "HF", api: "API" };
+      const modelText = entry.source === "local_path" ? (entry.path || t("summary.unset")).split("/").pop()
         : entry.source === "hf" ? entry.repo : (entry.api ? entry.api.model : "");
-      summary.textContent = `模型: ${labels[entry.source]} · ${modelText} · ${common.device} · seed=${common.seed}`;
+      summary.textContent = `${t("summary.prefix")}: ${labels[entry.source]} · ${modelText} · ${common.device} · seed=${common.seed}`;
       summary.addEventListener("click", () => this.toggleEnvPanel());
+    }
+    /* 右上角中英文切换：中文 | EN 双标签，当前语言带下划线；点击后保存语言并整页刷新 */
+    if (!document.getElementById("lang-toggle")) {
+      const current = lang();
+      const pick = (next) => el("span", {
+        class: "lang-opt" + (current === next ? " on" : ""),
+        onclick: () => { if (current !== next) setLang(next); },
+      }, next === "zh" ? "中文" : "EN");
+      const btn = el("button", { class: "lang-toggle", id: "lang-toggle" },
+        pick("zh"), el("span", { class: "lang-sep" }, "|"), pick("en"));
+      const info = document.getElementById("shell-hub-info");
+      if (info && info.parentNode) info.parentNode.insertBefore(btn, info.nextSibling);
     }
   },
 
@@ -176,10 +186,9 @@ const Shell = {
     const mask = el("div", { class: "env-mask" });
     mask.addEventListener("click", () => wrap.remove());
     const pop = el("div", { class: "env-pop" });
-    pop.append(el("div", { class: "eyebrow" }, "Model & Environment"),
-      el("h2", { style: "margin:0 0 12px;font-family:var(--serif)" }, "模型与运行环境"),
-      el("p", { class: "muted", style: "margin:0 0 14px" },
-        "公共参数，各章节共享。本地模型填任意绝对路径即可，无需固定目录。"));
+    pop.append(el("div", { class: "eyebrow" }, t("envpop.eyebrow")),
+      el("h2", { style: "margin:0 0 12px;font-family:var(--serif)" }, t("envpop.title")),
+      el("p", { class: "muted", style: "margin:0 0 14px" }, t("envpop.desc")));
     const formBox = el("div");
     pop.append(formBox);
     renderEnvForm(formBox, () => { /* 保存后刷新摘要 */ this.renderTopbar(null); });
@@ -194,7 +203,7 @@ function renderEnvForm(container, onChange) {
   container.innerHTML = "";
   envValidators = [];
   const radio = el("div", { class: "radio-group" });
-  const labels = { local_path: "本地路径", hf: "HuggingFace 仓库", api: "OpenAI 兼容 API" };
+  const labels = { local_path: t("env.source.local"), hf: t("env.source.hf"), api: t("env.source.api") };
   for (const source of CommonStore.SOURCES) {
     const input = el("input", { type: "radio", name: "env-model-source", value: source });
     input.checked = common.model.source === source;
@@ -209,18 +218,20 @@ function renderEnvForm(container, onChange) {
 
   const fields = el("div", { class: "row" });
   if (common.model.source === "local_path") {
+    const pathInput = el("input", {
+      type: "text", id: "env-model-path", value: common.model.path,
+      placeholder: "/data2/models/Qwen2.5-7B-Instruct",
+      oninput: (e) => { common.model.path = e.target.value; CommonStore.save(common); if (onChange) onChange(); },
+    });
     fields.append(el("label", { class: "field", style: "flex:3" },
-      el("span", null, "本地模型目录（绝对路径，如 /data2/models/Qwen2.5-7B-Instruct）"),
-      el("input", {
-        type: "text", id: "env-model-path", value: common.model.path,
-        placeholder: "/data2/models/Qwen2.5-7B-Instruct",
-        oninput: (e) => { common.model.path = e.target.value; CommonStore.save(common); if (onChange) onChange(); },
-      })));
+      el("span", null, t("env.path.label")),
+      pathInput));
     container.append(fields);
-    attachLocalModelDropdown(container, onChange);
+    /* 传引用而非 getElementById：总览页内嵌表单与顶栏弹层可能同 ID 并存，后者会被漏掉 */
+    attachLocalModelSelect(pathInput);
   } else if (common.model.source === "hf") {
     fields.append(el("label", { class: "field" },
-      el("span", null, "HuggingFace 仓库 ID"),
+      el("span", null, t("env.repo.label")),
       el("input", {
         type: "text", value: common.model.repo, placeholder: "Qwen/Qwen2.5-7B-Instruct",
         oninput: (e) => { common.model.repo = e.target.value; CommonStore.save(common); if (onChange) onChange(); },
@@ -231,10 +242,10 @@ function renderEnvForm(container, onChange) {
       el("label", { class: "field" }, el("span", null, "base_url"),
         el("input", { type: "text", value: common.model.api.base_url, placeholder: "https://api.openai.com/v1",
           oninput: (e) => { common.model.api.base_url = e.target.value; CommonStore.save(common); if (onChange) onChange(); } })),
-      el("label", { class: "field" }, el("span", null, "API Key 环境变量名"),
+      el("label", { class: "field" }, el("span", null, t("env.apiKey.label")),
         el("input", { type: "text", value: common.model.api.api_key_env, placeholder: "OPENAI_API_KEY",
           oninput: (e) => { common.model.api.api_key_env = e.target.value; CommonStore.save(common); if (onChange) onChange(); } })),
-      el("label", { class: "field" }, el("span", null, "模型名"),
+      el("label", { class: "field" }, el("span", null, t("env.apiModel.label")),
         el("input", { type: "text", value: common.model.api.model, placeholder: "gpt-4o-mini",
           oninput: (e) => { common.model.api.model = e.target.value; CommonStore.save(common); if (onChange) onChange(); } })),
     );
@@ -249,11 +260,11 @@ function renderEnvForm(container, onChange) {
   dtype.value = common.dtype;
   const seed = el("input", { type: "number", id: "env-seed", value: String(common.seed), min: "0", step: "1",
     oninput: (e) => { common.seed = parseInt(e.target.value || "0", 10); CommonStore.save(common); if (onChange) onChange(); } });
-  const validateBtn = el("button", { class: "btn green", id: "env-validate" }, "校验模型");
+  const validateBtn = el("button", { class: "btn green", id: "env-validate" }, t("env.validate"));
   row.append(
-    el("label", { class: "field" }, el("span", null, "设备"), device),
-    el("label", { class: "field" }, el("span", null, "精度 dtype"), dtype),
-    el("label", { class: "field" }, el("span", null, "随机种子 seed"), seed),
+    el("label", { class: "field" }, el("span", null, t("env.device")), device),
+    el("label", { class: "field" }, el("span", null, t("env.dtype")), dtype),
+    el("label", { class: "field" }, el("span", null, t("env.seed")), seed),
     el("div", { style: "flex:0;display:flex;align-items:flex-end;padding-bottom:12px" }, validateBtn),
   );
   container.append(row);
@@ -269,17 +280,6 @@ function syncEnvInputs() {
   const s = document.getElementById("env-seed"); if (s) s.value = String(common.seed);
 }
 
-/* models/ 目录扫描下拉（写回顶栏公共模型） */
-async function attachLocalModelDropdown(container, onChange) {
-  const input = document.getElementById("env-model-path");
-  if (!input) return;
-  await attachLocalModelSelect(container, input, () => {
-    common.model.path = input.value;
-    CommonStore.save(common);
-    if (onChange) onChange();
-  });
-}
-
 function validateEnvModel(box) {
   box.innerHTML = "";
   const entry = CommonStore.entry(common);
@@ -291,10 +291,10 @@ function validateEnvModel(box) {
     }
     box.append(
       el("p", { style: "margin:6px 0 2px" }, report.ok ? "✅ " : "⚠️ ", report.summary, " ",
-        el("span", { class: report.ok ? "role-ok" : "role-bad" }, report.ok ? "校验通过" : "存在未通过项")),
+        el("span", { class: report.ok ? "role-ok" : "role-bad" }, report.ok ? t("env.validateOk") : t("env.validateBad"))),
       list);
   }).catch((err) => {
-    box.append(el("p", { class: "muted", style: "color:var(--bad)" }, "校验失败：" + err.message));
+    box.append(el("p", { class: "muted", style: "color:var(--bad)" }, t("env.validateFailed") + err.message));
   });
 }
 

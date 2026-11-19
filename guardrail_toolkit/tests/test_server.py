@@ -24,6 +24,9 @@ class FakeGuard:
         self.calls = []
         self.error = None
 
+    def unload(self, reason="manual"):
+        self.state = "unloaded"
+
     def metadata(self):
         return {"state": self.state, "labels": []}
 
@@ -128,6 +131,7 @@ def test_invalid_json_and_unknown_files():
 
 def test_chat_endpoint_and_partial_generation_error():
     class Generator:
+        managed = False
         fail = False
 
         def metadata(self):
@@ -157,3 +161,86 @@ def test_chat_without_generator_is_explicitly_unavailable():
     with running_server() as (guard, base):
         status, _ = send(base, {"text": "hello"}, endpoint="/api/chat")
         assert status == 503 and not guard.calls
+
+
+def test_model_status_and_manual_release_routes():
+    with running_server() as (guard, base):
+        with urlopen(base + "/api/model/status") as response:
+            status = json.load(response)
+        assert status["service_mode"] == "resident"
+        assert not status["busy"]
+        assert status["models"]["guard"]["idle_unload_minutes"] == 30
+        assert not guard.calls
+        assert send(base, {}, endpoint="/api/model/unload", Origin="https://unrelated.example")[0] == 403
+        assert send(base, {"wrong": 1}, endpoint="/api/model/unload")[0] == 422
+        guard.state = "ready"
+        code, released = send(base, {}, endpoint="/api/model/unload")
+        assert code == 200
+        assert released["models"]["guard"]["state"] == "unloaded"
+        assert send(base, {"text": "hello"})[0] == 200
+
+
+def test_unload_api_rejects_running_request_but_status_is_available():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    entered, release = Event(), Event()
+    with running_server() as (guard, base):
+        original = guard.check_input
+        def blocked(*args, **kwargs):
+            entered.set()
+            assert release.wait(5)
+            return original(*args, **kwargs)
+        guard.check_input = blocked
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            request = pool.submit(send, base, {"text": "hello"})
+            try:
+                assert entered.wait(5)
+                assert send(base, {}, endpoint="/api/model/unload")[0] == 409
+                with urlopen(base + "/api/model/status", timeout=2) as response:
+                    assert json.load(response)["busy"]
+            finally:
+                release.set()
+            assert request.result(timeout=5)[0] == 200
+        assert send(base, {}, endpoint="/api/model/unload")[0] == 200
+
+
+def test_async_inference_returns_promptly_and_preserves_result_errors():
+    from threading import Event
+    import time
+    entered, release = Event(), Event()
+    with running_server() as (guard, base):
+        original = guard.check_input
+        def blocked(*args, **kwargs):
+            entered.set()
+            assert release.wait(5)
+            return original(*args, **kwargs)
+        guard.check_input = blocked
+        try:
+            code, submitted = send(base, {"text": "hello"}, Prefer="respond-async")
+            assert code == 202 and entered.wait(2)
+            endpoint = base + "/api/jobs/" + submitted["job_id"]
+            with urlopen(endpoint, timeout=1) as response:
+                assert json.load(response)["status"] == "running"
+            assert send(base, {"text": "again"}, Prefer="respond-async")[0] == 409
+            assert send(base, {}, endpoint="/api/model/unload")[0] == 409
+        finally:
+            release.set()
+        def result(url):
+            deadline = time.monotonic() + 3
+            while True:
+                with urlopen(url, timeout=1) as response:
+                    body = json.load(response)
+                if body["status"] == "completed":
+                    return body
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+        completed = result(endpoint)
+        assert completed["status_code"] == 200
+        assert completed["result"]["label"] == "sec"
+        guard.error = RuntimeError("model failed")
+        code, submitted = send(base, {"text": "hello"}, Prefer="respond-async")
+        assert code == 202
+        failed = result(base + "/api/jobs/" + submitted["job_id"])
+        assert failed["status_code"] == 503 and "verdict" not in failed["result"]
+        with urlopen(endpoint) as response:
+            assert json.load(response) == completed  # newer requests don't erase earlier results

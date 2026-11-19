@@ -3,20 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>总览 · TrustLLM Toolkit Hub</title>
-  <link rel="stylesheet" href="styles.css?v=4">
+  <title data-i18n="page.title.index">总览 · 可信大模型交互式教学平台</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <header class="topbar">
     <span class="brand">
-      <span class="logo">信</span>
-      <span>
-        <div class="name">可信大模型 Toolkit Hub</div>
-        <div class="sub">TrustLLM Toolkit Hub</div>
+      <span class="logo"><svg
+  width="40"
+  height="40"
+  viewBox="0 0 40 40"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.1"
+  stroke-linecap="round"
+  aria-hidden="true"
+>
+  <!-- 球体 -->
+  <circle cx="20" cy="20" r="14" />
+  <!-- 经线(旋转 35° 的椭圆,形成球面网格感) -->
+  <ellipse cx="20" cy="20" rx="6" ry="14" transform="rotate(35 20 20)" />
+  <!-- 纬线 + 十字准线刻度 -->
+  <path d="M7 15.5c7 6 17 9 27 9M20 2v4m0 28v4M2 20h4m28 0h4" />
+</svg></span>
+      <span class="brand-text">
+        <div class="name" data-i18n="brand.name">可信大模型交互式教学平台</div>
+        <!-- 实验室主页链接（同教材站 logo 第二行「by TrustAID」，hover 有动效） -->
+        <a class="lab-link" href="https://homepage.trustaid.net/" target="_blank" rel="noopener noreferrer" title="TrustAID 实验室主页">
+          <span class="lab-prefix">by</span><span class="lab-name">TrustAID</span>
+        </a>
       </span>
     </span>
     <span class="spacer"></span>
-    <span class="env-summary" id="shell-env-summary" title="点击编辑模型与运行环境"></span>
+    <span class="env-summary" id="shell-env-summary" data-i18n-title="topbar.envSummary.title" title="点击编辑模型与运行环境"></span>
     <span class="hub-info" id="shell-hub-info"></span>
   </header>
 
@@ -24,36 +44,31 @@
     <nav class="sidebar" id="shell-sidebar"></nav>
     <main class="shell-main">
       <div class="page-scroll"><div class="container">
-        <section class="hero">
-          <div class="eyebrow">Trustworthy LLM Toolkit</div>
-          <h1>《可信大模型》配套工具包</h1>
-          <p>左侧选择章节进入对应工具包：顶部设置一次模型与运行环境，各章在自己的前端里选择方法，一键生成统一 YAML 并执行真实后端。</p>
-        </section>
-
         <section class="card">
-          <div class="eyebrow">Step 1 · Model & Environment</div>
-          <h2>模型与运行环境 <span class="muted">（公共参数，各章节共享）</span></h2>
+          <div class="eyebrow" data-i18n="overview.env.eyebrow">第 1 步 · 模型与运行环境</div>
+          <h2><span data-i18n="overview.env.title">模型与运行环境</span> <span class="muted" data-i18n="overview.env.subtitle">（公共参数，各章节共享）</span></h2>
           <div id="env-form" style="margin-top:12px"></div>
         </section>
 
         <section class="card">
-          <div class="eyebrow">Step 2 · Choose a toolkit</div>
-          <h2>选择章节工具包</h2>
-          <p class="desc">也可直接点左侧目录进入。进入后右侧主区就是该章自带的前端，方法都在它里面选。</p>
+          <div class="eyebrow" data-i18n="overview.chapters.eyebrow">第 2 步 · 选择工具包</div>
+          <h2 data-i18n="overview.chapters.title">选择章节工具包</h2>
+          <p class="desc" data-i18n="overview.chapters.desc">也可直接点左侧目录进入。进入后右侧主区就是该章自带的前端，方法都在它里面选。</p>
           <div class="chapter-grid" id="chapter-grid"></div>
         </section>
 
         <section class="card">
-          <div class="eyebrow">History</div>
-          <h2>运行历史</h2>
+          <div class="eyebrow" data-i18n="overview.history.eyebrow">历史记录</div>
+          <h2 data-i18n="overview.history.title">运行历史</h2>
           <div id="history"></div>
         </section>
       </div></div>
     </main>
   </div>
 
-  <script src="app.js?v=3"></script>
-  <script src="shell.js?v=4"></script>
-  <script src="index.js?v=4"></script>
+  <script src="i18n.js?v=1"></script>
+  <script src="app.js?v=6"></script>
+  <script src="shell.js?v=7"></script>
+  <script src="index.js?v=5"></script>
 </body>
 </html>

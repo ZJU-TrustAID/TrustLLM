@@ -10,6 +10,8 @@ type DetectionCardProps = {
 
 export default function DetectionCard({ title, detection, className }: DetectionCardProps) {
   const isWatermarked = detection.is_watermarked;
+  const value = detection.score_kind === 'sum' ? detection.score_value : detection.z_score;
+  const fraction = detection.green_fraction ?? detection.positive_fraction;
 
   return (
     <div
@@ -39,13 +41,13 @@ export default function DetectionCard({ title, detection, className }: Detection
             isWatermarked ? 'text-[var(--green)]' : 'text-[var(--muted)]',
           )}
         >
-          {detection.z_score === null ? 'Insufficient tokens' : isWatermarked ? 'Watermark Detected' : 'Below threshold'}
+          {value == null ? 'Insufficient tokens' : isWatermarked ? 'Watermark Detected' : 'Below threshold'}
         </span>
       </div>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <MetricItem label="Z-Score" value={detection.z_score?.toFixed(2) ?? 'N/A'} />
-        <MetricItem label="Green %" value={(detection.green_fraction * 100).toFixed(1)} suffix="%" />
+        <MetricItem label={detection.score_kind === 'sum' ? 'Score' : 'Z-Score'} value={value?.toFixed(2) ?? 'N/A'} />
+        <MetricItem label={detection.green_fraction == null ? 'Positive %' : 'Green %'} value={fraction == null ? 'N/A' : (fraction * 100).toFixed(1)} suffix={fraction == null ? undefined : '%'} />
         <MetricItem label="Scored" value={String(detection.num_scored_tokens)} />
       </div>
       {detection.reason ? <p className="mt-3 text-sm text-[var(--muted)]">{detection.reason}</p> : null}

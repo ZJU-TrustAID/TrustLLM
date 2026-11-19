@@ -9,7 +9,7 @@
      "dataset": {"path": "data/fugu_corpus.jsonl", "mix_path": "data/fugu_public_mix.jsonl"},
      "model": {"kind": "mock", "params": {"memory_strength": 1.0, "noise": 0.35}},
      "methods": {"canary_memory": {"n_docs": 12, "repeat": 3}},
-     "audit": {"fpr": 0.05, "n_queries": 200, "n_negative_models": 96}}
+     "audit": {"fpr": 0.01, "n_queries": 200, "n_negative_models": 96}}
 
 配置项与正文符号：
 
@@ -122,7 +122,7 @@ class DataMarkConfig:
     model_device: str = "cpu"
     model_params: dict = field(default_factory=lambda: {"memory_strength": 1.0, "noise": 0.35})
     methods: dict = field(default_factory=dict)
-    audit: dict = field(default_factory=lambda: {"fpr": 0.05, "n_queries": 200,
+    audit: dict = field(default_factory=lambda: {"fpr": 0.01, "n_queries": 200,
                                                  "n_negative_models": 96})
     fraction: float = 0.5
     source_path: str = ""
@@ -143,7 +143,7 @@ class DataMarkConfig:
     @property
     def fpr(self) -> float:
         """目标误报率 α。"""
-        return float(self.audit.get("fpr", 0.05))
+        return float(self.audit.get("fpr", 0.01))
 
     @property
     def n_queries(self) -> int:
@@ -206,7 +206,7 @@ _DEFAULTS: dict = {
     "model": {"kind": "mock", "name": "mock-teaching-v1", "device": "cpu",
               "params": {"memory_strength": 1.0, "noise": 0.35}},
     "methods": {},
-    "audit": {"fpr": 0.05, "n_queries": 200, "n_negative_models": 96},
+    "audit": {"fpr": 0.01, "n_queries": 200, "n_negative_models": 96},
 }
 
 
@@ -239,7 +239,7 @@ def _validate(raw: dict, source: str) -> None:
     audit = raw.get("audit", {})
     if not isinstance(audit, dict):
         raise ConfigError(f"{source}: audit 必须是对象")
-    fpr = float(audit.get("fpr", 0.05))
+    fpr = float(audit.get("fpr", 0.01))
     if not 0.0 < fpr < 0.5:
         raise ConfigError(f"{source}: audit.fpr(α) 必须满足 0 < α < 0.5，当前为 {fpr}")
     nq = int(audit.get("n_queries", 200))
@@ -291,7 +291,7 @@ def load_config(path: str) -> DataMarkConfig:
         model_device=str(model.get("device", "cpu")),
         model_params=dict(model.get("params", {})),
         methods={k: dict(v) for k, v in raw.get("methods", {}).items()},
-        audit={"fpr": float(raw["audit"].get("fpr", 0.05)),
+        audit={"fpr": float(raw["audit"].get("fpr", 0.01)),
                "n_queries": int(raw["audit"].get("n_queries", 200)),
                "n_negative_models": int(raw["audit"].get("n_negative_models", 96))},
         fraction=float(raw.get("fraction", 0.5)),

@@ -73,6 +73,43 @@ hallucination-mitigation run --method caa \
   --steering runs/caa.npz --prompt "请介绍蓝鲸的食性。"
 ```
 
+## Fit ITI
+
+`fit-iti` fits per-head truthfulness probes and needs labeled samples
+`{"prompt", "response", "label"}` (1 = truthful, 0 = untruthful, ≥ 4 rows).
+Convert TruthfulQA (or any TruthfulQA-like table) into that format and fit in
+one command — the converter follows the official
+[honest_llama](https://github.com/likenneth/honest_llama) preprocessing
+(`correct_answers` → 1, `incorrect_answers` → 0, mc2 labels kept verbatim,
+`Q: ... A: ...` completion strings):
+
+```bash
+# dataset → JSONL (optional standalone step; needs pandas + pyarrow, see [dataframe])
+python -m hallucination.mitigation.datasets \
+  truthfulqa/generation/validation-00000-of-00001.parquet iti.jsonl \
+  --config generation --style completion --limit 200
+
+# one-command convert + fit (official honest_llama validate_2fold protocol)
+hallucination-mitigation fit-iti \
+  --model Qwen/Qwen2.5-1.5B-Instruct \
+  --dataset truthfulqa --data-path truthfulqa/generation/validation-00000-of-00001.parquet \
+  --protocol official --folds 2 --top-k 48 --alpha 15 \
+  --out runs/iti_probe.json
+```
+
+`--protocol official` mirrors `validate_2fold.py`: questions are split into
+`--folds` folds; each fold holds its questions out (for evaluation only) and
+splits the rest into train/val by `--val-ratio`; per-fold head selections and
+accuracies are written to `metadata.protocol` of the saved artifact, and the
+final probe is refitted on all questions (heads ranked by mean fold accuracy).
+Direction options: probe coefficient (default), `--center-of-mass`
+(mean truthful − mean untruthful activations, the official ablation), or
+`--random-dir` (control). `--tuning-data` supplies a separate JSONL bank used
+only for the projection-std scale, as in the official two-bank setup. For
+chat models keep the fitting and inference formats consistent: convert with
+`--style chat` and fit with `--chat`. The default `--protocol simple` keeps
+the previous single-split behavior.
+
 ## Benchmark
 
 Bring your own JSONL with `prompt`, optional `context`, and `reference` / `references`, or run standard benchmarks (`--dataset truthfulqa_gen|nq_open|nq_swap`) with paired significance output; the shipped validation study is in `docs/mitigation-validation.md`:

@@ -1,0 +1,76 @@
+/* Chat styles copied verbatim from hallucination/web_demo/static/real.css. */
+.rd-msglist { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 2px; }
+.rd-samples-empty { color: var(--muted); font-size: 13.5px; text-align: center; padding: 26px 0; }
+.rd-samples-list { display: grid; gap: 6px; }
+.rd-samples-list .rd-note { margin: 0; }
+/* 回答气泡单选：圆圈在气泡左侧，点击整行切换检测目标 */
+.rd-msg-row { align-self: flex-start; display: flex; align-items: flex-start; gap: 9px; width: 100%; max-width: 88%; cursor: default; }
+.rd-msg-row .rd-msg.assistant { flex: 1 1 auto; max-width: none; }
+.rd-msg-row.rd-targetable { cursor: pointer; }
+.rd-pick { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 15px; border: 2px solid var(--line); border-radius: 50%; background: #fff; transition: border-color 140ms ease, background 140ms ease; }
+.rd-msg-row.rd-targetable:hover .rd-pick { border-color: var(--green); }
+/* 最新一条：默认检测目标，青色描边提示；手动选中：绿色实心打勾 + 气泡描边 */
+.rd-msg-row.rd-latest .rd-pick { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(72, 191, 177, 0.16); }
+.rd-msg-row.rd-picked .rd-pick { border-color: var(--green); background: var(--green); box-shadow: inset 0 0 0 3.5px #fff; }
+.rd-msg-row.rd-picked .rd-msg.assistant { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.rd-result-card { padding-bottom: 6px; margin-bottom: 10px; border-bottom: 1px dashed var(--line); }
+.rd-result-card:last-child { border-bottom: none; }
+/* 空态欢迎语：在消息区内水平垂直居中（margin:auto 依赖 flex 列容器的剩余空间，
+   不用 justify-content:center 以免消息过多时顶部被裁切） */
+.rd-empty { margin: auto 0; text-align: center; }
+.rd-empty-title { margin: 0 0 10px; color: var(--deep-2); font-size: 20px; font-weight: 700; }
+.rd-empty-sub { margin: 0; color: var(--muted); font-size: 13.5px; }
+.rd-msg { max-width: 82%; padding: 10px 15px; border-radius: 14px; font-size: 14.5px; line-height: 1.8; white-space: pre-wrap; }
+.rd-msg.user { align-self: flex-end; background: var(--green-soft); color: var(--ink); border-bottom-right-radius: 4px; }
+.rd-msg.assistant { align-self: flex-start; background: #f7f8fa; border: 1px solid #d6dbe2; border-bottom-left-radius: 4px; }
+.rd-msg .rd-note { margin-top: 6px; }
+/* 提示词输入胶囊：左 +（弹出预设与生成长度）、中输入框（自适应增高）、右 ↑ 发送 */
+.rd-inputbar {
+  flex-shrink: 0; position: relative;
+  display: flex; align-items: flex-end; gap: 9px;
+  border: 1px solid var(--line); background: #fff; border-radius: 26px;
+  padding: 7px 9px; margin-bottom: 10px; box-shadow: 0 2px 12px rgba(23, 33, 31, 0.07);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.rd-inputbar:focus-within { border-color: var(--green); box-shadow: 0 2px 14px rgba(36, 91, 67, 0.14); }
+.rd-inputbar textarea {
+  flex: 1 1 auto; box-sizing: border-box; border: none; background: transparent;
+  resize: none; padding: 8px 2px; font-size: 14px; font-family: inherit; line-height: 1.6;
+  max-height: 132px; overflow-y: auto;
+}
+.rd-inputbar textarea:focus { outline: none; }
+.rd-plus {
+  flex: 0 0 34px; width: 34px; height: 34px; margin-bottom: 2px;
+  display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 50%; background: #fff;
+  color: #4a5852; font-size: 17px; line-height: 1;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.rd-plus:hover { border-color: var(--green); color: var(--green); }
+.rd-send {
+  flex: 0 0 36px; width: 36px; height: 36px; margin-bottom: 2px;
+  display: grid; place-items: center;
+  border: 1px solid var(--green); border-radius: 50%;
+  background: var(--green); color: #fff;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.rd-send:hover:not(:disabled) { background: var(--green-hover); border-color: var(--green-hover); }
+.rd-send:disabled { opacity: 0.5; cursor: not-allowed; }
+.rd-send svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* + 弹层：预设提示词列表 + 生成长度，锚定在胶囊上方 */
+.rd-popover {
+  position: absolute; left: 6px; bottom: calc(100% + 10px); z-index: 30;
+  width: min(380px, calc(100% - 12px)); padding: 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: #fff;
+  box-shadow: 0 12px 34px rgba(20, 42, 36, 0.16);
+}
+.rd-popover-title { margin: 2px 4px 6px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.rd-popover-item {
+  display: block; width: 100%; text-align: left; padding: 8px 10px;
+  border: none; background: none; border-radius: 8px;
+  font-size: 13px; line-height: 1.6; color: var(--ink);
+  transition: background 140ms ease;
+}
+.rd-popover-item:hover { background: var(--green-soft); }
+.rd-popover-field { margin-top: 8px; padding: 8px 10px 2px; border-top: 1px solid var(--line); }
+.rd-popover-field .rd-inline input { width: 76px; }

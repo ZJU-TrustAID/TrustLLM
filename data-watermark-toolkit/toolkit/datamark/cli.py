@@ -6,7 +6,7 @@
     datamark init   --out work/fugu              # 2.5.1 准备目录与密钥
     datamark embed  --config configs/fugu_sim.json [--fraction 0.25] [--out work/fugu/wm]
     datamark fit    --config configs/fugu_sim.json [--mode sim|hf|api] [--out ...]
-    datamark audit  --config configs/fugu_sim.json [--fpr 0.05] [--methods all] [--out ...]
+    datamark audit  --config configs/fugu_sim.json [--fpr 0.01] [--methods all] [--out ...]
     datamark sweep  --config configs/fugu_sim.json --fractions 0.05,0.1,0.25,0.5,1.0 \
                     --attacks none,dedup,paraphrase --out work/fugu/sweep.csv
     datamark demo   [--config configs/fugu_sim.json] [--out work/fugu_demo]

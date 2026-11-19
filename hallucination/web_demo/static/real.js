@@ -47,7 +47,21 @@ const TABS = {
     title: "幻觉缓解", runLabel: "开始缓解",
     methods: {
       dola: { title: "DoLa 层间对比解码", params: { relative_top: { label: "relative_top", type: "float", def: 0.1 } } },
-      iti: { title: "ITI 推理激活干预", params: { probe: { label: "probe 产物路径", type: "text", def: "" }, top_k: { label: "top_k", type: "int", def: 48 }, alpha: { label: "alpha", type: "float", def: 15.0 } } },
+      iti: {
+        title: "ITI 推理激活干预",
+        params: { probe: { label: "probe 路径（拟合输出 / 缓解加载）", type: "text", def: "" }, top_k: { label: "top_k", type: "int", def: 48 }, alpha: { label: "alpha", type: "float", def: 15.0 } },
+        // 拟合专属参数（不随「开始缓解」上送）：数据集 → 一键拟合 probe → 自动回填上方路径
+        fitParams: {
+          dataset_path: { label: "数据集路径 (parquet/csv)", type: "text", def: "/data3/trustllm/datasets/truthfulqa/generation/validation-00000-of-00001.parquet", rows: 2 },
+          qa_config: { label: "数据集配置", type: "select", def: "generation", options: ["generation", "mc2"] },
+          qa_style: { label: "问答风格", type: "select", def: "chat", options: ["completion", "chat"] },
+          protocol: { label: "拟合协议", type: "select", def: "official", options: ["simple", "official"] },
+          folds: { label: "折数 K (official)", type: "int", def: 2 },
+          val_ratio: { label: "验证比例", type: "float", def: 0.2 },
+          direction: { label: "方向方案", type: "select", def: "coef", options: ["coef", "com", "random"] },
+          limit: { label: "题数上限（空=全部 817 题）", type: "int", def: "" },
+        },
+      },
       cad: { title: "CAD 上下文对比解码", params: { alpha: { label: "alpha", type: "float", def: 0.5 }, filter_top_p: { label: "filter_top_p", type: "float", def: 1.0 } } },
       cove: { title: "CoVe 验证链", params: { max_questions: { label: "验证问题数", type: "int", def: 6 }, max_answer_tokens: { label: "单答长度", type: "int", def: 96 } } },
     },
@@ -92,6 +106,7 @@ const state = {
   resultsByRecord: {},  // 每条回答的检测结果列表 { [recordId]: [{ title, html }] }
   activeResultIdx: {},  // 每条回答当前查看的结果下标（切回时停在上次查看处）
   busy: false,
+  fitting: false,       // ITI probe 拟合进行中：锁定「输出结果」卡片为日志视图
 };
 
 /* 生成完成：登记问答记录，绑定气泡点选，回到默认「检测最新」 */
@@ -139,7 +154,13 @@ function setBusy(busy) {
   state.busy = busy;
   for (const id of ["rd-btn-generate", "rd-btn-sample"]) $(id).disabled = busy;
   $("rd-btn-run").disabled = busy;
-  if (!busy) updateRunButton(); // 解除忙碌后仍需遵守参数校验结果
+  const fitBtn = $("rd-btn-fit");
+  if (fitBtn) fitBtn.disabled = busy;
+  if (!busy) {
+    updateRunButton(); // 解除忙碌后仍需遵守参数校验结果
+    // 运行结束立即刷新模式条状态（轻服务模式下徽标/说明随驻留状态即时翻转）
+    if (typeof checkLiveStatus === "function") checkLiveStatus();
+  }
 }
 
 /* 回答区（固定高度内滚）：用户消息回显 / 模型回答 */
@@ -233,21 +254,21 @@ async function api(action, payload) {
 }
 
 /* ---------------- 模型与辅助模型 ----------------
-   模型/辅助模型来源由 hub 的章节参数卡片统一配置（服务启动时注入），
-   首次真实调用时自动懒加载；这里只把「当前方法需要哪些辅助模型」
-   实时同步给 hub 页面，用于启用/锁定卡片里对应的输入框。 */
+   模型/辅助模型来源由页内「模型与运行环境」卡片配置（ENV_CARD.md；hub 嵌入时
+   初始值复制自公共参数），首次真实调用时自动懒加载；这里只把「当前方法需要哪些
+   辅助模型」实时同步给卡片，用于锁定不需要的角色输入框。 */
 const AUX_NEEDS = {
   nli: ["semantic_entropy", "selfcheck_nli"],
   embedding: ["response_cosine"],
 };
 
 function postModelNeeds() {
-  if (window.parent === window) return;
+  if (!window.EnvCard) return;
   const needs = {};
   for (const [role, methods] of Object.entries(AUX_NEEDS)) {
     needs[role] = state.tab === "blackbox" && methods.includes(state.method);
   }
-  window.parent.postMessage({ type: "trustllm-hub-model-needs", needs }, "*");
+  window.EnvCard.setModelNeeds(needs);
 }
 
 function toast(message) {
@@ -313,12 +334,13 @@ function samplingMode() {
   return null;
 }
 function updateSamplingCard() {
+  if (state.fitting) return; // 拟合日志视图期间：保持「输出结果」卡片展开，不被方法切换重排
   const mode = samplingMode();
   $("rd-sampling").style.display = mode ? "" : "none";
   $("rd-layer-wrap").style.display = mode === "hidden" ? "" : "none";
   // 「输出结果」框只在需要抽样的方法下出现；出现时检测结果编号顺延为 06
   $("rd-samples-panel").hidden = !mode;
-  $("rd-no-result").textContent = mode ? "06" : "05";
+  $("rd-no-result").textContent = mode ? "07" : "06";
   document.querySelector(".tut-shell").classList.toggle("no-samples", !mode);
 }
 
@@ -332,39 +354,76 @@ async function sample() {
   if (!mode) return;
   setBusy(true);
   const samplesBox = $("rd-samples");
-  samplesBox.className = "rd-samples-empty";
-  samplesBox.textContent = "抽样中…";
+  const requested = parseInt($("rd-num-samples").value || "5", 10);
+  // 流式：先铺占位行，每完成一条样本即替换为实际内容（逐条渐入）
+  samplesBox.className = "rd-samples-list";
+  samplesBox.innerHTML = "";
+  const rows = Math.max(requested, mode === "hidden" ? 2 : 1);
+  for (let i = 0; i < rows; i++) {
+    const row = document.createElement("div");
+    row.className = "rd-note";
+    row.innerHTML = `<b>样本 ${i + 1}</b>：生成中…`;
+    samplesBox.append(row);
+  }
+  const fillRow = (index, text) => {
+    const row = samplesBox.children[index];
+    if (!row) return;
+    row.innerHTML = `<b>样本 ${index + 1}</b>：${esc(text.slice(0, 120))}${text.length > 120 ? "…" : ""}`;
+  };
   try {
-    if (mode === "hidden") {
-      const data = await api("sample", {
-        mode: "hidden", prompt,
-        n: parseInt($("rd-num-samples").value || "5", 10),
+    const response = await fetch("api/real/sample_stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode, prompt,
+        n: requested,
         layer: parseInt($("rd-hidden-layer").value || "-1", 10),
-        max_new_tokens: parseInt($("rd-max-tokens").value || "512", 10),
-      });
-      state.hiddenSampleKey = data.sample_key;
-      renderSampleList(data.texts);
-    } else {
-      const texts = await api("sample", {
-        mode: "text", prompt,
-        n: parseInt($("rd-num-samples").value || "5", 10),
-        max_new_tokens: parseInt($("rd-max-tokens").value || "64", 10),
-      });
-      state.samples = texts.texts;
-      renderSampleList(texts.texts);
+        max_new_tokens: parseInt($("rd-max-tokens").value || (mode === "hidden" ? "512" : "64"), 10),
+      }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${response.status}`);
     }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", final = null;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const chunk = JSON.parse(line);
+        if (chunk.error) throw new Error(chunk.error);
+        if (chunk.sample_index !== undefined) {
+          if (samplesBox.children.length <= chunk.sample_index) {
+            for (let i = samplesBox.children.length; i <= chunk.sample_index; i++) {
+              const row = document.createElement("div");
+              row.className = "rd-note";
+              row.innerHTML = `<b>样本 ${i + 1}</b>：生成中…`;
+              samplesBox.append(row);
+            }
+          }
+          fillRow(chunk.sample_index, chunk.text);
+        }
+        if (chunk.done) final = chunk;
+      }
+    }
+    if (!final) throw new Error("抽样流意外结束");
+    if (mode === "hidden") { state.hiddenSampleKey = final.sample_key || null; state.samples = null; }
+    else { state.samples = final.texts || collectedTexts(samplesBox); state.hiddenSampleKey = null; }
   } catch (err) {
     if (mode === "hidden") state.hiddenSampleKey = null; else state.samples = null;
+    samplesBox.className = "rd-samples-empty";
     samplesBox.textContent = "抽样失败：" + err.message;
   } finally { setBusy(false); }
 }
-function renderSampleList(texts) {
-  const samplesBox = $("rd-samples");
-  samplesBox.className = "rd-samples-list";
-  samplesBox.innerHTML = texts.map((s, i) =>
-    `<div class="rd-note"><b>样本 ${i + 1}</b>：${esc(s.slice(0, 120))}${s.length > 120 ? "…" : ""}</div>`).join("");
+function collectedTexts(samplesBox) {
+  return [...samplesBox.children].map((row) => row.textContent.replace(/^样本 \d+：/, ""));
 }
-
 /* ---------------- 方法与参数 ---------------- */
 /* 方法列表：三个大类为可折叠分组（同越狱攻击工具包），展开即切换大类（手风琴），
    组内保留教材小分类；未选方法时在列表末尾提示。 */
@@ -377,25 +436,52 @@ function renderMethods() {
     const cat = TABS[key];
     const details = el2("details", { class: "rd-cat" });
     // 刷新/初次打开默认全部收起；用户展开过大类后，重渲染时保持当前大类展开
-    if (key === state.tab && state.catExpanded) details.open = true;
+    const expanded = key === state.tab && state.catExpanded;
+    if (expanded) details.open = true;
+    // 收起选中态(同预设面板)：标题主行换成「大类 · 方法名」，副行小字标注小分类，计数隐藏
+    const selGroup = state.method ? cat.groups.find((g) => g.keys.includes(state.method)) : null;
+    const collapsedSel = Boolean(selGroup) && !expanded;
+    const labelMain = collapsedSel ? `${cat.title} · ${cat.methods[state.method].title}` : cat.title;
     details.append(el2("summary", {},
-      `<span>${esc(cat.title)}</span>` +
-      `<span class="rd-cat-count">${Object.keys(cat.methods).length}</span>` +
+      `<span class="rd-cat-label">` +
+        `<span class="rd-cat-label-main">${esc(labelMain)}</span>` +
+        (collapsedSel ? `<span class="rd-cat-label-sub">${esc(selGroup.title)}</span>` : "") +
+      `</span>` +
+      (collapsedSel ? "" : `<span class="rd-cat-count">${Object.keys(cat.methods).length}</span>`) +
       `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5"/></svg>`));
     const body = el2("div", { class: "rd-cat-body" });
-    for (const group of cat.groups) {
-      body.append(el2("p", { class: "rd-group-title" }, esc(group.title)));
-      for (const mkey of group.keys) body.append(methodNode(mkey, cat));
-      // 论文链接收在所选方法所属小分类的末尾
-      if (group.keys.includes(state.method)) body.append(paperLinkNode());
+    if (!collapsedSel) {
+      for (const group of cat.groups) {
+        body.append(el2("p", { class: "rd-group-title" }, esc(group.title)));
+        for (const mkey of group.keys) body.append(methodNode(mkey, cat));
+        // 论文链接收在所选方法所属小分类的末尾
+        if (group.keys.includes(state.method)) body.append(paperLinkNode());
+      }
     }
     details.append(body);
+    details.classList.toggle("has-selection", Boolean(selGroup));
     details.addEventListener("toggle", () => {
-      if (!details.open) return; // 手动收起：只保持视觉状态，不切换大类
+      if (!details.open) {
+        // 手动收起：重渲染以同步标题行换名，并保持全部收起
+        if (state.catExpanded) { state.catExpanded = false; renderMethods(); }
+        return;
+      }
+      // 编程式设置 open(重渲染时保持当前大类展开)也会触发 toggle：
+      // 此时状态已一致,不能再渲染,否则无限循环
+      const wasExpanded = state.catExpanded && state.tab === key;
       state.catExpanded = true;
       if (state.tab !== key) switchTab(key); // 展开即切换大类（手风琴）
+      else if (!wasExpanded) renderMethods(); // 展开收起选中态的大类：重渲染以填回方法列表、复位标题
     });
     box.append(details);
+    // 收起选中态：教材链接插在大类之后，显示在高亮标题框与分割线之间
+    if (collapsedSel) {
+      const link = paperLinkNode();
+      if (link.nodeType === Node.ELEMENT_NODE) {
+        link.classList.add("rd-paper-link-inline");
+        details.after(link);
+      }
+    }
   });
 }
 
@@ -409,6 +495,7 @@ function methodNode(mkey, cat) {
   node.addEventListener("click", () => {
     if (spec.disabled) { toast(spec.disabled); return; }
     state.method = mkey;
+    state.catExpanded = false; // 选中即收起：标题行换成「大类 · 方法名」
     renderMethods(); renderParams(); updateSamplingCard(); postModelNeeds();
   });
   return node;
@@ -437,6 +524,23 @@ function updateContextCard() {
     : "供缓解方法使用的背景信息；选中 CAD 方法后此项必填，其余方法可留空。";
 }
 
+/* 单个参数字段：默认值不填入、仅作灰色占位；select 以「（默认 x）」空选项表达后端默认 */
+function buildField(key, p, id, stored) {
+  const value = stored[key] !== undefined && stored[key] !== "" ? String(stored[key]) : "";
+  const wrap = document.createElement("label");
+  wrap.className = "field" + (p.type === "text" ? "" : " field-num");
+  if (p.type === "int") wrap.innerHTML = `${esc(p.label)}<input type="number" id="${id}" step="1" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
+  else if (p.type === "float") wrap.innerHTML = `${esc(p.label)}<input type="number" step="0.05" id="${id}" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
+  else if (p.type === "select") {
+    const options = [`<option value=""${value === "" ? " selected" : ""}>（默认 ${esc(p.def)}）</option>`];
+    for (const option of p.options || []) {
+      options.push(`<option value="${esc(option)}"${value === option ? " selected" : ""}>${esc(option)}</option>`);
+    }
+    wrap.innerHTML = `${esc(p.label)}<select id="${id}">${options.join("")}</select>`;
+  } else wrap.innerHTML = `${esc(p.label)}<textarea id="${id}" rows="${p.rows || 2}" placeholder="${esc(p.def)}">${esc(value)}</textarea>`;
+  return wrap;
+}
+
 function renderParams() {
   const tab = TABS[state.tab];
   const box = $("rd-params");
@@ -452,10 +556,12 @@ function renderParams() {
     return;
   }
   const spec = tab.methods[state.method];
-  const params = spec.params || {};
   const stored = JSON.parse(localStorage.getItem(`rd.params2.${state.tab}.${state.method}`) || "{}");
+  const storedFit = JSON.parse(localStorage.getItem(`rd.fitparams.${state.tab}.${state.method}`) || "{}");
   const needsSampling = !!samplingMode();
-  if (!Object.keys(params).length) {
+  const params = spec.params || {};
+  const fitParams = spec.fitParams || null;
+  if (!Object.keys(params).length && !fitParams) {
     // 无方法参数：需抽样时上方已展示抽样参数（此处留空），否则居中一行提示
     if (needsSampling) panel.classList.remove("rd-params-empty");
     else {
@@ -466,15 +572,21 @@ function renderParams() {
     return;
   }
   panel.classList.remove("rd-params-empty");
+  if (fitParams) {
+    box.append(el2("div", { class: "rd-fit-head" },
+      `<b>拟合 ITI probe</b><span class="rd-hint">从带标签数据集拟合探针（默认官方 K 折协议），日志输出到「输出结果」卡；完成后自动回填下方 probe 路径</span>`));
+    for (const [key, p] of Object.entries(fitParams)) {
+      box.append(buildField(key, p, `rd-fit-${key}`, storedFit));
+    }
+    const fitBtn = el2("button", { class: "rd-btn rd-dark rd-btn-fit", id: "rd-btn-fit", type: "button" }, "拟合 probe");
+    fitBtn.addEventListener("click", fitProbe);
+    box.append(fitBtn);
+    box.append(el2("div", { class: "rd-fit-divider" }, "缓解参数"));
+  }
   for (const [key, p] of Object.entries(params)) {
     // 默认值不直接填入，仅作灰色占位提示；只有用户此前真正填写过的值才回填
-    const value = stored[key] !== undefined && stored[key] !== "" ? String(stored[key]) : "";
     const id = `rd-p-${key}`;
-    const wrap = document.createElement("label");
-    wrap.className = "field" + (p.type === "text" ? "" : " field-num");
-    if (p.type === "int") wrap.innerHTML = `${esc(p.label)}<input type="number" id="${id}" step="1" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
-    else if (p.type === "float") wrap.innerHTML = `${esc(p.label)}<input type="number" step="0.05" id="${id}" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
-    else wrap.innerHTML = `${esc(p.label)}<textarea id="${id}" rows="2" placeholder="${esc(p.def)}">${esc(value)}</textarea>`;
+    const wrap = buildField(key, p, id, stored);
     wrap.querySelector(`#${id}`).addEventListener("input", updateRunButton);
     box.append(wrap);
   }
@@ -518,6 +630,8 @@ function updateRunHint() {
     hint.textContent = "先点击「抽样」生成独立样本，再开始运行。";
   } else if (paramsMissing()) {
     hint.textContent = "先在下方设置参数，再开始运行。";
+  } else if (state.tab === "mitigation" && state.method === "iti" && String($("rd-p-probe")?.value ?? "").trim() === "") {
+    hint.textContent = "ITI 需要 probe 产物：可点击参数卡中的「拟合 probe」从数据集拟合，或填写已有 probe 路径。";
   } else if (state.targetId) {
     hint.textContent = `将检测/缓解你选中的第 ${state.records.indexOf(target) + 1} 轮回答；再次点击该气泡取消，恢复为检测最新。`;
   } else {
@@ -541,7 +655,156 @@ function collectParams() {
   return params;
 }
 
+/* 拟合专属参数（rd-fit-*）：与缓解参数分开收集，只随「拟合 probe」上送 */
+function collectFitParams() {
+  const spec = TABS[state.tab].methods[state.method];
+  const fitParams = spec?.fitParams || {};
+  const params = {};
+  for (const [key, p] of Object.entries(fitParams)) {
+    const node = $(`rd-fit-${key}`);
+    if (!node) continue;
+    const raw = node.value.trim();
+    if (raw === "") continue; // 空值不回传，由后端取默认（如题数上限=全部）
+    params[key] = p.type === "int" ? parseInt(raw, 10)
+      : p.type === "float" ? parseFloat(raw) : raw;
+  }
+  localStorage.setItem(`rd.fitparams.${state.tab}.${state.method}`, JSON.stringify(params));
+  return params;
+}
+
+/* ---------------- ITI probe 拟合 ----------------
+   参数卡「拟合 probe」→ POST api/real/fit_iti_stream（NDJSON），
+   日志逐行写入「输出结果」卡片，完成后自动回填 probe 路径。 */
+function appendFitLog(message) {
+  const lines = $("rd-fitlog-lines");
+  if (!lines) return;
+  lines.append(el2("div", { class: "rd-fitlog-line" }, esc(message)));
+  lines.scrollTop = lines.scrollHeight;
+  const panelBox = $("rd-samples");
+  panelBox.scrollTop = panelBox.scrollHeight;
+}
+
+async function fitProbe() {
+  if (state.busy) return;
+  const fit = collectFitParams();
+  const probe = $("rd-p-probe")?.value.trim() || "";
+  const topK = $("rd-p-top_k")?.value.trim() || "";
+  const alpha = $("rd-p-alpha")?.value.trim() || "";
+  if (!fit.dataset_path) return toast("请先填写数据集路径（parquet/csv）");
+  if (!probe) return toast("请先在「probe 路径」中填写拟合产物的保存位置");
+  setBusy(true);
+  const fitBtn = $("rd-btn-fit");
+  if (fitBtn) fitBtn.disabled = true;
+  // 「输出结果」卡片切到日志视图：ITI 非抽样方法该卡默认隐藏，拟合期间展开；
+  // 原抽样内容暂存，拟合结束后恢复（日志保留至下次渲染覆盖）
+  const panel = $("rd-samples-panel");
+  const samplesBox = $("rd-samples");
+  // 展开日志视图：必须同时移除 no-samples 网格类，否则输出结果与检测结果
+  // 两个面板会叠进同一网格行，日志被检测结果盖住（看起来像"没有输出日志"）
+  document.querySelector(".tut-shell").classList.remove("no-samples");
+  panel.hidden = false;
+  $("rd-no-result").textContent = "07";
+  state.fitting = true;
+  samplesBox.className = "rd-fitlog";
+  samplesBox.innerHTML = `<div class="rd-fitlog-header"><span class="rd-fitlog-title">ITI PROBE 拟合日志</span><button class="rd-fitlog-stop" id="rd-fitlog-stop" type="button">停止运行</button></div><div class="rd-fitlog-lines" id="rd-fitlog-lines"></div>`;
+  // 「停止运行」= Ctrl+C：先请求后端杀掉拟合 worker，再中断本地流
+  const stopBtn = $("rd-fitlog-stop");
+  const aborter = new AbortController();
+  let stopped = false;
+  stopBtn.addEventListener("click", async () => {
+    if (stopped || stopBtn.disabled) return;
+    stopped = true;
+    stopBtn.disabled = true;
+    stopBtn.textContent = "停止中…";
+    try {
+      await fetch("api/real/stop_fit", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    } catch { /* 后端杀进程失败时，断开流也会触发服务端清理 */ }
+    aborter.abort();
+  });
+  let ok = false;
+  try {
+    const response = await fetch("api/real/fit_iti_stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...fit, probe, top_k: topK, alpha }),
+      signal: aborter.signal,
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${response.status}`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", final = null;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const chunk = JSON.parse(line);
+        if (chunk.error) throw new Error(chunk.error);
+        if (chunk.log !== undefined) appendFitLog(chunk.log);
+        if (chunk.done) final = chunk;
+      }
+    }
+    if (!final) throw new Error("拟合流意外结束");
+    appendFitLog(`✅ 已保存 probe → ${final.artifact_path}（${final.heads} 个头，最优准确率 ${final.best_accuracy}，耗时 ${final.latency_seconds}s）`);
+    const probeInput = $("rd-p-probe");
+    if (probeInput && final.artifact_path) {
+      probeInput.value = final.artifact_path;
+      const stored = JSON.parse(localStorage.getItem(`rd.params2.${state.tab}.${state.method}`) || "{}");
+      stored.probe = final.artifact_path;
+      localStorage.setItem(`rd.params2.${state.tab}.${state.method}`, JSON.stringify(stored));
+    }
+    toast("ITI probe 拟合完成");
+    ok = true;
+  } catch (err) {
+    if (stopped || err.name === "AbortError") {
+      // Ctrl+C 语义：worker 已被杀掉，显存随进程退出释放；保留日志供查看
+      appendFitLog("⏹ 已手动停止拟合（Ctrl+C）：worker 已终止，显存已释放");
+      toast("ITI probe 拟合已停止");
+      ok = true;
+    } else {
+      appendFitLog(`❌ 拟合失败：${err.message}`);
+    }
+  } finally {
+    setBusy(false);
+    state.fitting = false;
+    const btn = $("rd-fitlog-stop");
+    if (btn) { btn.disabled = true; btn.textContent = stopped ? "已停止" : "已结束"; }
+    // 成功 / 失败 / 停止都保留日志视图：成败一目了然；切换方法或抽样时才被覆盖
+    updateRunButton();
+  }
+}
+
 /* ---------------- 运行 ---------------- */
+/* 运行状态条(仅实时模式):spinner + 正在运行文案 + 已耗时计时,运行结束自动隐藏 */
+let runStatusTimer = null;
+function showRunStatus(tab) {
+  const strip = $("rd-run-status");
+  if (!strip) return;
+  const methodTitle = state.method && tab.methods[state.method] ? tab.methods[state.method].title : "";
+  $("rd-runstatus-text").textContent = `正在运行 ${methodTitle} · ${tab.title}…`;
+  $("rd-runstatus-elapsed").textContent = "0s";
+  strip.hidden = false;
+  $("rd-result-empty").style.display = "none";
+  const startedAt = Date.now();
+  clearInterval(runStatusTimer);
+  runStatusTimer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - startedAt) / 1000);
+    $("rd-runstatus-elapsed").textContent = `${seconds}s`;
+  }, 1000);
+}
+function hideRunStatus() {
+  clearInterval(runStatusTimer);
+  runStatusTimer = null;
+  const strip = $("rd-run-status");
+  if (strip) strip.hidden = true;
+}
+
 async function run() {
   const tab = TABS[state.tab];
   const target = currentTarget();
@@ -568,6 +831,7 @@ async function run() {
   }
 
   setBusy(true);
+  showRunStatus(tab);
   try {
     if (state.tab === "whitebox") {
       const data = await api("detect", {
@@ -586,6 +850,10 @@ async function run() {
         setBusy(false);
         return toast("已选中 CAD 方法：请先在上方「上下文」中填入背景信息（必填），再运行缓解。");
       }
+      if (state.method === "iti" && !params.probe) {
+        setBusy(false);
+        return toast("ITI 需要 probe 产物：请先点击参数卡中的「拟合 probe」，或填写已有 probe 路径。");
+      }
       const data = await api("mitigate", {
         method: state.method, prompt: target.prompt,
         context: context || null, params,
@@ -595,6 +863,7 @@ async function run() {
   } catch (err) {
     showError(tab.runLabel + "失败：" + err.message);
   } finally {
+    hideRunStatus();
     setBusy(false);
   }
 }

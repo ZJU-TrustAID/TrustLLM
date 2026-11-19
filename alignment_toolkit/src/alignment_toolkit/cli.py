@@ -4,8 +4,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 
 from .config import load_experiment
+
+
+class _LineProgressStream:
+    """Turn tqdm's carriage-return refreshes into lines the Hub can stream."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, value):
+        return self.stream.write(value.replace("\r\n", "\n").replace("\r", "\n"))
+
+    def flush(self):
+        self.stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 def main(argv=None) -> int:
@@ -18,6 +35,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     spec = load_experiment(args.config)
     if args.command == "train":
+        sys.stderr = _LineProgressStream(sys.stderr)
         from .pipeline import AlignmentExperiment
         from .trl_runner import TRLRunner
 

@@ -30,7 +30,10 @@ def find_attention_output_projection(layer: Any) -> Any:
             projection = getattr(module, name, None)
             if projection is not None:
                 return projection
-    raise UnsupportedModelError("cannot locate attention output projection for ITI")
+    raise UnsupportedModelError(
+        "当前模型未找到 attention 输出投影（o_proj / out_proj / c_proj），ITI 无法在该架构上插钩子；"
+        "已支持 Llama / Qwen2.5 / Mistral / GPT-2 系列，请更换主模型（如 Qwen2.5-7B-Instruct）后重新拟合"
+    )
 
 
 class LayerOutputHook:

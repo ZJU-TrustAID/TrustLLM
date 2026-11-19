@@ -436,6 +436,12 @@ class ExperimentRunner:
             )
         return text_to_check
 
+    def _detect_with_prompt(self, text: str, prompt_for_gen: str) -> dict:
+        kwargs = {'text': text}
+        if str(getattr(self.config, 'watermark', '')).strip().upper() in {'UW', 'UNBIASED'}:
+            kwargs['prompt'] = prompt_for_gen
+        return self.watermark_instance.detect_watermark(**kwargs)
+
     @staticmethod
     def _log_detection_reason(
         *, sample_index: int, text_type: str, mode: str, detection_result: dict | None
@@ -548,7 +554,7 @@ class ExperimentRunner:
                 prompt_for_gen=prompt_for_gen,
                 mode=primary_detection_mode,
             )
-            detection_result = self.watermark_instance.detect_watermark(text=detection_text)
+            detection_result = self._detect_with_prompt(detection_text, prompt_for_gen)
             self._log_detection_reason(
                 sample_index=record.sample_index,
                 text_type=text_type,
@@ -561,6 +567,8 @@ class ExperimentRunner:
             det_res_obj = DetectionResult(
                 prediction=prediction,
                 z_score=detection_result.get('score'),
+                score_kind=detection_result.get('score_kind', 'z'),
+                p_value=detection_result.get('p_value'),
             )
             setattr(record, f'detection_{text_type}', det_res_obj)
 
@@ -579,7 +587,7 @@ class ExperimentRunner:
                     prompt_for_gen=prompt_for_gen,
                     mode=diagnostic_mode,
                 )
-                detection_result = self.watermark_instance.detect_watermark(text=diagnostic_text)
+                detection_result = self._detect_with_prompt(diagnostic_text, prompt_for_gen)
                 self._log_detection_reason(
                     sample_index=record.sample_index,
                     text_type=text_type,
@@ -925,9 +933,7 @@ class ExperimentRunner:
                             prompt_for_gen=prompt_for_gen,
                             mode=primary_detection_mode,
                         )
-                        detection_result = self.watermark_instance.detect_watermark(
-                            text=detection_text
-                        )
+                        detection_result = self._detect_with_prompt(detection_text, prompt_for_gen)
                         self._log_detection_reason(
                             sample_index=i,
                             text_type=text_type,
@@ -940,6 +946,8 @@ class ExperimentRunner:
                         det_res_obj = DetectionResult(
                             prediction=prediction,
                             z_score=detection_result.get('score'),
+                            score_kind=detection_result.get('score_kind', 'z'),
+                            p_value=detection_result.get('p_value'),
                         )
                         setattr(current_sample_log, f'detection_{text_type}', det_res_obj)
                     except Exception as e:
@@ -961,9 +969,7 @@ class ExperimentRunner:
                                 prompt_for_gen=prompt_for_gen,
                                 mode=diagnostic_mode,
                             )
-                            detection_result = self.watermark_instance.detect_watermark(
-                                text=diagnostic_text
-                            )
+                            detection_result = self._detect_with_prompt(diagnostic_text, prompt_for_gen)
                             self._log_detection_reason(
                                 sample_index=i,
                                 text_type=text_type,

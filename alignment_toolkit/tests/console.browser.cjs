@@ -11,7 +11,7 @@ async function waitFor(predicate) {
 }
 const base = process.env.CONSOLE_TEST_URL || 'http://127.0.0.1:18768';
 (async () => {
-  const browser = await chromium.launch({headless: true});
+  const browser = await chromium.launch({headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined});
   try {
     for (const prefix of ['', '/proxy/alignment']) {
       const page = await browser.newPage({viewport: {width: 1280, height: 1100}});
@@ -53,6 +53,12 @@ const base = process.env.CONSOLE_TEST_URL || 'http://127.0.0.1:18768';
       await page.goto(base + prefix + '/');
       await waitFor(() => page.locator('#start').isEnabled());
       assert.equal(await page.title(), 'Alignment 训练控制台');
+      assert.equal((await page.locator('.environment-heading').textContent()).replace(/\s+/g,' ').trim(), '01环境配置▾');
+      assert.equal(await page.locator('[data-run-mode], #conversation').count(), 0);
+      for (const [selector, number, title] of [['.control-sidebar','02','训练方法'],['.data-panel','03','训练数据'],['.common-parameters-panel','04','通用参数'],['.method-parameters-panel','05','方法参数'],['.control-panel','07','执行控制'],['.log-panel','08','运行日志'],['.result-panel','09','运行结果']]) {
+        assert((await page.locator(selector+' h2').textContent()).includes(number+title));
+      }
+
       assert.equal(await page.locator('#model-source').inputValue(), 'local');
       assert.equal(await page.locator('#revision-field').isHidden(), true);
       assert((await page.locator('#model-label').textContent()).includes('本地 checkpoint'));
@@ -62,15 +68,46 @@ const base = process.env.CONSOLE_TEST_URL || 'http://127.0.0.1:18768';
       await page.locator('#model-options .model-option').first().click();
       assert.equal(await page.locator('#model').inputValue(), '/models/Qwen-local');
       assert.equal(await page.locator('#stop').isDisabled(), true);
+      await waitFor(async()=> (await page.locator('#output-root').inputValue()).endsWith('/models/Qwen-local/aligned/sft'));
+      const outputWidth = await page.locator('#output-root').evaluate(node=>node.getBoundingClientRect().width);
+      const parametersWidth = await page.locator('.common-parameters-panel').evaluate(node=>node.getBoundingClientRect().width);
+      assert(outputWidth > parametersWidth - 40, 'output path must span the full parameter panel');
+      await page.locator('#output-root').fill('/custom/checkpoints');
+      await page.locator('[data-workflow="dpo"]').click();
+      assert.equal(await page.locator('#output-root').inputValue(), '/custom/checkpoints');
+      await page.locator('#reset-output').click();
+      await waitFor(async()=> (await page.locator('#output-root').inputValue()).endsWith('/aligned/dpo'));
+      await page.locator('[data-workflow="rlhf"]').click();
+
       const buttons = await page.locator('.actions button').evaluateAll(nodes => nodes.map(node => {const r = node.getBoundingClientRect(); return {x: r.x, y: r.y, width: r.width};}));
-      assert(buttons.every(button => button.x === buttons[0].x && button.width === buttons[0].width));
-      assert(buttons[0].y < buttons[1].y && buttons[1].y < buttons[2].y);
+      assert(buttons.every(button => button.y === buttons[0].y && button.width === buttons[0].width));
+      assert(buttons[0].x < buttons[1].x && buttons[1].x < buttons[2].x);
+      await page.locator('#model').fill('');
+      await page.locator('.environment-heading').click();
+      await page.locator('#validate').click();
+      assert(await page.locator('#environment-panel').evaluate(node=>node.open));
+      await page.locator('#model').fill('/models/Qwen-local');
       await page.locator('#ppo-kl').fill('0.12');
+      await waitFor(async()=> (await page.locator('#output-root').inputValue()).endsWith('/aligned/rlhf'));
+      assert(await page.locator('#lora-settings').isVisible());
+      await page.locator('#lora-rank').fill('8');
+      await page.locator('#lora-alpha').fill('64');
+      await page.locator('#lora-dropout').fill('0.15');
       await page.locator('#gradient-accumulation').fill('4');
       await page.locator('[data-dataset="preference"][data-field="id"]').fill('custom/preference');
       await page.locator('#validate').click();
       await waitFor(async () => (await page.locator('#action-message').textContent()).includes('校验通过'));
       assert.equal(submitted.ppo_kl, 0.12);
+      assert.deepEqual([submitted.lora_rank, submitted.lora_alpha, submitted.lora_dropout], [8, 64, 0.15]);
+      await page.locator('#lora').uncheck();
+      assert(await page.locator('#lora-settings').isHidden());
+      assert(await page.locator('#lora-rank').isDisabled());
+      await page.locator('#validate').click();
+      await waitFor(() => submitted.lora === false);
+      for (const field of ['lora_rank','lora_alpha','lora_dropout']) assert.equal(field in submitted, false);
+      await page.locator('#lora').check();
+      assert.equal(await page.locator('#lora-rank').inputValue(), '8');
+      assert.equal(submitted.output_auto, true);
       assert.equal(submitted.gradient_accumulation_steps, 4);
       await page.locator('[data-workflow="dpo"]').click();
       assert.equal(await page.locator('[data-dataset="preference"][data-field="id"]').inputValue(), 'custom/preference');
@@ -89,6 +126,11 @@ const base = process.env.CONSOLE_TEST_URL || 'http://127.0.0.1:18768';
       await waitFor(() => page.locator('#stop').isEnabled());
       assert.equal(await page.locator('#start').isDisabled(), true);
       assert.equal(await page.locator('#ppo-kl').isDisabled(), true);
+      assert(await page.locator('#lora-rank').isDisabled());
+      assert(await page.locator('#lora-alpha').isDisabled());
+      assert(await page.locator('#lora-dropout').isDisabled());
+      assert(await page.locator('#model').isDisabled());
+      assert(await page.locator('[data-dataset="sft"][data-field="id"]').isDisabled());
       rejectStop = true;
       await page.locator('#stop').click();
       await waitFor(async () => (await page.locator('#action-error').textContent()).includes('停止失败'));

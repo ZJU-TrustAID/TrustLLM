@@ -26,7 +26,7 @@
     "weight_decay": 0.01
   },
   "audit": {
-    "fpr": 0.05
+    "fpr": 0.01
   },
   "methods": {
     "canary_memory": {

@@ -1,42 +1,36 @@
 from __future__ import annotations
 
-import os
 import time
 import uuid
-from dataclasses import dataclass
+import random
+import tempfile
+import numpy as np
 from pathlib import Path
 from threading import Lock
+from types import SimpleNamespace
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, TextStreamer
 
 from src.attack.llmp.llmp import LLMParaphraseAttack, LLMParaphraseConfig
 from src.watermark import load_watermark
+from .settings import Settings
 
 
-@dataclass(frozen=True)
-class Settings:
-    model_id: str = 'HuggingFaceTB/SmolLM2-135M-Instruct'
-    model_revision: str = 'main'
-    device: str = 'auto'
-    dtype: str = 'auto'
-    local_files_only: bool = False
-    api_token: str = ''
+class CallbackTextStreamer(TextStreamer):
+    """Emit decoded text directly from the actual generation loop."""
 
-    @classmethod
-    def from_env(cls):
-        return cls(
-            model_id=os.getenv('MARKSEC_MODEL_ID', cls.model_id),
-            model_revision=os.getenv('MARKSEC_MODEL_REVISION', 'main'),
-            device=os.getenv('MARKSEC_DEVICE', 'auto'),
-            dtype=os.getenv('MARKSEC_DTYPE', 'auto'),
-            local_files_only=os.getenv('MARKSEC_LOCAL_FILES_ONLY', 'false').lower() == 'true',
-            api_token=os.getenv('MARKSEC_API_TOKEN', ''),
-        )
+    def __init__(self, tokenizer, emit):
+        super().__init__(tokenizer, skip_prompt=True, skip_special_tokens=True)
+        self.emit = emit
+
+    def on_finalized_text(self, text, stream_end=False):
+        if text:
+            self.emit({'type': 'delta', 'text': text})
 
 
 class ToolkitEngine:
-    """One resident model; each call runs real watermarking, LLMP and detection.
+    """Load one model for the lifetime of a worker or batch process.
 
     The interactive LLMP route reuses the generation model to fit small hosts.
     Benchmark threat-model selection remains in the original experiment runner.
@@ -55,7 +49,10 @@ class ToolkitEngine:
             return
         device = self.settings.device
         if device == 'auto':
-            device = 'cuda' if torch.cuda.is_available() else 'cpu'
+            device = 'cpu'
+            if torch.cuda.is_available():
+                free = [torch.cuda.mem_get_info(i)[0] for i in range(torch.cuda.device_count())]
+                device = f'cuda:{max(range(len(free)), key=free.__getitem__)}'
         if device.startswith('cuda') and not torch.cuda.is_available():
             raise RuntimeError('The configured CUDA device is unavailable.')
         dtype = (self.settings.dtype or 'auto').lower()
@@ -86,17 +83,33 @@ class ToolkitEngine:
             'model': self.settings.model_id,
             'model_revision': self.settings.model_revision,
             'model_loaded': self.model is not None,
-            'watermarks': ['KGW', 'Unigram'],
-            'attacks': ['LLMP'],
+            'watermarks': ['KGW', 'Unigram', 'SynthID', 'UW'],
+            'attacks': ['none', 'LLMP', 'SIRA', 'SA'],
+            'attack_compatibility': {'SA': ['KGW', 'Unigram']},
             'max_new_tokens': 256,
             'description': 'Real generation, MarkSec LLMP rewriting, and watermark detection.',
         }
 
-    def _watermark(self, name: str, max_new_tokens: int):
+    def _watermark(self, name: str, max_new_tokens: int, *, gamma: float = 0.5,
+                   delta: float = 2.0, z_threshold: float | None = None,
+                   ngram_len: int = 5, context_length: int = 5,
+                   p_threshold: float = 0.0005):
+        threshold = z_threshold if z_threshold is not None else (3.0 if name == 'SynthID' else 4.0)
+        overrides = {'z_threshold': threshold}
+        if name == 'SynthID':
+            overrides['ngram_len'] = ngram_len
+        elif name == 'UW':
+            overrides = {
+                'type': 'delta', 'context_length': context_length,
+                'p_threshold': p_threshold, 'private_key': self.settings.uw_key,
+            }
+        else:
+            overrides.update(gamma=gamma, delta=delta)
         return load_watermark(
             algorithm_name=name, algorithm_config_path=None,
             model=self.model, tokenizer=self.tokenizer, device=self.device,
             max_new_tokens=max_new_tokens, min_new_tokens=min(16, max_new_tokens),
+            config_overrides=overrides,
         )
 
     def _format_prompt(self, prompt: str):
@@ -113,10 +126,15 @@ class ToolkitEngine:
         if count + new_tokens > limit:
             raise ValueError(f'Input and output exceed the model context limit ({limit} tokens).')
 
-    def _variant(self, text: str, watermark, *, attacked: bool):
-        detection = watermark.detect_watermark(text)
+    def _variant(self, text: str, watermark, *, attacked: bool,
+                 prompt_for_detection: str | None = None):
+        uw = watermark.config.config_dict['algorithm_name'] in ('UW', 'Unbiased')
+        detection = watermark.detect_watermark(text, prompt=prompt_for_detection) if uw else watermark.detect_watermark(text)
         ids = self.tokenizer(text, add_special_tokens=False)['input_ids']
-        processor = watermark.logits_processor
+        synthid = watermark.config.config_dict['algorithm_name'] == 'SynthID'
+        evidence = watermark.synthid_token_evidence(ids) if synthid else None
+        uw_evidence = detection.get('token_evidence', []) if uw else []
+        processor = watermark.logits_processor if not (synthid or uw) else None
         width = int(watermark.config.config_dict.get('prefix_length', 1))
         tokens = []
         # Preserve tokenizer offsets and whitespace rather than inserting spaces
@@ -125,7 +143,19 @@ class ToolkitEngine:
         cursor = 0
         for position, (token_id, (_start, end)) in enumerate(zip(ids, encoded['offset_mapping'])):
             label = 'neutral'
-            if position >= width:
+            detail = evidence[position] if evidence is not None else None
+            if uw:
+                value = uw_evidence[position] if position < len(uw_evidence) else 0.0
+                label = 'positive' if value > 0 else 'negative' if value < 0 else 'neutral'
+                detail = {'evidence': value}
+            elif detail is not None:
+                if detail['mask_reason'] == 'context':
+                    label = 'neutral'
+                elif detail['masked']:
+                    label = 'masked'
+                else:
+                    label = 'positive' if detail['mean_g'] > 0.5 else 'negative'
+            elif position >= width:
                 if hasattr(processor, 'token_is_green'):
                     green = processor.token_is_green(ids[:position], token_id)
                 else:
@@ -134,7 +164,10 @@ class ToolkitEngine:
                     green = bool((green_ids == token_id).any().item())
                 label = 'green' if green else 'red'
             end = max(cursor, end)
-            tokens.append({'text': text[cursor:end], 'label': label, 'token_id': token_id, 'position': position})
+            tokens.append({
+                'text': text[cursor:end], 'label': label, 'token_id': token_id,
+                'position': position, **(detail or {}),
+            })
             cursor = end
         if cursor < len(text):
             tokens.append({'text': text[cursor:], 'label': 'neutral', 'position': len(ids)})
@@ -143,8 +176,14 @@ class ToolkitEngine:
             'description': 'MarkSec LLMP model rewrite.' if attacked else 'Fresh model generation with watermark logits processing.',
             'text': text, 'tokens': tokens, 'token_spacing': 'verbatim',
             'detection': {
-                'z_score': detection.get('score'),
-                'green_fraction': detection.get('green_fraction', 0.0),
+                'z_score': None if uw else detection.get('score'),
+                'score_value': detection.get('score') if uw else None,
+                'score_kind': 'sum' if uw else 'z',
+                'green_fraction': detection.get('green_fraction'),
+                'positive_fraction': detection.get('positive_fraction'),
+                'mean_g': detection.get('mean_g'),
+                'p_value': detection.get('p_value'),
+                'p_threshold': detection.get('p_threshold'),
                 'num_scored_tokens': detection['num_tokens_scored'],
                 'is_watermarked': detection['is_watermarked'],
                 'threshold': detection.get('threshold', 4.0),
@@ -153,53 +192,164 @@ class ToolkitEngine:
             **({'attack_method': 'LLMP'} if attacked else {}),
         }
 
-    def run(self, *, prompt: str, watermark: str, max_new_tokens: int, seed: int):
+    def run(self, *, prompt: str, watermark: str, max_new_tokens: int, seed: int,
+            attack: str = 'LLMP', gamma: float = 0.5, delta: float = 2.0,
+            z_threshold: float | None = None, ngram_len: int = 5,
+            context_length: int = 5, p_threshold: float = 0.0005,
+            attack_temperature: float = 0.7,
+            attack_top_p: float = 0.9, attack_max_new_tokens: int | None = None,
+            self_information_threshold: float = 30, k_top_tokens: int = 10,
+            alpha_smoothness: float = 1, confidence_norm_samples: int = 32,
+            on_event=None):
+        if attack not in ('none', 'LLMP', 'SIRA', 'SA'):
+            raise ValueError(f'Unsupported interactive attack: {attack}')
+        if attack == 'SA' and watermark not in ('KGW', 'Unigram'):
+            raise ValueError('SA 当前交互实现支持 KGW / Unigram，请更换水印或擦除方法。')
+        emit = on_event or (lambda event: None)
+        emit({'type': 'status', 'phase': 'loading'})
         self._load()
         start = time.monotonic()
         formatted = self._format_prompt(prompt)
         self._check_context(formatted, max_new_tokens)
-        wm = self._watermark(watermark, max_new_tokens)
-        config_path = Path(__file__).resolve().parents[2] / 'configs/attack/LLMP.json'
-        attack_config = LLMParaphraseConfig(
-            str(config_path),
-            generation_config={
-                'max_new_tokens': max_new_tokens, 'min_new_tokens': min(16, max_new_tokens),
-                'do_sample': True, 'temperature': 0.7, 'top_p': 0.9,
-            },
-        )
-        attack = LLMParaphraseAttack(
-            config=attack_config, base_model=self.model, tokenizer=self.tokenizer,
-        )
+        rewrite_tokens = attack_max_new_tokens if attack_max_new_tokens is not None else max_new_tokens
+        wm = self._watermark(watermark, max_new_tokens, gamma=gamma, delta=delta,
+                             z_threshold=z_threshold, ngram_len=ngram_len,
+                             context_length=context_length, p_threshold=p_threshold)
         # The HTTP layer serializes access; fork_rng restores process RNG state.
         devices = [torch.device(self.device).index or 0] if self.device.startswith('cuda') else []
         with torch.random.fork_rng(devices=devices):
             torch.manual_seed(seed)
-            generated = wm.generate_watermarked_text(formatted)[len(formatted):].strip()
-            if not generated:
+            random.seed(seed)
+            np.random.seed(seed)
+            emit({'type': 'status', 'phase': 'generating'})
+            streamer = CallbackTextStreamer(self.tokenizer, emit) if on_event else None
+            generated = wm.generate_watermarked_text(formatted, streamer=streamer)[len(formatted):]
+            if watermark != 'UW':
+                generated = generated.strip()
+            if not generated.strip():
                 raise RuntimeError('The model returned an empty completion.')
-            rewrite_prompt = attack_config.prompt_template.format(text=generated, prompt=prompt)
-            self._check_context(self._format_prompt(rewrite_prompt), max_new_tokens)
-            rewritten = attack.edit(generated, prompt=prompt)
+            emit({'type': 'answer', 'text': generated})
+            emit({'type': 'status', 'phase': 'detecting'})
+            variants = [self._variant(generated, wm, attacked=False,
+                                      prompt_for_detection=formatted)]
+            if attack == 'LLMP':
+                emit({'type': 'status', 'phase': 'erasing', 'method': attack})
+                config_path = Path(__file__).resolve().parent / 'static' / 'LLMP.json'
+                attack_config = LLMParaphraseConfig(
+                    str(config_path),
+                    generation_config={
+                        'max_new_tokens': rewrite_tokens,
+                        'min_new_tokens': min(16, rewrite_tokens),
+                        'do_sample': True, 'temperature': attack_temperature,
+                        'top_p': attack_top_p,
+                    },
+                )
+                rewrite_prompt = attack_config.prompt_template.format(text=generated, prompt=prompt)
+                self._check_context(self._format_prompt(rewrite_prompt), rewrite_tokens)
+                rewriter = LLMParaphraseAttack(
+                    config=attack_config, base_model=self.model, tokenizer=self.tokenizer,
+                )
+                rewritten = rewriter.edit(generated, prompt=prompt)
+                emit({'type': 'status', 'phase': 'detecting'})
+                variants.append(self._variant(rewritten, wm, attacked=True,
+                                              prompt_for_detection=formatted))
+            elif attack == 'SIRA':
+                emit({'type': 'status', 'phase': 'erasing', 'method': attack})
+                from src.attack.sira.sira import SIRAConfig, SIRAAttack
+                if not getattr(self.tokenizer, 'chat_template', None):
+                    raise ValueError('SIRA 需要支持聊天模板的指令模型。')
+                config = SIRAConfig(
+                    str(Path(__file__).parent / 'static' / 'SIRA.json'),
+                    self_information_threshold=self_information_threshold,
+                    generation_config={'max_new_tokens': rewrite_tokens, 'do_sample': False},
+                )
+                rewriter = SIRAAttack(config, self.device, wm, self.model, self.tokenizer)
+                rewriter.prepare()
+                rewritten = rewriter.edit(generated, prompt=prompt)
+                if not rewritten.strip():
+                    raise RuntimeError('SIRA returned an empty completion.')
+                emit({'type': 'status', 'phase': 'detecting'})
+                variant = self._variant(rewritten, wm, attacked=True, prompt_for_detection=formatted)
+                variant.update(attack_method='SIRA', description='SIRA 自信息分析与两阶段改写（共享生成模型）。')
+                variants.append(variant)
+            elif attack == 'SA':
+                emit({'type': 'status', 'phase': 'erasing', 'method': attack})
+                from src.attack.smoothing.smoothing import SmoothingConfig, SmoothingAttack
+                config = SmoothingConfig(
+                    str(Path(__file__).parent / 'static' / 'SA.json'),
+                    watermark_name=watermark, watermark_type='distortionary',
+                    gamma_wm=gamma, delta_wm=delta, k_top_tokens=k_top_tokens,
+                    alpha_smoothness=alpha_smoothness,
+                    confidence_norm_samples_N=confidence_norm_samples,
+                    max_new_tokens=max_new_tokens, device=self.device,
+                )
+                # SA's benchmark interface expects model/vocabulary on wm.config;
+                # the lightweight detector keeps those on its runtime instead.
+                oracle = SimpleNamespace(config=SimpleNamespace(
+                    vocab_size=self.model.config.vocab_size, generation_model=self.model),
+                    logits_processor=wm.logits_processor)
+                eraser = SmoothingAttack(config, watermark_model=oracle,
+                                         watermark_tokenizer=self.tokenizer, ref_model=self.model)
+                # Calibration belongs to this exact model/config/seed and dies with the worker.
+                with tempfile.TemporaryDirectory(prefix='marksec-sa-') as cache:
+                    eraser.output_dir = cache
+                    eraser.prepare()
+                    rewritten = eraser.edit(generated, prompt=formatted)
+                if not rewritten.strip():
+                    raise RuntimeError('SA returned an empty completion.')
+                emit({'type': 'status', 'phase': 'detecting'})
+                variant = self._variant(rewritten, wm, attacked=True, prompt_for_detection=formatted)
+                variant.update(attack_method='SA', description='SA 概率平滑再采样（共享参考模型）。')
+                variants.append(variant)
         return {
             'id': str(uuid.uuid4()), 'mode': 'live',
-            'title': f'{watermark} watermark vs LLMP',
+            'title': f'{watermark} watermark' + (f' vs {attack}' if attack != 'none' else ''),
             'description': 'Computed by MarkSec for this request.',
             'prompt': prompt, 'model': self.settings.model_id,
-            'watermark': {'type': watermark, 'gamma': 0.5, 'delta': 2.0,
-                          'prefix_length': 1 if watermark == 'KGW' else 0},
-            'variants': [self._variant(generated, wm, attacked=False),
-                         self._variant(rewritten, wm, attacked=True)],
+            'watermark': ({
+                'type': 'SynthID', 'ngram_len': ngram_len,
+                'depth': len(wm.watermarking_config.keys),
+                'z_threshold': wm.config.config_dict['z_threshold'],
+            } if watermark == 'SynthID' else {
+                'type': 'UW', 'scheme': 'δ-reweight',
+                'context_length': context_length, 'p_threshold': p_threshold,
+            } if watermark == 'UW' else {
+                'type': watermark, 'gamma': gamma, 'delta': delta,
+                'z_threshold': wm.config.config_dict['z_threshold'],
+                'prefix_length': 1 if watermark == 'KGW' else 0,
+            }),
+            'attack': {'type': attack, **({
+                'temperature': attack_temperature, 'top_p': attack_top_p,
+                'max_new_tokens': rewrite_tokens,
+            } if attack == 'LLMP' else {
+                'self_information_threshold': self_information_threshold, 'max_new_tokens': rewrite_tokens,
+            } if attack == 'SIRA' else {
+                'k_top_tokens': k_top_tokens, 'alpha_smoothness': alpha_smoothness,
+                'confidence_norm_samples': confidence_norm_samples,
+            } if attack == 'SA' else {})},
+            'variants': variants,
             'provenance': {
                 'backend': 'transformers', 'device': self.device, 'seed': seed,
                 'model_revision': getattr(self.model.config, '_commit_hash', None) or self.settings.model_revision,
-                'attack': 'MarkSec LLMP (shared generation model)',
+                'attack': 'MarkSec LLMP (shared generation model)' if attack == 'LLMP' else attack,
                 'elapsed_seconds': round(time.monotonic() - start, 3),
             },
         }
 
-    def detect(self, *, text: str, watermark: str):
+    def detect(self, *, text: str, watermark: str, prompt: str | None = None,
+               gamma: float = 0.5,
+               delta: float = 2.0, z_threshold: float | None = None,
+               ngram_len: int = 5, context_length: int = 5,
+               p_threshold: float = 0.0005):
+        if watermark == 'UW' and not prompt:
+            raise ValueError('UW detection requires the original prompt.')
         self._load()
-        self._check_context(text, 0)
+        formatted = self._format_prompt(prompt) if prompt else None
+        self._check_context((formatted or '') + text, 0)
         return {'mode': 'live', 'model': self.settings.model_id,
                 'watermark': watermark,
-                'variant': self._variant(text, self._watermark(watermark, 16), attacked=False)}
+                'variant': self._variant(text, self._watermark(
+                    watermark, 16, gamma=gamma, delta=delta,
+                    z_threshold=z_threshold, ngram_len=ngram_len,
+                    context_length=context_length, p_threshold=p_threshold,
+                ), attacked=False, prompt_for_detection=formatted)}

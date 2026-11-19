@@ -20,6 +20,7 @@ hub 启动（chapter.yaml 的 frontend.server.command）::
     GET  /                       实验台页面（serve/static/index.html）
     GET  /api/health             健康检查（hub ready_path）
     GET  /api/meta               方法列表、默认参数、运行环境
+    GET  /api/history            当前及历史真实任务（可按 method 过滤）
     POST /api/run                {method, fraction, seed, overrides, env}
     GET  /api/job?id=<id>        状态、日志尾部、报告摘要
     GET  /api/job/<id>/report    完整 report.json
@@ -36,16 +37,22 @@ if __name__ == "__main__":
     ensure_runtime(script=__file__)
 
 import argparse
+import copy
 import importlib.metadata
 import json
+import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
 import time
+import uuid
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]          # data-watermark-toolkit/
 TOOLKIT = ROOT / "toolkit"
@@ -55,7 +62,8 @@ RUNS = TOOLKIT / "work" / "toolkit_runs"            # 与独立实验台共用�
 
 # 复用独立实验台的白名单与依赖检查（同一套规则，避免两处漂移）。
 sys.path.insert(0, str(TOOLKIT / "scripts"))
-from toolkit_server import OVERRIDES, COMMON, check_runtime  # noqa: E402
+from toolkit_server import OVERRIDES, COMMON, check_runtime, parse_alpha  # noqa: E402
+from worker_lifecycle import spawn_worker, terminate_worker  # noqa: E402
 
 BASE_CONFIG = TOOLKIT / "configs" / "real_qwen35.json"
 RADIO_CONFIG = TOOLKIT / "configs" / "real_qwen35_radio.json"
@@ -64,12 +72,17 @@ FALLBACK_REPO = "HuggingFaceTB/SmolLM2-135M-Instruct"
 # 页面静态资源白名单（相对路径引用，独立与代理部署下都成立）。
 STATIC_FILES = {"styles.css": "text/css; charset=utf-8",
                 "app.js": "application/javascript; charset=utf-8",
+                "results.js": "application/javascript; charset=utf-8",
+                "methods.js": "application/javascript; charset=utf-8",
+                "methods.css": "text/css; charset=utf-8",
                 "mode.js": "application/javascript; charset=utf-8",
                 "preset.js": "application/javascript; charset=utf-8",
                 "preset.css": "text/css; charset=utf-8"}
 
 JOBS: dict[str, dict] = {}
-LOCK = threading.Lock()
+LOCK = threading.RLock()
+TERMINAL = {"done", "failed", "stopped", "interrupted"}
+STOPPING = threading.Event()
 
 
 def _pkg_version(name: str):
@@ -263,6 +276,40 @@ def has_running_job() -> bool:
                    for job in JOBS.values())
 
 
+def model_status() -> dict:
+    """Report service residency separately from a potentially loaded worker."""
+    with LOCK:
+        active = next((job for job in JOBS.values()
+                       if job.get("proc") is not None and job["proc"].poll() is None), None)
+        latest = max(JOBS.values(), key=lambda job: job.get("started", 0), default=None)
+        model = ((active or {}).get("runtime") or {}).get("model") or {}
+        return {"status": "ok", "service_mode": "worker", "loaded": False,
+                "model": model.get("name", HUB_CFG["model"]),
+                "device": model.get("device", HUB_CFG["device"]),
+                "dtype": model.get("dtype", HUB_CFG["dtype"]),
+                "load_state": "per_job", "job_running": active is not None,
+                "worker_running": active is not None,
+                "worker_pid": getattr((active or {}).get("proc"), "pid", None),
+                "active_job": (active or {}).get("id"),
+                "last_used_at": (latest.get("finished") or latest.get("started")) if latest else None}
+
+
+def cleanup_jobs(reason="service_shutdown") -> None:
+    """Stop accepting jobs, then release all workers owned by this service."""
+    STOPPING.set()
+    with LOCK:
+        for job in JOBS.values():
+            proc = job.get("proc")
+            if proc is None or job.get("worker_released"):
+                continue
+            if proc.poll() is None:
+                job["stop_requested"] = True
+            terminate_worker(proc)
+            job["worker_released"] = True
+            _refresh_job(job)
+            print(f"[datamark] worker released ({reason}): {job['id']}", flush=True)
+
+
 def method_meta() -> dict:
     """方法列表与运行环境默认值；torch 缺失时仍返回说明性错误。"""
     try:
@@ -294,11 +341,12 @@ def method_meta() -> dict:
 
 
 def build_config(method: str, seed: int, overrides: dict,
-                 runtime: dict | None = None) -> dict:
+                 runtime: dict | None = None, alpha: float = 0.01) -> dict:
     """组装一次实验的 datamark.real 配置（与 toolkit_server.make_config 同规则）。"""
     base = RADIO_CONFIG if method == "token_statistics" else BASE_CONFIG
     cfg = json.loads(base.read_text(encoding="utf-8"))
     cfg["seed"] = int(seed)
+    cfg.setdefault("audit", {})["fpr"] = parse_alpha(alpha)
     if runtime:
         model = cfg.setdefault("model", {})
         incoming = runtime["model"]
@@ -339,6 +387,7 @@ def child_env(runtime: dict) -> dict:
     设成空字符串会让 CUDA 隐藏全部 GPU（hub 子进程环境里常见为空）。
     """
     env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
     extra = runtime.get("pythonpath") or ""
     if extra:
         old = env.get("PYTHONPATH", "")
@@ -358,13 +407,185 @@ def child_env(runtime: dict) -> dict:
     return env
 
 
+def _read_object(path: Path) -> tuple[dict, str | None]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("JSON 顶层必须是对象")
+        return data, None
+    except (OSError, ValueError) as exc:
+        return {}, f"{path.name} 无法读取：{exc}"
+
+
+def _read_report(path: Path) -> tuple[dict, str | None]:
+    data, error = _read_object(path)
+    if not error and (not isinstance(data.get("detection"), dict) or not data["detection"]):
+        error = "report.json 缺少有效 detection 对象。"
+    if not error:
+        _attach_report_context(data, path.parent / "manifest.json")
+    return data, error
+
+
+def _attach_report_context(data: dict, manifest_path: Path) -> None:
+    """Add optional document context in memory; retain the run's own statistics."""
+    detail = data["detection"].get("detail")
+    evidence = detail.get("evidence") if isinstance(detail, dict) else None
+    if not isinstance(evidence, dict) or not manifest_path.is_file():
+        return
+    manifest, error = _read_object(manifest_path)
+    if error:
+        return
+    try:
+        from build_real_evidence import META, attach_documents, load_corpus
+        method = data.get("method")
+        if method not in META:
+            return
+        enriched = copy.deepcopy(evidence)
+        attach_documents(method, enriched, manifest, load_corpus(TOOLKIT))
+    except (ImportError, OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        # Context is optional: incomplete archives must retain readable results.
+        return
+    detail["evidence"] = enriched
+
+
+def _log_tail(path: Path) -> str:
+    if not path.is_file():
+        return ""
+    with path.open("rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, handle.tell() - 16000))
+        return handle.read().decode("utf-8", errors="replace")[-4000:]
+
+
+def _persist_job(job: dict) -> None:
+    """Only new jobs own a state file; viewing old reports never rewrites them."""
+    target = job.get("state_file")
+    if target is None:
+        return
+    keys = ("id", "method", "fraction", "seed", "status", "started", "finished",
+            "command", "returncode", "error", "stop_requested")
+    payload = {key: job[key] for key in keys if key in job}
+    temporary = target.with_suffix(".json.tmp")
+    try:
+        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                             encoding="utf-8")
+        temporary.replace(target)
+    except OSError as exc:
+        job["state_error"] = f"无法保存任务状态：{exc}"
+
+
+def _refresh_job(job: dict) -> None:
+    proc = job.get("proc")
+    if proc is None or job.get("finished") is not None or proc.poll() is None:
+        return
+    job["finished"] = time.time()
+    job["returncode"] = proc.returncode
+    if job.get("stop_requested") or job.get("status") == "stopped":
+        job["status"] = "stopped"
+    elif proc.returncode != 0:
+        job["status"] = "failed"
+        job["error"] = f"实验进程退出码 {proc.returncode}，请查看运行日志。"
+    else:
+        _, error = _read_report(job["out_dir"] / "report.json")
+        job["status"] = "failed" if error else "done"
+        if error:
+            job["error"] = f"实验进程结束但报告不可用：{error}"
+    _persist_job(job)
+
+
+def _watch_job(job: dict) -> None:
+    proc = job["proc"]
+    try:
+        proc.wait()
+    finally:
+        terminate_worker(proc)
+        with LOCK:
+            job["worker_released"] = True
+            _refresh_job(job)
+
+
+def _safe_job_dir(job_id: str) -> Path | None:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", job_id):
+        return None
+    candidate = RUNS / job_id
+    try:
+        if candidate.resolve().parent != RUNS.resolve() or not candidate.is_dir():
+            return None
+        for relative in ("job.json", "config.json", "runtime.json", "run.log", "result/report.json"):
+            if not (candidate / relative).resolve().is_relative_to(candidate.resolve()):
+                return None
+    except OSError:
+        return None
+    return candidate
+
+
+def lookup_job(job_id: str) -> dict | None:
+    """Restore only chapter-owned run folders; never follow arbitrary paths."""
+    if job_id in JOBS:
+        return JOBS[job_id]
+    directory = _safe_job_dir(job_id)
+    if directory is None:
+        return None
+    report_path = directory / "result" / "report.json"
+    if not any(p.is_file() for p in (report_path, directory / "config.json", directory / "job.json")):
+        return None
+    state, _ = _read_object(directory / "job.json")
+    config, _ = _read_object(directory / "config.json")
+    runtime, _ = _read_object(directory / "runtime.json")
+    report, report_error = _read_report(report_path)
+    if not runtime and isinstance(config.get("model"), dict):
+        runtime = {"model": config["model"]}
+    try:
+        started = float(state["started"]) if "started" in state else datetime.strptime(
+            job_id[:15], "%Y%m%d-%H%M%S").timestamp()
+        if not math.isfinite(started):
+            raise ValueError("started 必须有限")
+    except (TypeError, ValueError):
+        started = directory.stat().st_mtime
+    method = report.get("method") or state.get("method")
+    if not method:
+        method = next((name for name in OVERRIDES if job_id.endswith(name.replace("_", "-"))), "")
+    status = state.get("status")
+    error = state.get("error")
+    if report_path.is_file() and not report_error and status not in {"failed", "stopped"}:
+        status = "done"
+    elif status not in TERMINAL:
+        status = "interrupted"
+        error = "服务已重启，无法确认原任务进程状态；未找到完整报告。"
+    if report_path.is_file() and report_error:
+        error = report_error
+        if status not in {"failed", "stopped"}:
+            status = "failed"
+    if status == "failed" and not error:
+        error = "实验未成功完成，请查看运行日志。"
+    try:
+        finished = float(state["finished"])
+        if not math.isfinite(finished):
+            finished = None
+    except (KeyError, TypeError, ValueError):
+        finished = None
+    if finished is None:
+        duration = report.get("elapsed_sec")
+        finished = (started + duration if isinstance(duration, (int, float)) and math.isfinite(duration)
+                    else report_path.stat().st_mtime if report_path.is_file()
+                    else (directory / "run.log").stat().st_mtime if (directory / "run.log").exists()
+                    else directory.stat().st_mtime)
+    return {"id": job_id, "method": method, "fraction": report.get("fraction", state.get("fraction")),
+            "seed": report.get("seed", state.get("seed", config.get("seed"))),
+            "status": status, "started": started, "finished": finished,
+            "out_dir": directory / "result", "log_file": directory / "run.log",
+            "command": state.get("command", ""), "runtime": runtime,
+            "proc": None, "historical": True, "error": error,
+            "returncode": state.get("returncode")}
+
+
 def job_summary(job: dict) -> dict:
-    proc: subprocess.Popen | None = job.get("proc")
+    with LOCK:
+        _refresh_job(job)
+        job = dict(job)  # Keep status/finished coherent if another request stops it.
     status = job["status"]
-    if proc is not None and proc.poll() is not None:
-        status = "done" if proc.returncode == 0 else "failed"
-        job["status"] = status
-    elapsed = time.time() - job["started"]
+    finished = job.get("finished")
+    elapsed = max(0, (time.time() if finished is None else finished) - job["started"])
     out = {
         "id": job["id"],
         "method": job["method"],
@@ -375,16 +596,32 @@ def job_summary(job: dict) -> dict:
         "out_dir": str(job["out_dir"].relative_to(ROOT)),
         "command": job["command"],
         "runtime": job.get("runtime"),
+        "started": job["started"],
+        "finished": job.get("finished"),
+        "historical": job.get("historical", False),
+        "source": "toolkit_runs",
+        "has_report": False,
+        "returncode": job.get("returncode"),
     }
-    log = job["log_file"]
-    if log.exists():
-        text = log.read_text(encoding="utf-8", errors="replace")
-        out["log_tail"] = text[-4000:]
+    if job.get("error"):
+        out["error"] = job["error"]
+    if job.get("state_error"):
+        out["state_error"] = job["state_error"]
+    try:
+        out["log_tail"] = _log_tail(job["log_file"])
+    except OSError as exc:
+        out["log_error"] = f"无法读取运行日志：{exc}"
+    model = (job.get("runtime") or {}).get("model") or {}
+    out["model"] = model.get("name") if isinstance(model, dict) else model
     report = job["out_dir"] / "report.json"
     if report.exists():
-        try:
-            data = json.loads(report.read_text(encoding="utf-8"))
-            det = data.get("detection") or {}
+        data, error = _read_report(report)
+        det = data.get("detection") or {}
+        if error:
+            out["error"] = error
+        else:
+            out["has_report"] = True
+            out["model"] = data.get("model") or out["model"]
             out["report"] = {
                 "p": det.get("p_value"),
                 "decision": det.get("decision"),
@@ -394,9 +631,28 @@ def job_summary(job: dict) -> dict:
                 "train": data.get("train"),
                 "elapsed_sec": data.get("elapsed_sec"),
             }
-        except json.JSONDecodeError:
-            pass
+            if status == "done" and isinstance(data.get("elapsed_sec"), (int, float)):
+                out["elapsed"] = data["elapsed_sec"]
+    name = str(out.get("model") or "")
+    out["model_source"] = ("local_path" if name.startswith("/") or Path(name).is_absolute()
+                           else "hf" if "/" in name else "unknown")
     return out
+
+
+def history(method: str = "", limit: int = 100) -> dict:
+    with LOCK:
+        jobs = dict(JOBS)
+        if RUNS.is_dir():
+            for directory in RUNS.iterdir():
+                if directory.name not in jobs:
+                    job = lookup_job(directory.name)
+                    if job:
+                        jobs[directory.name] = job
+        summaries = [job_summary(job) for job in jobs.values()
+                     if not method or job["method"] == method]
+    summaries.sort(key=lambda job: (job["status"] == "running", job["started"]), reverse=True)
+    active = next((job["id"] for job in summaries if job["status"] == "running"), None)
+    return {"jobs": summaries[:limit], "total": len(summaries), "active_id": active}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -411,6 +667,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -427,10 +684,14 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
             return {}
-        return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+        payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+        if not isinstance(payload, dict):
+            raise ValueError("请求 JSON 必须是对象")
+        return payload
 
     def do_GET(self):  # noqa: N802
-        path = self.path.split("?")[0]
+        parsed = urlsplit(self.path)
+        path = unquote(parsed.path)
         if path in ("/", "/index.html"):
             self._file(PAGE, "text/html; charset=utf-8")
             return
@@ -449,10 +710,8 @@ class Handler(BaseHTTPRequestHandler):
                              "device": HUB_CFG["device"], "dtype": HUB_CFG["dtype"],
                              "seed": HUB_CFG["seed"], "job_running": running})
             return
-        if path == "/api/real/status":
-            self._json(200, {"status": "ok", "model": HUB_CFG["model"],
-                             "loaded": False, "load_state": "per_job",
-                             "job_running": has_running_job()})
+        if path in ("/api/model/status", "/api/real/status"):
+            self._json(200, model_status())
             return
         if path == "/api/replay":
             try:
@@ -465,26 +724,37 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/meta":
             self._json(200, method_meta())
             return
+        if path == "/api/history":
+            query = parse_qs(parsed.query)
+            method = query.get("method", [""])[0]
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+            except ValueError:
+                limit = 0
+            if not 1 <= limit <= 100 or method and method not in OVERRIDES:
+                self._json(400, {"error": "method 无效或 limit 不在 1–100 之间"})
+                return
+            self._json(200, history(method, limit))
+            return
         if path.startswith("/api/job/"):
-            job_id = path.split("/")[3]
-            job = JOBS.get(job_id)
+            match = re.fullmatch(r"/api/job/([^/]+)(/report)?", path)
+            job = lookup_job(match[1]) if match else None
             if not job:
                 self._json(404, {"error": "job not found"})
                 return
-            if path.endswith("/report"):
+            if match[2]:
                 report = job["out_dir"] / "report.json"
                 if not report.exists():
                     self._json(404, {"error": "report not ready"})
                     return
-                self._json(200, json.loads(report.read_text(encoding="utf-8")))
+                data, error = _read_report(report)
+                self._json(500 if error else 200, {"error": error} if error else data)
                 return
             self._json(200, job_summary(job))
             return
         if path == "/api/job":
-            from urllib.parse import parse_qs, urlparse
-
-            job_id = parse_qs(urlparse(self.path).query).get("id", [""])[0]
-            job = JOBS.get(job_id)
+            job_id = parse_qs(parsed.query).get("id", [""])[0]
+            job = lookup_job(job_id)
             self._json(200 if job else 404,
                        job_summary(job) if job else {"error": "job not found"})
             return
@@ -506,12 +776,16 @@ class Handler(BaseHTTPRequestHandler):
             method = str(body.get("method") or "")
             fraction = float(body.get("fraction", 0.5))
             seed = int(body.get("seed", HUB_CFG["seed"]))
+            alpha = parse_alpha(body.get("alpha", 0.01))
             overrides = dict(body.get("overrides") or {})
             env_raw = dict(body.get("env") or {})
-        except (ValueError, json.JSONDecodeError) as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             self._json(400, {"error": f"参数错误：{exc}"})
             return
         with LOCK:
+            if STOPPING.is_set():
+                self._json(503, {"error": "服务正在停止，请稍后重新启动。"})
+                return
             active = [j for j in JOBS.values()
                       if j.get("proc") is not None and j["proc"].poll() is None]
             if active:
@@ -524,6 +798,9 @@ class Handler(BaseHTTPRequestHandler):
             if not 0.0 <= fraction <= 1.0:
                 self._json(400, {"error": "fraction 需在 [0,1]"})
                 return
+            if not 0 <= seed <= 2**31 - 1:
+                self._json(400, {"error": "seed 需在 0–2147483647 之间"})
+                return
             try:
                 runtime = normalize_runtime(env_raw, method)
             except ValueError as exc:
@@ -534,17 +811,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": dep_err})
                 return
             runtime["versions"] = versions
-            RUNS.mkdir(parents=True, exist_ok=True)
-            job_id = time.strftime("%Y%m%d-%H%M%S") + "-" + method.replace("_", "-")
+            try:
+                cfg = build_config(method, seed, overrides, runtime, alpha)
+                json.dumps(cfg, allow_nan=False)
+            except (TypeError, ValueError, OverflowError) as exc:
+                self._json(400, {"error": f"实验参数错误：{exc}"})
+                return
+            job_id = (time.strftime("%Y%m%d-%H%M%S") + "-" + method.replace("_", "-")
+                      + "-" + uuid.uuid4().hex[:8])
             job_dir = RUNS / job_id
-            job_dir.mkdir(parents=True, exist_ok=True)
-            cfg = build_config(method, seed, overrides, runtime)
             cfg_path = job_dir / "config.json"
-            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
-                                encoding="utf-8")
-            (job_dir / "runtime.json").write_text(
-                json.dumps(runtime, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8")
             log_file = job_dir / "run.log"
             out_dir = job_dir / "result"
             command = [runtime["python"], "-m", "datamark.real.cli",
@@ -553,31 +829,73 @@ class Handler(BaseHTTPRequestHandler):
                        "--seed", str(seed),
                        "--out", str(out_dir.relative_to(TOOLKIT))]
             child = child_env(runtime)
-            log_handle = log_file.open("w", encoding="utf-8")
-            proc = subprocess.Popen(command, cwd=str(TOOLKIT), env=child,
-                                    stdout=log_handle, stderr=subprocess.STDOUT)
-            log_handle.close()
+            try:
+                job_dir.mkdir(parents=True, exist_ok=False)
+                cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
+                                    encoding="utf-8")
+                (job_dir / "runtime.json").write_text(
+                    json.dumps(runtime, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                log_handle = log_file.open("w", encoding="utf-8")
+            except OSError as exc:
+                self._json(500, {"error": f"无法创建实验输出文件：{exc}"})
+                return
             job = {"id": job_id, "method": method, "fraction": fraction,
                    "seed": seed, "status": "running", "started": time.time(),
-                   "out_dir": out_dir, "log_file": log_file, "proc": proc,
+                   "out_dir": out_dir, "log_file": log_file, "proc": None,
+                   "state_file": job_dir / "job.json",
                    "command": " ".join(command), "runtime": runtime}
+            try:
+                if STOPPING.is_set():
+                    raise OSError("服务正在停止")
+                job["proc"] = spawn_worker(command, cwd=str(TOOLKIT), env=child,
+                                           stdout=log_handle, stderr=subprocess.STDOUT)
+            except OSError as exc:
+                job.update(status="failed", finished=time.time(),
+                           error=f"无法启动实验进程：{exc}")
+                log_handle.write(job["error"] + "\n")
+            finally:
+                log_handle.close()
             JOBS[job_id] = job
-            self._json(200, {"id": job_id, "status": "running",
-                             "command": job["command"],
-                             "config": str(cfg_path.relative_to(TOOLKIT)),
-                             "runtime": runtime})
+            _persist_job(job)
+            if job["proc"] is not None:
+                threading.Thread(target=_watch_job, args=(job,), daemon=True).start()
+            try:
+                self._json(200 if job["status"] == "running" else 500,
+                           {"id": job_id, "status": job["status"],
+                            "command": job["command"],
+                            "config": str(cfg_path.relative_to(TOOLKIT)),
+                            "runtime": runtime,
+                            **({"error": job["error"]} if job.get("error") else {})})
+            except (BrokenPipeError, ConnectionResetError):
+                if job["proc"] is not None:
+                    job["stop_requested"] = True
+                    terminate_worker(job["proc"])
+                    job["worker_released"] = True
+                    _refresh_job(job)
 
     def _stop(self):
-        body = self._read_json()
-        job = JOBS.get(str(body.get("id") or ""))
-        if not job:
-            self._json(404, {"error": "job not found"})
+        try:
+            body = self._read_json()
+        except (TypeError, ValueError) as exc:
+            self._json(400, {"error": f"参数错误：{exc}"})
             return
-        proc = job.get("proc")
-        if proc and proc.poll() is None:
-            proc.terminate()
-            job["status"] = "stopped"
-        self._json(200, {"id": job["id"], "status": job["status"]})
+        with LOCK:
+            job = lookup_job(str(body.get("id") or ""))
+            if not job:
+                self._json(404, {"error": "job not found"})
+                return
+            proc = job.get("proc")
+            if proc and proc.poll() is None:
+                job["stop_requested"] = True
+                try:
+                    terminate_worker(proc)
+                    job["worker_released"] = True
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    job["error"] = f"停止进程失败：{exc}"
+                    self._json(500, {"id": job["id"], "error": job["error"]})
+                    return
+            _refresh_job(job)
+            self._json(200, {"id": job["id"], "status": job["status"]})
 
 
 def main() -> int:
@@ -601,10 +919,18 @@ def main() -> int:
     print(f"[datamark] 服务已启动：http://{host}:{port}/")
     print(f"[datamark] 模型默认值：{HUB_CFG['model']}（{HUB_CFG['device']} / {HUB_CFG['dtype']}）")
     print(f"[datamark] 实验输出目录：{RUNS}")
+    STOPPING.clear()
+    def stop_service(signum, frame):
+        STOPPING.set()
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, stop_service)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n[datamark] 退出")
+    finally:
+        cleanup_jobs()
+        server.server_close()
     return 0
 
 

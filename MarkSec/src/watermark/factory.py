@@ -6,6 +6,7 @@ from typing import Any
 
 from .greenlist import GreenlistWatermark, WatermarkRuntimeConfig
 from .transformers_backend import TransformersWatermark
+from .unbiased import UnbiasedWatermark
 
 
 DEFAULT_CONFIG_DIR = Path('configs/watermark')
@@ -48,11 +49,17 @@ DEFAULT_WATERMARK_CONFIGS: dict[str, dict[str, Any]] = {
     },
     'Unbiased': {
         'algorithm_name': 'Unbiased',
-        'gamma': 0.5,
-        'delta': 1.0,
+        'type': 'delta',
+        'context_length': 5,
+        'p_threshold': 0.0005,
         'hash_key': 42,
-        'prefix_length': 5,
-        'z_threshold': 4.0,
+    },
+    'UW': {
+        'algorithm_name': 'UW',
+        'type': 'delta',
+        'context_length': 5,
+        'p_threshold': 0.0005,
+        'hash_key': 42,
     },
     'DIP': {
         'algorithm_name': 'DIP',
@@ -104,6 +111,7 @@ def load_watermark(
     device: str,
     max_new_tokens: int,
     min_new_tokens: int,
+    config_overrides: dict[str, Any] | None = None,
 ):
     config_path = resolve_watermark_config_path(algorithm_name, algorithm_config_path)
     config_dict = dict(DEFAULT_WATERMARK_CONFIGS.get(algorithm_name, {}))
@@ -116,6 +124,7 @@ def load_watermark(
     if not config_dict:
         raise ValueError(f"Unsupported watermark algorithm: '{algorithm_name}'")
 
+    config_dict.update(config_overrides or {})
     config_dict.setdefault('algorithm_name', algorithm_name)
     runtime_config = WatermarkRuntimeConfig(
         model=model,
@@ -127,4 +136,6 @@ def load_watermark(
     algorithm_key = str(config_dict.get('algorithm_name') or algorithm_name).upper()
     if algorithm_key in {'KGW', 'SYNTHID'}:
         return TransformersWatermark(config_dict=config_dict, runtime_config=runtime_config)
+    if algorithm_key in {'UNBIASED', 'UW'}:
+        return UnbiasedWatermark(config_dict=config_dict, runtime_config=runtime_config)
     return GreenlistWatermark(config_dict=config_dict, runtime_config=runtime_config)

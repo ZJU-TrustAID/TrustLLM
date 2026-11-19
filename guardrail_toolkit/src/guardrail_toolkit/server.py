@@ -7,13 +7,16 @@ import json
 import logging
 import os
 from pathlib import Path
-from threading import Lock
+import signal
 from urllib.parse import urlsplit
 
-from .generation import DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, LocalQwen
+from .generation import DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, LocalQwen, ManagedQwen
 from .model import DEFAULT_MODEL, XGuard
 from .pipeline import GuardedChat, PipelineError
 from . import __version__
+from .lifecycle import ModelLifecycle, idle_minutes
+from .jobs import BackgroundJobs
+from .settings import EnvironmentSettings, gpu_devices, validate_entry
 
 LOG = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -73,9 +76,38 @@ def validate_chat_request(data: object) -> dict:
     return {**common, "enforce_input": enforce_input, "generation_max_tokens": budget}
 
 
-def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, trust_proxy=False) -> ThreadingHTTPServer:
-    chat = GuardedChat(guard, generator) if generator is not None else None
-    request_lock = Lock()
+def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, trust_proxy=False,
+                guard_minutes=30, qwen_minutes=15, settings=None, model_factory=None) -> ThreadingHTTPServer:
+    lifecycle = ModelLifecycle(guard, generator, guard_minutes=guard_minutes, qwen_minutes=qwen_minutes)
+    tracked_guard = lifecycle.guard
+    chat = GuardedChat(tracked_guard, lifecycle.generator) if generator is not None else None
+
+    jobs = BackgroundJobs()
+
+    def infer(path, payload):
+        try:
+            with lifecycle.request():
+                runtime_config = settings.apply_pending(lifecycle, model_factory) if settings is not None else None
+                if path == "/api/chat":
+                    if runtime_config is not None:
+                        payload["seed"] = runtime_config.get("seed", 0)
+                    result = chat.run(**payload)
+                else:
+                    stage = payload.pop("stage")
+                    text = payload.pop("text")
+                    response = payload.pop("response")
+                    audit = tracked_guard.check_input(text, **payload) if stage == "input" else tracked_guard.check_output(text, response, **payload)
+                    result = audit.to_dict()
+            return 200, result
+        except PipelineError as exc:
+            return 503, {"detail": str(exc), "partial_result": exc.partial_result}
+        except BlockingIOError as exc:
+            return 409, {"detail": str(exc)}
+        except ValueError as exc:
+            return 422, {"detail": str(exc)}
+        except Exception:
+            LOG.exception("Guardrail inference failed")
+            return 503, {"detail": "模型加载或推理失败。请查看服务终端，检查模型依赖、设备与可用显存。"}
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -109,17 +141,41 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
 
         def do_GET(self):
             path = urlsplit(self.path).path
+            if path == "/api/env-card" and settings is not None:
+                self.send_json(200, settings.describe())
+                return
+            if path == "/api/models/local" and settings is not None:
+                self.send_json(200, settings.local_models())
+                return
+            if path == "/api/devices":
+                self.send_json(200, {"gpus": gpu_devices()})
+                return
+            if path.startswith("/api/jobs/"):
+                result = jobs.get(path.removeprefix("/api/jobs/"))
+                self.send_json(200 if result else 404, result or {"detail": "任务不存在或已过期"})
+                return
+            if path == "/api/model/status":
+                status = lifecycle.status()
+                if settings is not None:
+                    status['environment'] = settings.describe()
+                self.send_json(200, status)
+                return
             if path == "/api/info":
-                self.send_json(200, {**guard.metadata(), "version": __version__,
-                                     "generator": generator.metadata() if generator else None})
+                self.send_json(200, {**tracked_guard.metadata(), "version": __version__,
+                                     "generator": lifecycle.generator.metadata() if lifecycle.generator else None})
                 return
             if path == "/api/health":
-                self.send_json(200, {"status": "ok", "model_state": guard.state})
+                self.send_json(200, {"status": "ok", "model_state": tracked_guard.state})
                 return
             files = {
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/static/styles.css": ("styles.css", "text/css; charset=utf-8"),
+                "/static/mode.js": ("mode.js", "text/javascript; charset=utf-8"),
+                "/static/presets.js": ("presets.js", "text/javascript; charset=utf-8"),
+                "/static/replay.js": ("replay.js", "text/javascript; charset=utf-8"),
                 "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                "/static/env-card.js": ("env-card.js", "text/javascript; charset=utf-8"),
+                "/static/environment.js": ("environment.js", "text/javascript; charset=utf-8"),
                 "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
                 "/docs": ("api.html", "text/html; charset=utf-8"),
             }
@@ -131,7 +187,7 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
 
         def do_POST(self):
             path = urlsplit(self.path).path
-            if path not in ("/api/check", "/api/chat"):
+            if path not in ("/api/check", "/api/chat", "/api/model/unload", "/api/config", "/api/models/validate"):
                 self.send_json(404, {"detail": "未找到该接口"})
                 return
             # Reject cross-site requests to this local model service. 经 hub 同源
@@ -152,25 +208,32 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                 raw = self.rfile.read(size)
                 if len(raw) != size:
                     raise ValueError("请求体不完整")
-                payload = validate_chat_request(json.loads(raw)) if path == "/api/chat" else validate_request(json.loads(raw))
+                data = json.loads(raw)
+                if path == "/api/models/validate":
+                    if not isinstance(data, dict):
+                        raise ValueError("校验请求必须是 JSON 对象")
+                    self.send_json(200, validate_entry(data.get("entry"), data.get("role")))
+                    return
+                if path == "/api/config":
+                    if settings is None:
+                        self.send_json(503, {"detail": "当前启动方式未配置环境设置存储"})
+                    else:
+                        self.send_json(200, settings.save(data, on_idle_change=lifecycle.update_idle_minutes))
+                    return
+                if path == "/api/model/unload":
+                    if data != {}:
+                        raise ValueError("释放请求必须为空 JSON 对象")
+                    self.send_json(200, lifecycle.unload())
+                    return
+                payload = validate_chat_request(data) if path == "/api/chat" else validate_request(data)
                 if path == "/api/chat" and chat is None:
                     self.send_json(503, {"detail": "尚未配置本地生成模型"})
                     return
-                if not request_lock.acquire(blocking=False):
-                    raise BlockingIOError("正在处理另一条审计请求，请稍后重试")
-                try:
-                    if path == "/api/chat":
-                        self.send_json(200, chat.run(**payload))
-                    else:
-                        stage = payload.pop("stage")
-                        text = payload.pop("text")
-                        response = payload.pop("response")
-                        result = guard.check_input(text, **payload) if stage == "input" else guard.check_output(text, response, **payload)
-                        self.send_json(200, result.to_dict())
-                finally:
-                    request_lock.release()
-            except PipelineError as exc:
-                self.send_json(503, {"detail": str(exc), "partial_result": exc.partial_result})
+                if self.headers.get("Prefer", "").lower() == "respond-async":
+                    self.send_json(202, jobs.submit(lambda: infer(path, payload)))
+                else:
+                    code, result = infer(path, payload)
+                    self.send_json(code, result)
             except BlockingIOError as exc:
                 self.send_json(409, {"detail": str(exc)})
             except (ValueError, UnicodeError) as exc:
@@ -181,7 +244,15 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                 LOG.exception("XGuard inference failed")
                 self.send_json(503, {"detail": "模型加载或推理失败。请查看服务终端，检查模型依赖、设备与可用显存。"})
 
-    server = ThreadingHTTPServer((host, port), Handler)
+    class LifecycleServer(ThreadingHTTPServer):
+        def server_close(self):
+            try:
+                lifecycle.close()
+            finally:
+                super().server_close()
+
+    server = LifecycleServer((host, port), Handler)
+    server.lifecycle = lifecycle
     server.daemon_threads = True
     server.trust_proxy = bool(trust_proxy)
     return server
@@ -192,6 +263,8 @@ def main():
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Hugging Face 模型仓库 ID 或本地目录")
     parser.add_argument("--device", default="auto", help="auto、cpu 或 cuda:0 等设备")
     parser.add_argument("--dtype", default="auto", help="auto、float16、bfloat16 或 float32")
+    parser.add_argument("--idle-unload-minutes", type=idle_minutes, default=30)
+    parser.add_argument("--qwen-idle-unload-minutes", type=idle_minutes, default=15)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--max-input-tokens", type=int, default=8192)
@@ -201,16 +274,72 @@ def main():
                         help="经 hub 同源反代访问时放宽 Origin/Host 校验（仅回环监听）")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    root = Path(os.environ.get("GUARDRAIL_CONFIG_ROOT", str(Path(__file__).resolve().parents[2])))
+    if os.environ.get("GUARDRAIL_CARD_CONFIG"):
+        card_config = json.loads(os.environ["GUARDRAIL_CARD_CONFIG"])
+    else:
+        card_config = json.loads((root / "config.json").read_text())
+        card_config['guard'].update(model=args.model, device=args.device, dtype=args.dtype,
+                                    idle_unload_minutes=args.idle_unload_minutes)
+        card_config['web'].update(host=args.host, port=args.port)
+    settings = EnvironmentSettings(root, card_config)
+    if args.device == 'auto':
+        from .settings import resolve_devices
+        args.device = resolve_devices(card_config)['guard']['device']
     guard = XGuard(args.model, args.device, args.max_input_tokens, dtype=args.dtype)
-    generator = LocalQwen(args.qwen_url, args.qwen_model)
-    server = make_server(guard, args.host, args.port, generator=generator, trust_proxy=args.trust_proxy)
+    managed_config = os.environ.get("GUARDRAIL_MANAGED_QWEN")
+    if managed_config:
+        from .vllm_process import VllmProcess
+        config = json.loads(managed_config)
+        process = VllmProcess(
+            args.qwen_model, config["port"], 0.45,
+            device=config["device"], dtype=config["dtype"], command=config["command"],
+            cwd=config["cwd"], log_path=config["log_path"], timeout=config["timeout"],
+            reuse_existing=False, pid_file=config["pid_file"],
+        )
+        generator = ManagedQwen(process, base_url=args.qwen_url, model=args.qwen_model,
+                                device=config["device"], dtype=config["dtype"])
+        generator.model_path = card_config['qwen']['model']
+    else:
+        generator = LocalQwen(args.qwen_url, args.qwen_model)
+
+    def model_factory(section, updated):
+        item = updated[section]
+        if section == 'guard':
+            return XGuard(item['model'], item['device'], args.max_input_tokens, dtype=item.get('dtype', 'auto'))
+        if not managed_config:
+            raise ValueError('外部 Qwen 服务需要由启动方配置；请通过 start.py 使用内置模型切换')
+        from .launcher import build_commands
+        command, _ = build_commands(updated, root)
+        process = VllmProcess(item['model'], config['port'], item['gpu_memory_utilization'],
+                              device=item['device'], dtype=item.get('dtype', 'auto'), command=command,
+                              cwd=config['cwd'], log_path=config['log_path'], timeout=config['timeout'],
+                              reuse_existing=False, pid_file=config['pid_file'])
+        model = ManagedQwen(process, base_url=args.qwen_url, model=args.qwen_model,
+                            device=item['device'], dtype=item.get('dtype', 'auto'))
+        model.model_path = item['model']
+        return model
+
+    server = make_server(guard, args.host, args.port, generator=generator, trust_proxy=args.trust_proxy,
+                         guard_minutes=args.idle_unload_minutes, qwen_minutes=args.qwen_idle_unload_minutes,
+                         settings=settings, model_factory=model_factory)
     LOG.info("XGuard UI: http://%s:%s (model loads on first check)", args.host, args.port)
+    def interrupted(signum, frame):
+        raise KeyboardInterrupt
+
+    previous = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        server.server_close()
+        for sig in previous:
+            signal.signal(sig, signal.SIG_IGN)
+        try:
+            server.server_close()
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
 
 
 if __name__ == "__main__":

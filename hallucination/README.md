@@ -125,8 +125,9 @@ Demo 的原生 JS 移植面板（`static/preset.js` + `static/preset.css` 绿色
 `POST /api/method` 离线接口保留可用但不再挂载，布局模板见
 [web_demo/README.md](web_demo/README.md)。
 
-实时工作台由五个卡片构成（模型问答 / 选择方法 / 参数设置 / 输出结果 /
-检测结果；卡片标题自带浅灰屏幕编号 01–05，显示输出结果时检测结果顺延为 06）：
+实时工作台由六个卡片构成（环境设置 / 模型问答 / 选择方法 / 参数设置 / 输出结果 /
+检测结果；卡片标题自带浅灰屏幕编号 01–06，显示输出结果时检测结果顺延为 07；
+环境设置卡片仅在实时模型模式显示，配置变更自动同步后端）：
 
 1. **模型问答**（left, spans two rows）— streaming chat with the configured
    model. Every answer is registered as a record and its bubble can be clicked

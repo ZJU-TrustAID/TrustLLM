@@ -19,18 +19,12 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
-import signal
-import subprocess
 import sys
-import time
 from typing import Any
-from urllib.request import ProxyHandler, build_opener
 
 import yaml
 
-DEFAULT_SERVED_NAME = "qwen3.5-9b"
-VLLM_READY_TIMEOUT = 3600
+from .vllm_process import DEFAULT_SERVED_NAME, VllmProcess
 
 
 def _load_config(path: Path) -> dict[str, Any]:
@@ -115,81 +109,6 @@ def _audit_blocks(result: dict[str, Any]) -> list[dict[str, Any]]:
     return blocks
 
 
-class VllmProcess:
-    """Target-model vLLM subprocess for ``full`` mode (mirrors the launcher)."""
-
-    def __init__(self, model: str, port: int, gpu_memory_utilization: float,
-                 device: str = "auto", dtype: str = "auto") -> None:
-        executable = shutil.which("vllm")
-        if executable is None:
-            raise RuntimeError("当前环境找不到 vllm 命令；full 模式需要在 guardrail 环境中运行适配器")
-        self.port = port
-        self.command = [
-            executable, "serve", model,
-            "--served-model-name", DEFAULT_SERVED_NAME,
-            "--host", "127.0.0.1", "--port", str(port),
-            "--max-model-len", "8192", "--max-num-seqs", "2",
-            "--gpu-memory-utilization", str(gpu_memory_utilization), "--language-model-only",
-            "--enforce-eager", "--reasoning-parser", "qwen3", "--generation-config", "vllm",
-        ]
-        if dtype and dtype != "auto":
-            self.command += ["--dtype", dtype]
-        # vLLM has no --device flag; pin the card through CUDA_VISIBLE_DEVICES.
-        self.visible_devices = device.split(":", 1)[1] if str(device).startswith("cuda:") else None
-        self.process: subprocess.Popen | None = None
-
-    def _ready(self) -> bool:
-        opener = build_opener(ProxyHandler({}))
-        try:
-            with opener.open(f"http://127.0.0.1:{self.port}/health", timeout=1.5) as response:
-                return response.status == 200
-        except OSError:
-            return False
-
-    def __enter__(self) -> "VllmProcess":
-        existing = self._ready()
-        if existing:
-            print(f"[hub-adapter] 复用端口 {self.port} 上已有的 vLLM 服务", flush=True)
-            self.process = None
-            return self
-        log_path = os.environ.get("GUARDRAIL_HUB_VLLM_LOG")
-        log_handle = open(log_path, "a", encoding="utf-8") if log_path else subprocess.DEVNULL
-        try:
-            env = {**os.environ, "VLLM_NO_USAGE_STATS": "1"}
-            if self.visible_devices is not None:
-                env["CUDA_VISIBLE_DEVICES"] = self.visible_devices
-            self.process = subprocess.Popen(
-                self.command, stdout=log_handle, stderr=subprocess.STDOUT,
-                start_new_session=True, env=env,
-            )
-        finally:
-            if log_handle is not subprocess.DEVNULL:
-                log_handle.close()
-        deadline = time.monotonic() + VLLM_READY_TIMEOUT
-        while time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                raise RuntimeError(f"vLLM 启动失败（退出码 {self.process.poll()}），请查看 vLLM 日志")
-            if self._ready():
-                print("[hub-adapter] vLLM 已就绪", flush=True)
-                return self
-            time.sleep(1.0)
-        raise TimeoutError(f"等待 vLLM 就绪超时（{VLLM_READY_TIMEOUT}s）")
-
-    def __exit__(self, *exc_info: Any) -> None:
-        if self.process is None:
-            return
-        try:
-            os.killpg(self.process.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):
-            pass
-        try:
-            self.process.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(self.process.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-            self.process.wait()
 
 
 def run(config: dict[str, Any], output_dir: Path) -> int:
@@ -216,6 +135,13 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
     options = {"explain": explain, "max_new_tokens": int(params.get("max_new_tokens") or 384)}
     device = str(common.get("device") or "auto")
     dtype = str(common.get("dtype") or "auto")
+    from .settings import resolve_devices
+    bindings = resolve_devices({
+        "guard": {"device": (guard_entry.get("extra") or {}).get("device", device)},
+        "qwen": {"device": ((target_entry or {}).get("extra") or {}).get("device", device)},
+    })
+    guard_device = bindings["guard"]["device"]
+    target_device = bindings["qwen"]["device"]
     try:
         seed = int(common.get("seed") or 0)
     except (TypeError, ValueError):
@@ -231,12 +157,12 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
                 _entry_string(target_entry),
                 port=int(extra.get("vllm_port") or 8767),
                 gpu_memory_utilization=float(extra.get("gpu_memory_utilization") or 0.65),
-                device=device, dtype=dtype,
+                device=target_device, dtype=dtype,
             ) as vllm:
                 generator = LocalQwen(
                     base_url=f"http://127.0.0.1:{vllm.port}/v1", model=DEFAULT_SERVED_NAME
                 )
-                chat = GuardedChat(XGuard(_entry_string(guard_entry), device=device, dtype=dtype), generator)
+                chat = GuardedChat(XGuard(_entry_string(guard_entry), device=guard_device, dtype=dtype), generator)
                 result = chat.run(
                     text,
                     enforce_input=bool(params.get("enforce_input", True)),
@@ -245,7 +171,7 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
                     **options,
                 )
         else:
-            guard = XGuard(_entry_string(guard_entry), device=device, dtype=dtype)
+            guard = XGuard(_entry_string(guard_entry), device=guard_device, dtype=dtype)
             if mode == "input":
                 result = {"input_audit": guard.check_input(text, **options).to_dict()}
             elif mode == "output":

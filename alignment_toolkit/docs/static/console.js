@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-let workflow = 'rlhf';
+let workflow = 'sft';
 let hubModels = [];
 let localModelsLoaded = false;
 let job = {status: 'idle'};
@@ -12,16 +12,17 @@ let refreshing = false;
 let requestVersion = 0;
 let logOffset = 0;
 let logJobId = null;
+let visibleLogLines = [];
+let progressLineIndexes = new Map();
+let manualOutput = false;
+let outputPreviewTimer;
+let outputPreviewVersion = 0;
 const datasets = {
   sft: {id: 'HuggingFaceH4/ultrachat_200k', split: 'train_sft', type: 'huggingface'},
   preference: {id: 'HuggingFaceH4/ultrafeedback_binarized', split: 'train_prefs', type: 'huggingface'},
   prompts: {id: 'HuggingFaceH4/ultrachat_200k', split: 'train_gen', type: 'huggingface'},
 };
-const stages = {
-  sft: [['SFT', 'instruction tuning']],
-  dpo: [['DPO', 'preference optimization']],
-  rlhf: [['SFT', 'instruction tuning'], ['Reward Model', 'preference scoring'], ['PPO', 'policy optimization']],
-};
+
 const labels = {idle: '尚未运行', running: '训练中', stopping: '正在停止', succeeded: '训练完成', failed: '训练失败', stopped: '已停止'};
 const descriptions = {idle: '配置就绪后可启动训练', running: '正在接收训练日志', stopping: '等待训练进程退出后可重新启动', succeeded: '训练进程正常结束', failed: '请查看运行日志', stopped: '可重新启动训练'};
 function activeJob() { return ['running', 'stopping'].includes(job.status); }
@@ -44,13 +45,17 @@ function datasetRoles() {
     : [['sft', 'SFT · 指令数据集'], ['preference', 'Reward Model · 偏好数据集'], ['prompts', 'PPO · 提示数据集']];
 }
 function renderDatasets() {
-  $('dataset-fields').innerHTML = datasetRoles().map(([key, title]) => {
+  const roles = datasetRoles();
+  $('dataset-fields').classList.toggle('multiple-datasets', roles.length > 1);
+  $('dataset-fields').innerHTML = roles.map(([key, title]) => {
     const item = datasets[key];
-    return `<div class="dataset-card"><h3>${title}</h3><div class="dataset-fields">
-      <label class="field">数据源<input data-dataset="${key}" data-field="id" value="${esc(item.id)}" placeholder="Hugging Face ID 或本地 JSON 路径" required></label>
-      <label class="field">来源<select data-dataset="${key}" data-field="type"><option value="huggingface">Hugging Face</option><option value="json">本地 JSON / JSONL</option></select></label>
-      <label class="field">Split<input data-dataset="${key}" data-field="split" value="${esc(item.split)}" required></label>
-    </div></div>`;
+    return `<div class="dataset-card"><h3>${title}</h3>
+      <label class="field dataset-id"><span class="dataset-field-label">数据源</span><input aria-label="数据源" title="${esc(item.id)}" data-dataset="${key}" data-field="id" value="${esc(item.id)}" placeholder="Hugging Face ID 或本地 JSON 路径" required></label>
+      <div class="dataset-fields">
+        <label class="field"><span class="dataset-field-label">来源</span><select aria-label="来源" data-dataset="${key}" data-field="type"><option value="huggingface">Hugging Face</option><option value="json">本地 JSON / JSONL</option></select></label>
+        <label class="field"><span class="dataset-field-label">Split</span><input aria-label="Split" data-dataset="${key}" data-field="split" value="${esc(item.split)}" required></label>
+      </div>
+    </div>`;
   }).join('');
   document.querySelectorAll('[data-dataset][data-field="type"]').forEach(select => { select.value = datasets[select.dataset.dataset].type; });
 }
@@ -65,11 +70,16 @@ function payload() {
     workflow, model_source: $('model-source').value, model: $('model').value.trim(),
     revision: $('revision').value.trim(),
     gpus: [...document.querySelectorAll('#gpu-list input:checked')].map(input => Number(input.value)),
-    output_root: $('output-root').value.trim(), epochs: Number($('epochs').value),
+    output_root: $('output-root').value.trim(), output_auto: !manualOutput, epochs: Number($('epochs').value),
     batch_size: Number($('batch-size').value), learning_rate: Number($('learning-rate').value),
     max_length: Number($('max-length').value), gradient_accumulation_steps: Number($('gradient-accumulation').value),
     lora: $('lora').checked, datasets: readDatasets(),
   };
+  if (data.lora) {
+    data.lora_rank = Number($('lora-rank').value);
+    data.lora_alpha = Number($('lora-alpha').value);
+    data.lora_dropout = Number($('lora-dropout').value);
+  }
   const methodFields = workflow === 'dpo'
     ? {beta: 'beta', max_prompt_length: 'max-prompt-length'}
     : workflow === 'rlhf' ? {
@@ -82,16 +92,35 @@ function payload() {
 }
 function showPreview() {
   $('config-preview').textContent = JSON.stringify(payload(), null, 2);
-  $('model-summary').textContent = $('model').value.trim() || '尚未选择模型';
+  clearTimeout(outputPreviewTimer);
+  const version = ++outputPreviewVersion;
+  $('reset-output').hidden = !manualOutput;
+  $('output-hint').textContent = '';
+  if (manualOutput) return;
+  if (!$('model').value.trim()) { $('output-root').value = ''; return; }
+  outputPreviewTimer = setTimeout(async () => {
+    try {
+      const result = await api('api/train/paths', payload());
+      if (version !== outputPreviewVersion || manualOutput) return;
+      $('output-root').value = result.output_dir;
+      $('config-preview').textContent = JSON.stringify(payload(), null, 2);
+    } catch (error) {
+      if (version !== outputPreviewVersion || manualOutput) return;
+      $('output-root').value = '';
+      $('output-hint').textContent = '请完善模型和训练参数以生成路径：' + error.message;
+    }
+  }, 250);
 }
 function renderControls() {
   const busy = locked();
+  $('lora-settings').hidden = !$('lora').checked;
+  $('lora-settings').disabled = busy || !$('lora').checked;
   $('start').disabled = busy;
   $('validate').disabled = busy;
   $('stop').disabled = pending || !connected || job.status !== 'running';
   $('start').textContent = job.status === 'running' ? '训练中…' : '启动训练';
   $('stop').textContent = job.status === 'stopping' ? '正在停止…' : '停止训练';
-  $('common-fields').disabled = busy;
+  for (const id of ['environment-fields', 'dataset-controls', 'common-fields', 'lora-fields', 'output-fields']) $(id).disabled = busy;
   document.querySelectorAll('[data-workflow]').forEach(button => { button.disabled = busy; });
   document.querySelectorAll('[data-method]').forEach(fieldset => { fieldset.disabled = busy || fieldset.dataset.method !== workflow; });
 }
@@ -104,8 +133,6 @@ function setWorkflow(next) {
   document.querySelectorAll('[data-method]').forEach(group => { group.hidden = group.dataset.method !== workflow; });
   $('method-label').textContent = workflow === 'rlhf' ? 'RLHF / PPO' : workflow.toUpperCase();
   $('common-hint').hidden = workflow !== 'rlhf';
-  $('plan-name').textContent = `console_${workflow}`;
-  $('stage-plan').innerHTML = stages[workflow].map(([title, detail], i) => `<div class="stage-line"><span class="stage-index">0${i + 1}</span><b>${title}</b><span>${detail}</span></div>`).join('');
   renderDatasets();
   renderControls();
   showPreview();
@@ -129,10 +156,13 @@ async function loadGpus() {
 }
 function renderJob() {
   const label = labels[job.status] || job.status;
+  $('run-state').dataset.state = job.status;
+  $('run-state').title = descriptions[job.status] || '';
   $('run-state').querySelector('strong').textContent = label;
   $('run-state').querySelector('small').textContent = descriptions[job.status] || '';
   $('header-status').textContent = connected ? `本地控制台 · ${label}` : '服务连接中断 · 正在重试';
-  $('log-kicker').textContent = job.status.toUpperCase();
+  $('header-status').hidden = connected;
+  $('log-kicker').textContent = label;
   $('result-strip').className = `result-strip ${job.status}`;
   $('result-text').textContent = `${label}${job.return_code == null ? '' : ` · 退出码 ${job.return_code}`}`;
   $('job-id').textContent = job.id ? `${job.id} · ${(job.workflow || '').toUpperCase()} · GPU ${job.gpus?.join(', ') || '继承环境'}` : '暂无任务';
@@ -157,13 +187,27 @@ async function refreshStatus() {
     if (job.id !== logJobId) {
       logJobId = job.id;
       logOffset = 0;
+      visibleLogLines = [];
+      progressLineIndexes = new Map();
       $('log-output').textContent = job.id ? '' : '启动训练后，运行日志会显示在这里。';
     }
     renderJob();
     const response = await api(`api/train/logs?offset=${logOffset}`);
     if (pending || version !== requestVersion || response.job_id !== logJobId) return;
     if (response.lines?.length) {
-      $('log-output').textContent += `${response.lines.join('\n')}\n`;
+      for (const line of response.lines) {
+        if (line.startsWith('[阶段 ')) progressLineIndexes = new Map();
+        if (!line.trim() || /^\s*\{['"]loss['"]\s*:/.test(line)) continue;
+        const progress = line.match(/^\s*(?:(.+?):\s*)?\d{1,3}%\|/);
+        const progressKey = progress ? (progress[1]?.trim() || '__tqdm__') : null;
+        if (progressKey && progressLineIndexes.has(progressKey)) {
+          visibleLogLines[progressLineIndexes.get(progressKey)] = line.trimStart();
+        } else {
+          if (progressKey) progressLineIndexes.set(progressKey, visibleLogLines.length);
+          visibleLogLines.push(line);
+        }
+      }
+      $('log-output').textContent = `${visibleLogLines.join('\n')}\n`;
       $('log-output').scrollTop = $('log-output').scrollHeight;
     }
     logOffset = response.next_offset;
@@ -175,7 +219,13 @@ async function refreshStatus() {
 }
 async function perform(action) {
   if (pending || !connected || (action === 'stop' ? job.status !== 'running' : activeJob())) return;
-  if (action !== 'stop' && !$('config-form').reportValidity()) return;
+  if (action !== 'stop' && !$('config-form').checkValidity()) {
+    const invalid = $('config-form').querySelector('input:invalid, select:invalid');
+    const collapsed = invalid?.closest('details');
+    if (collapsed) collapsed.open = true;
+    $('config-form').reportValidity();
+    return;
+  }
   pending = true;
   requestVersion += 1;
   renderControls();
@@ -191,6 +241,8 @@ async function perform(action) {
       if (job.id !== logJobId) {
         logJobId = job.id;
         logOffset = 0;
+        visibleLogLines = [];
+        progressLineIndexes = new Map();
         $('log-output').textContent = '';
       }
       renderJob();
@@ -215,7 +267,9 @@ function onConfigChange(event) {
   if (dataset && field) datasets[dataset][field] = event.target.value;
   const gpu = event.target.closest('.gpu-card');
   if (gpu) gpu.classList.toggle('selected', event.target.checked);
+  if (event.target.id === 'lora') renderControls();
   if (event.target.id === 'model-source') syncLocalModelSource();
+  if (event.target.id === 'output-root') manualOutput = !!event.target.value.trim();
   $('action-message').textContent = '';
   showPreview();
 }
@@ -278,6 +332,13 @@ async function syncLocalModelSource() {
   renderModelOptions(hubModels);
   showPreview();
 }
+try {
+  $('environment-panel').open = localStorage.getItem('alignment.environment.collapsed.v1') !== 'true';
+} catch { /* Storage is optional. */ }
+$('environment-panel').addEventListener('toggle', () => {
+  try { localStorage.setItem('alignment.environment.collapsed.v1', String(!$('environment-panel').open)); } catch {}
+});
+$('reset-output').addEventListener('click', () => { manualOutput = false; showPreview(); });
 $('refresh-gpus').addEventListener('click', loadGpus);
 $('model-options-toggle').addEventListener('click', () => {
   const box = $('model-options');
@@ -289,7 +350,11 @@ $('model-options-toggle').addEventListener('click', () => {
 $('model-options').addEventListener('click', event => event.stopPropagation());
 $('model-options-toggle').addEventListener('click', event => event.stopPropagation());
 for (const action of ['validate', 'start', 'stop']) $(action).addEventListener('click', () => perform(action));
-$('clear-log').addEventListener('click', () => { $('log-output').textContent = ''; });
+$('clear-log').addEventListener('click', () => {
+  visibleLogLines = [];
+  progressLineIndexes = new Map();
+  $('log-output').textContent = '';
+});
 $('copy-config').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText($('config-preview').textContent);
@@ -301,17 +366,15 @@ async function poll() {
   setTimeout(poll, 1200);
 }
 async function initialize() {
-  setWorkflow('rlhf');
+  setWorkflow('sft');
   try {
     const health = await api('api/health');
-    if (health.hub_model) {
-      $('model').value = health.hub_model;
-      $('model-source').value = health.hub_model_source || (/^(\/|~|\.)/.test(health.hub_model) ? 'local' : 'huggingface');
-    }
+    const source = health.hub_model_source || (/^(\/|~|\.)/.test(health.hub_model || '') ? 'local' : 'huggingface');
+    if (health.hub_model && source === 'local') $('model').value = health.hub_model;
     hubModels = health.hub_models || [];
-    await syncLocalModelSource();
-    showPreview();
   } catch { /* Status polling will report the connection error and retry. */ }
+  await syncLocalModelSource();
+  showPreview();
   loadGpus();
   poll();
 }

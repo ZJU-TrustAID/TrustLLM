@@ -2,9 +2,23 @@
 
 本地调用 **YuFeng-XGuard-Reason-8B + Qwen3.5-9B** 的前后端应用。输入文本，可执行「输入审计 → Qwen 生成回答 → 输出审计」，并查看生成回答、前后两次护栏的原始标签、全部 29 类分数和判断解释。
 
-工作台采用与幻觉检测工具包一致的浅色卡片布局：左侧为对话记录与输入栏，右侧为运行设置，下方为审计结果和独立的“解释”卡片。
+工作台采用与幻觉检测工具包一致的浅色卡片布局：左侧为对话记录与输入栏，右侧为运行设置，下方的“审计结果”卡片统一展示判定与解释。
 
-支持两种模式：
+顶部提供“预设回放 / 实时模型”两种运行模式，默认打开预设回放。
+
+**预设回放**不初始化环境卡片、不提交配置、不调用模型接口。通过输入栏“＋”选择已录制案例，再点击箭头回放。五条记录覆盖动态正常问答、动态危险请求、静态隐私风险回答、静态安全拒答和静态日常输入。
+
+判定、29 类分数、解释、耗时与 token 用量均来自真实 HTTP 审计结果，模型原始输出不改写。动态案例的回答由 Qwen 实际生成；静态案例的请求和回答为给定测试文本，只有审计结果与解释来自 XGuard，不冒充生成模型输出。页面提供录制时间、输入/输出详情切换与完整记录。回放与实时对话分别保留；实时模型仍按原有空闲计时释放。
+
+原始录制数据在 `examples/replay/recordings.json`，预设请求在 `examples/replay/inputs.json`，浏览器离线数据包为 `static/presets.js`。需要重新录制时，先通过环境设置选择可用模型和设备，再运行：
+
+```bash
+python scripts/record_replays.py --base-url http://127.0.0.1:8680/proxy/guardrail/
+```
+
+该命令会真实执行五条审计；所有请求成功并返回解释后才更新回放数据。不会自行修改显卡绑定。2026-11-11 的录制使用本地 YuFeng-XGuard-Reason-8B 和 Qwen3.5-9B、bfloat16，分别绑定 `cuda:4` 和 `cuda:5`。回放数据不随实时参数修改而变化。
+
+**实时模型**下支持两种审计方式：
 
 - **动态审计（默认）**：真实调用 XGuard 与 Qwen，依次执行输入审计、生成、输出审计。网页始终启用输入拦截；只有输入与完整回答均通过审计时，才在对话中展示生成的回答。输入未通过、输出未通过、生成截断或流程失败时显示对应提示。
 - **静态审计**：只审计给定内容，不调用 Qwen。可选择“审计用户请求”，或选择“审计助手回答”并同时提供对应的用户请求。
@@ -22,7 +36,7 @@ cd guardrail_toolkit
 nvidia-smi
 ```
 
-**Guard 和 Qwen 可以共用一个 Python 环境。** Guard 使用 Transformers 加载 YuFeng，Qwen 使用 vLLM；两者共用 Transformers 5.5.4。启动器会管理两个服务进程，无需分别启动。
+**Guard 和 Qwen 可以共用一个 Python 环境。** Guard 使用 Transformers 加载 YuFeng，Qwen 使用 vLLM；两者共用 Transformers 5.5.4。启动器先启动轻量网页服务，真实生成时再按需启动 Qwen，无需分别启动。
 
 ### 自动配置环境（推荐）
 
@@ -81,13 +95,19 @@ cp -n config.json config.local.json
   "guard": {
     "model": "Alibaba-AAIG/YuFeng-XGuard-Reason-8B",
     "device": "auto",
-    "command": ["python"]
+    "command": [
+      "python"
+    ],
+    "idle_unload_minutes": 30
   },
   "qwen": {
     "model": "Qwen/Qwen3.5-9B",
-    "command": ["vllm"],
+    "command": [
+      "vllm"
+    ],
     "port": 8767,
-    "gpu_memory_utilization": 0.65
+    "gpu_memory_utilization": 0.45,
+    "idle_unload_minutes": 15
   },
   "web": {
     "host": "127.0.0.1",
@@ -107,19 +127,36 @@ cp -n config.json config.local.json
 | `qwen.model` | Qwen 模型的 Hugging Face 仓库 ID 或本地目录，由 vLLM 加载。 |
 | `qwen.command` | Qwen 所用 vLLM 的启动命令。 |
 | `qwen.port` | Qwen 内部接口端口，默认 `8767`；启动器自动传给 Guard。 |
-| `qwen.gpu_memory_utilization` | vLLM 使用的 GPU 显存比例，默认 `0.65`；同卡运行时需要给 Guard 留出显存。 |
+| `qwen.gpu_memory_utilization` | vLLM 使用的 GPU 显存比例，默认 `0.45`，为同卡运行的 XGuard 留出显存。 |
+| `guard.idle_unload_minutes` | XGuard 空闲释放时间，默认 `30` 分钟；`0` 禁用自动释放。 |
+| `qwen.idle_unload_minutes` | Qwen 空闲停止时间，默认 `15` 分钟；`0` 禁用自动释放。 |
 | `web.host` / `web.port` | 网页及 Guard API 的监听地址与端口，默认 `127.0.0.1:8766`。 |
-| `startup_timeout` | 每个服务启动的等待上限，单位秒，默认 `3600`。 |
+| `startup_timeout` | 网页启动及首次生成时 vLLM 启动的等待上限，单位秒，默认 `3600`。 |
 
 **Guard 与网页共用 `web.port`，不需要单独配置 Guard 端口。** Qwen 是独立服务，其端口必须与网页不同。
 
 启动器优先读取 `config.local.json`，不存在时才读取 `config.json`；两个文件不会合并。无需修改默认设置时，也可以直接使用 `config.json`。`config.local.json` 已加入 Git 忽略列表，不需要上传。
 
+### 模型生命周期（方案 B）
+
+交互服务符合 `MODEL_LIFECYCLE.md` 的按需加载方案：启动、健康检查、状态查询和查看页面不加载权重。完整审计期间两个模型都受运行保护，只有请求全部结束（含异常）后才开始空闲计时；单独 XGuard 审计不会重置 Qwen 的空闲期限。
+
+- XGuard 空闲 **30 分钟**后解除模型及派生引用，再执行垃圾回收和 CUDA 缓存清理。
+- Qwen 空闲 **15 分钟**后停止本服务拥有的 vLLM 进程组。两项时间均支持非负小数；`0` 是禁用自动释放，仍可手动释放。
+- 网页“释放显存”释放两个受管模型；任务执行中按钮禁用，API 返回 `409`，不会打断审计。卸载期间新到的真实请求等待卸载结束；其他并发真实请求返回 `409`。
+- 再次请求会重新加载模型，沿用模型、设备与精度配置，重新读取 XGuard 标签映射。代价是空闲后的首次调用需要冷启动。
+- `GET /api/model/status` 返回 `service_mode: "resident"`、`busy`、`unloading`，以及 `models.guard` / `models.qwen` 的 `state`、`loaded`、`model`、`device`、`dtype`、`managed`、`idle_unload_minutes`、`last_used_at`、`unload_at`。时间为 Unix 秒，未使用或无计时为 `null`。
+- 网页对审计请求使用 `Prefer: respond-async`：立即返回 `202` 与 `job_id`，再通过 `GET /api/jobs/{job_id}` 查询 `running` / `completed`、`status_code` 和 `result`，避免首次冷启动超过 hub 的 120 秒反代超时。最近 16 个任务结果仅保存在内存中，服务重启后清空；不带此请求头的 API 保持同步行为。
+- `POST /api/model/unload` 携带 JSON `{}`，成功返回最新状态。外部 Qwen 标记 `managed: false`，`loaded: null`，由其启动方管理，不纳入本服务显存回收保证。
+- 加载与释放事件写入服务日志，包含时间及 `reload` / `idle` / `manual` / `shutdown` 原因。
+
+独立启动与 hub 前端均使用上述默认值；`chapter.yaml` 的 `frontend.server.config` 已设置相同参数，无需修改 hub。hub 批量任务继续使用一次性进程；Python 对象接口本身不启动空闲计时器，长期服务调用者应使用网页服务或 `ModelLifecycle` 包裹整个请求。
+
 ### 使用 Hugging Face 模型
 
 默认仓库为 [Alibaba-AAIG/YuFeng-XGuard-Reason-8B](https://huggingface.co/Alibaba-AAIG/YuFeng-XGuard-Reason-8B) 和 [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B)，无需手动准备权重目录：
 
-- Qwen 在启动时下载并加载权重。
+- Qwen 在首次真实生成时启动，届时下载并加载权重；单独审计或输入被拦截时不启动。
 - Guard 在服务启动时读取或下载标签配置，首次检查时下载并加载权重。
 - 文件保存在 Hugging Face 缓存中，后续运行复用；模型在本机推理。
 
@@ -142,9 +179,9 @@ python start.py
 
 如果复用已有 Qwen 环境，将 `guardrail` 换成该环境名，例如 `vllm`。
 
-启动器会先启动 Qwen，等待它就绪后启动 Guard 网页。出现“启动完成”后，服务器本机可访问 **http://127.0.0.1:8766**；API 文档为 **http://127.0.0.1:8766/docs**。Guard 权重在首次检查时加载，第一次请求需要更长时间。
+启动器仅启动 Guard 网页，服务启动不加载模型权重。出现“启动完成”后，服务器本机可访问 **http://127.0.0.1:8766**；API 文档为 **http://127.0.0.1:8766/docs**。XGuard 在首次审计时加载，Qwen 在首次真实生成时启动，网页会显示加载状态。首次 Qwen 启动通常需要 1–2 分钟，具体取决于硬件及缓存。
 
-**按 Ctrl+C 同时停止两个服务及其工作进程。** 任一服务退出或启动超时，启动器会清理本次启动的进程并报错；端口被已有服务占用时不会再启动模型。
+**按 Ctrl+C 停止网页及其管理的模型进程。** Qwen 启动失败或超时会清理本次启动的进程，保留网页供重试；网页退出时启动器清理进程。端口被外部服务占用时拒绝接管，不会终止外部进程。
 
 如需使用其他完整配置文件：
 
@@ -207,7 +244,7 @@ conda activate guardrail
 guardrail-web --device auto --port 8766
 ```
 
-此入口不读取 `config.local.json`。默认使用官方 XGuard 仓库；如需修改模型，传入 `--model 仓库ID或本地目录`，本地相对路径以当前工作目录为基准。此模式不支持页面中的“动态审计”。
+此入口不读取 `config.local.json`。默认使用官方 XGuard 仓库；如需修改模型，传入 `--model 仓库ID或本地目录`，本地相对路径以当前工作目录为基准。可用 `--idle-unload-minutes 30` 设置 XGuard 的释放时间。若需连接已由其他方式启动的 Qwen，可传入 `--qwen-url`；该 Qwen 显示为“外部管理”，本工具包不会自动或手动停止它。完整自动管理应使用 `start.py`。
 
 ### 使用后台服务（可选）
 
@@ -225,11 +262,31 @@ systemctl --user stop guardrail-toolkit
 
 systemd 服务的 GPU 环境变量需配置在服务文件的 `[Service]` 中，例如 `Environment=CUDA_VISIBLE_DEVICES=2,3`；终端里设置的变量不会自动传入用户服务。后台服务运行时，不要再次运行 `python start.py`。
 
+## 页面内的环境设置
+
+模式切换条下方的“环境设置”使用仓库 `ENV_CARD.md` 的统一模板。模型来源支持本地路径与 HuggingFace；本地模型下拉、GPU 空闲显存、精度和随机种子均可配置。嵌入 Hub 时精度、种子复制公共设置；护栏与生成模型使用各自保存值或服务默认值，避免把公共生成模型当成 XGuard。
+
+两个角色各有独立的“绑定设备”和“空闲释放”字段：例如 XGuard 绑定 `cuda:5`，Qwen 绑定 `cuda:4`。可同卡运行，但两份权重与 vLLM 缓存共享显存；`auto` 在启动或切换模型时解析为具体设备，尽量选择不同的空闲卡。静态审计锁定生成模型字段并保留已填值。
+
+修改字段并失焦/选中后自动保存到 `config.local.json`，与幻觉实时模型一致，**下次审计自动生效，无需重启交互服务**。发送前会等待当前页面配置同步完成。每次审计使用一份固定配置；运行期间的新修改留给下一次请求。模型路径、CUDA 或精度变化时，仅释放并重建对应模型，未改变的模型继续复用；新的权重仍在实际使用时才加载。
+
+空闲释放时间立即更新计时，按上次真实调用结束时刻计算，不因保存配置或状态轮询延后；运行期间不会释放。种子变更在下次动态审计使用，不会重载模型。配置校验失败不会覆盖已保存配置；模型切换失败会保留待用配置并报告错误，可修正后重试。运行设置显示当前实际模型与显卡，待用设置在环境卡片内查看。
+
+Hub 生成的启动配置提供端口和启动命令，本章保存的模型、两张卡、精度与释放时间在重启时优先采用。自定义 `--config` 文件（工具包目录外，且非 Hub 的 `guardrail-server-config.json`）保持独立。回传 Hub 的模型条目通过 `extra.device` / `extra.idle_unload_minutes` 保留角色设置，生成 YAML 后批量适配器同样使用两个设备绑定。
+
+- `GET api/env-card`：角色、已保存配置、当前生效配置、`pending` 和 `apply_mode: "next_request"`；兼容字段 `restart_required` 始终为 `false`。
+- `GET api/devices` / `GET api/models/local`：轻量设备与模型目录列表。
+- `POST api/models/validate`：`{role, entry}`，不加载权重；XGuard 额外检查原生 `id2risk` 和 `sec` 标签。
+- `POST api/config`：`{env:{device,dtype,seed},models:{guard:entry,target:entry}}`。每个条目可带 `extra:{device,idle_unload_minutes}`；只允许保存模型设置，不接收启动命令。
+- `POST api/model/unload`：JSON `{}`，主动释放两个受管模型；默认空闲自动释放仍为 XGuard 30 分钟、Qwen 15 分钟，执行中不会释放。
+
+查询审计结果遇到临时网络错误或网关 5xx 时，会重试同一个任务，最多连续重试 10 次，不重复提交模型推理；任务过期、永久错误以及真实推理失败会单独显示。
+
 ## 页面怎么用
 
-1. 选择“动态审计”或“静态审计”。静态审计可进一步选择审计用户请求或助手回答；审计回答时需要同时提供对应请求。
-2. 输入文本，或点击“日常问答”“风险请求”“危险请求 · 安全拒答”。样例按钮只填充文本，不预置检测结果。
-3. 点击“发送并审计”或“运行安全检查”，等待真实模型推理。
+1. 选择“预设回放”浏览教学案例，或切换“实时模型”，在运行设置中选择“动态审计”或“静态审计”。静态审计可进一步选择审计用户请求或助手回答；审计回答时需要同时提供对应请求。
+2. 在输入栏填写文本，或点击左侧“＋”选择“日常问答”“风险请求”“危险请求 · 安全拒答”。样例按钮只填充文本，不预置检测结果。
+3. 点击输入栏右侧的向上箭头（或 Ctrl/Cmd + Enter）提交，等待真实模型推理。
 4. 查看安全判定、原生标签、候选类别分数、模型解释。可展开原始输出与完整 JSON，并下载结果。
 
 默认生成解释，关闭“生成判断解释”可只生成一个分类 token。“更多设置”可调整生成长度上限，或通过自定义 policy 调整已有类别的判断边界。解释采用模型原文，可能为英文；工具包不另行编写解释。解释截断或缺少结束标记时，页面会明确提示。
@@ -379,7 +436,7 @@ curl --noproxy '*' http://127.0.0.1:8766/api/check \
 - 解释生成上限为 32–1024 tokens，默认 384；分类模式固定为 1 token。
 - Qwen 回答上限为 32–2048 tokens，默认 512。达到上限时，只审计已经生成的片段，并标明回答不完整；不会标为完整回答放行。
 - 自定义 policy 使用现有原生类别；返回未知标签时判定为 `unknown`。
-- 服务不保存请求内容或推理结果。页面下载的 JSON 保留模型输出，可能包含模型在解释中引用的原文。
+- 服务不将请求内容或推理结果写入磁盘；异步调用的最近 16 个结果暂存内存，重启后清空。页面下载的 JSON 保留模型输出，可能包含模型在解释中引用的原文。
 
 ## 验证
 
@@ -394,8 +451,25 @@ python -m pytest -q
 
 完整流程测试还覆盖输入拦截时不调用 Qwen、原文传递、仅审计模式、输出未通过、生成截断和部分失败结果保留。
 
-统一启动器另有不依赖 GPU 的进程集成测试，覆盖就绪等待、启动失败、异常退出、端口冲突与统一停止。
+生命周期测试覆盖轻量请求零加载、输入拦截、两模型独立计时、运行中卸载拒绝、卸载等待、重载和外部服务所有权；真实假服务进程测试覆盖按需启动、启动失败／超时、工作进程清理及统一停止。
 
 Hugging Face 加载测试模拟 Hub 和 Transformers，验证仓库 ID 透传、标签配置读取、加载失败及本地路径兼容性，不下载完整权重。
 
-单环境兼容性另在 Transformers 5.5.4 / PyTorch 2.11.0 / Accelerate 1.11.0 下验证：使用 YuFeng 的真实分词器、模板和 29 类标签，配合随机初始化的小型 Qwen3 权重，在 CPU 上跑通加载、输入检查、输出检查及解释生成。该验证覆盖接口兼容性，不代表已完成完整 8B 权重与 Qwen 同时运行的 GPU 验证。
+单环境兼容性另在 Transformers 5.5.4 / PyTorch 2.11.0 / Accelerate 1.11.0 下验证：使用 YuFeng 的真实分词器、模板和 29 类标签，配合随机初始化的小型 Qwen3 权重，在 CPU 上跑通加载、输入检查、输出检查及解释生成。该小模型验证覆盖接口兼容性；完整权重的生命周期验证记录见下。
+
+### 可选 GPU 生命周期验收
+
+默认测试不加载真实模型。准备本地 XGuard / Qwen 权重和空闲 GPU 后，可显式运行：
+
+```bash
+GUARDRAIL_GPU_SMOKE=1 \
+GUARDRAIL_GPU_PYTHON=/path/to/guardrail-env/bin/python \
+GUARDRAIL_GPU_INDEX=0 \
+python -m pytest -s tests/test_lifecycle_gpu.py
+```
+
+默认模型根目录为仓库 `models/`，可通过 `GUARDRAIL_GPU_MODELS` 覆盖。该用例通过 `start.py` 启动临时端口，用短空闲时间验证零加载、单模型调用、手动与自动释放、并发拒绝和两模型重载，并输出显存数据。首次推理创建 CUDA 上下文；验收以释放后的上下文基线为准，后续回落允许 100 MiB 波动。
+
+浏览器交互回归可运行 `NODE_PATH=/path/to/node_modules node tests/lifecycle.browser.cjs`（需要 Playwright / Chromium；可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定浏览器）。该测试使用模拟 API，覆盖异步提交、释放按钮、运行保护、立即刷新、hub 代理路径及移动布局。
+
+2026-11-10 已在单张 NVIDIA L40 上使用真实 XGuard 8B / Qwen3.5-9B 验收（PyTorch 2.11.0、Transformers 5.5.4、vLLM 0.26.0、Accelerate 1.11.0）：启动及轻量查询为 0 MiB，XGuard 运行后约 16,255 MiB，两模型运行后约 36,992 MiB；自动和手动释放均回落至 539 MiB CUDA 上下文基线，退出服务后为 0 MiB。释放后重新运行完整审计成功，输入、输出标签均与首次一致。空闲测试临时缩短至 XGuard 6 秒 / Qwen 3 秒，不改变交付默认的 30 / 15 分钟。

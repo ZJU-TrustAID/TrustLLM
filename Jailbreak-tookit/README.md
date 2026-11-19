@@ -26,6 +26,8 @@ python -m nltk.downloader wordnet
 
 WordNet 仅供 AutoDAN 默认英文同义词算子使用，也可注入自己的词典函数。纯人工组装只需 `pip install -e .`，不导入 PyTorch。基础包支持 Python ≥ 3.9；完整优化环境使用 Python 3.11。首次显式加载远程模型会下载权重；传本地目录与 `local_files_only=True` 可完全离线运行。网页运行与部署见 [website/README.md](website/README.md)。
 
+网页采用仓库 `MODEL_LIFECYCLE.md` 的方案 A：服务进程不持有模型；每次实时实验起独立 worker，加载、执行并退出，结束即释放显存。预设回放、状态和历史查询均不加载权重，真实调用互斥；页面离开、断连超时、异常或服务停止会回收 worker。每次实验会重新冷加载，7B 模型可能需要数十秒。Hub 批量入口仍为一次性子进程。
+
 ## hub 集成（第三章 · 越狱攻击工作台）
 
 本工具包已作为《可信大模型》第三章接入 `hub/` 集成前端（清单见 [chapter.yaml](chapter.yaml)）：

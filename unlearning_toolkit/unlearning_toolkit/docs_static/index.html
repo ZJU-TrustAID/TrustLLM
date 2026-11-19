@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>机器遗忘 · 使用指南</title><link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header><a class="brand" href="../">UNLEARNING <span>TOOLKIT</span></a><nav><a href="../">在线训练器</a><a href="#install">环境</a><a href="#run">运行</a><a href="#results">结果</a></nav></header>
+  <main>
+    <div class="heading"><p class="eyebrow">FIELD GUIDE / TOFU</p><h1>机器遗忘实验指南</h1><p>当前 Hub 章节提供 TOFU 问答数据集上的 NPO + LoRA 训练，训练后可自动执行 forget 与 retain 评估。下方命令也可脱离 Hub 独立运行。</p></div>
+    <div class="layout"><aside><strong>本页</strong><a href="#install">01 · 安装环境</a><a href="#run">02 · 运行实验</a><a href="#config">03 · 配置约定</a><a href="#results">04 · 查看结果</a><a href="#limits">05 · 当前边界</a></aside>
+      <article>
+        <section id="install"><div class="section-head"><span>01</span><h2>安装环境</h2></div><p>已安装 Conda 的机器可从仓库根目录运行章节脚本。它创建或复用 <code>unlearning-toolkit</code> 环境，并安装 PyTorch、Transformers、PEFT、Datasets 与 TOFU 评估所需依赖。PyTorch 的 CUDA 能否使用仍取决于机器驱动和所安装 wheel。</p><pre><code>cd /path/to/trustllm/unlearning_toolkit
+bash setup.sh
+conda run -n unlearning-toolkit python -c "import torch; print(torch.cuda.is_available())"</code></pre><p>已有其他环境时，也可以在该环境中执行 <code>python -m pip install -e '.[model,train,eval]'</code>。</p></section>
+        <section id="run"><div class="section-head"><span>02</span><h2>运行实验</h2></div><p>Hub 中打开“机器遗忘”章节即可编辑本章模型、设备、精度和训练参数。章节前端初始化时复制 Hub 公共设置，之后的修改只作用于本章。独立运行可使用现成的 TOFU 配置：</p><pre><code>cd /path/to/trustllm/unlearning_toolkit
+conda run -n unlearning-toolkit unlearn validate --config configs/experiments/tofu_npo.yaml
+conda run -n unlearning-toolkit unlearn train --config configs/experiments/tofu_npo.yaml</code></pre><p><code>resolve</code> 只解析配置；<code>validate</code> 会检查或下载数据但不加载模型；<code>train</code> 执行真实训练。首次下载模型和数据需要网络及相应访问权限。</p></section>
+        <section id="config"><div class="section-head"><span>03</span><h2>配置约定</h2></div><dl><div><dt>模型</dt><dd>默认使用 Hugging Face <code>locuslab/tofu_ft_llama2-7b</code>；也可填写本地完整模型目录。Hub 的 <code>auto</code> 设备在训练时解析为 CUDA 或 CPU。</dd></div><div><dt>数据</dt><dd>默认从 Hugging Face <code>locuslab/TOFU</code> 获取。<code>forget05</code> 对应 <code>retain95</code>；问答提示使用 <code>[INST] {question} [/INST]</code>。</dd></div><div><dt>方法</dt><dd>当前 Hub 表单限定 NPO + LoRA。工具包的 YAML 和 Python 接口仍可配置其他算法及 benchmark。</dd></div><div><dt>评估</dt><dd>打开“训练后评估”时，训练完成后使用保存的模型运行 TOFU forget、retain 评估。</dd></div></dl></section>
+        <section id="results"><div class="section-head"><span>04</span><h2>查看结果</h2></div><p>Hub 运行会生成 <code>report.md</code>、<code>report.json</code> 和 <code>result.json</code>。训练模型位于运行目录下的 <code>training/</code>；评估按 <code>evaluation/tofu/&lt;model&gt;/forget|retain/</code> 保存。在线训练器的实时日志和最终文件保存在本章的 <code>.runs/</code> 与配置的输出目录。</p></section>
+        <section id="limits"><div class="section-head"><span>05</span><h2>当前边界</h2></div><p>接入验证覆盖配置解析、目录协议和轻量服务；尚未在此迁移中执行完整 7B 训练或官方 TOFU 基准复现。正式实验前请核对模型模板、显存、数据版本和评估协议。</p><p>完整参数与扩展接口见 <a href="api/source?file=README.md">工具包 README</a> 和 <a href="api/source?file=configs%2Fexperiments%2Ftofu_npo.yaml">TOFU 示例配置</a>。</p></section>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

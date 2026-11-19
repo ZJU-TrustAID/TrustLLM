@@ -6,7 +6,7 @@
     {
       "meta": {"toolkit": "DataMark", "version": "0.1.0", "seed": 42,
                "rho": 0.5, "model": "mock-teaching-v1", "created": "..."},
-      "fpr_target": 0.05,
+      "fpr_target": 0.01,
       "calibration": {"n_negative_models": 24,
                       "thresholds": {"canary_memory": 1.812, ...}},
       "results": [
@@ -86,7 +86,7 @@ class AuditReport:
     """
 
     results: list[dict] = field(default_factory=list)
-    fpr_target: float = 0.05
+    fpr_target: float = 0.01
     calibration: dict = field(default_factory=dict)
     meta: dict = field(default_factory=dict)
 

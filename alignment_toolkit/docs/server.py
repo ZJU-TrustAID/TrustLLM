@@ -6,6 +6,7 @@ import argparse
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -21,7 +22,17 @@ from urllib.parse import parse_qs, urlsplit
 DOCS_ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = DOCS_ROOT.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
-TRAINING_PYTHON = os.environ.get("ALIGNMENT_PYTHON", sys.executable)
+
+
+def resolve_training_python() -> str:
+    """Use the service's activated environment unless explicitly overridden."""
+    override = os.environ.get("ALIGNMENT_PYTHON")
+    if override:
+        return str(Path(override).expanduser())
+    return sys.executable
+
+
+TRAINING_PYTHON = resolve_training_python()
 
 
 def hub_model() -> str:
@@ -45,7 +56,12 @@ def local_model_options(model: str = "") -> list[dict[str, str]]:
         if path.is_dir():
             candidates.append(path)
             candidates.extend(sorted(path.parent.iterdir()))
-    candidates.extend(sorted((PROJECT_ROOT / "models").glob("*")))
+    roots = [PROJECT_ROOT / 'models']
+    if (PROJECT_ROOT.parent / 'hub').is_dir():
+        roots.append(PROJECT_ROOT.parent / 'models')
+    for root in roots:
+        for pattern in ('*', '*/*', '*/*/revision-*'):
+            candidates.extend(sorted(root.glob(pattern)))
     found: list[dict[str, str]] = []
     seen: set[str] = set()
     for path in candidates:
@@ -117,6 +133,9 @@ class TrainingManager:
         run_dir = PROJECT_ROOT / ".runs" / job_id
         run_dir.mkdir(parents=True, exist_ok=True)
         config = build_training_config(payload, job_id)
+        destination = Path(config['output']['root']) / config['pipeline']['name']
+        if destination.exists() and not destination.is_dir():
+            raise ValueError('输出路径必须是目录')
         config_path = run_dir / "training.yaml"
         import yaml
 
@@ -127,6 +146,7 @@ class TrainingManager:
         gpu_ids = [str(value) for value in payload.get("gpus", [])]
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
+        env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
         env["PYTHONPATH"] = str(PROJECT_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
         if gpu_ids:
             env["CUDA_VISIBLE_DEVICES"] = ",".join(gpu_ids)
@@ -193,6 +213,8 @@ def _model_ref(payload: dict) -> dict:
     value = str(payload.get("model", "")).strip()
     if not value:
         raise ValueError("model is required")
+    if source not in {'local', 'huggingface'}:
+        raise ValueError('model_source must be local or huggingface')
     result = {"source": source, "id": value}
     if source == "huggingface" and payload.get("revision"):
         result["revision"] = str(payload["revision"])
@@ -217,7 +239,7 @@ def _dataset_ref(payload: dict, key: str, default_id: str, default_split: str) -
 
 
 def build_training_config(payload: dict, job_id: str) -> dict:
-    workflow = payload.get("workflow", "rlhf")
+    workflow = payload.get("workflow", "sft")
     if workflow not in {"sft", "dpo", "rlhf"}:
         raise ValueError("workflow must be sft, dpo, or rlhf")
     model = _model_ref(payload)
@@ -228,12 +250,25 @@ def build_training_config(payload: dict, job_id: str) -> dict:
         "per_device_train_batch_size": max(1, int(payload.get("batch_size", 1))),
         "gradient_accumulation_steps": max(1, int(payload.get("gradient_accumulation_steps", 1))),
         "learning_rate": float(payload.get("learning_rate", 2e-5)),
-        "logging_steps": 1,
+        "bf16": True,
+        "fp16": False,
+        "logging_strategy": "no",
         "save_strategy": "no",
         "report_to": [],
     }
     lora = bool(payload.get("lora", True))
-    lora_options = {"r": 16, "lora_alpha": 32, "lora_dropout": 0.05, "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"]}
+    lora_options = {}
+    if lora:
+        rank, alpha = payload.get('lora_rank', 16), payload.get('lora_alpha', 32)
+        dropout = payload.get('lora_dropout', 0.05)
+        if type(rank) is not int or rank < 1:
+            raise ValueError('LoRA rank 必须为正整数')
+        if type(alpha) is not int or alpha < 1:
+            raise ValueError('LoRA alpha 必须为正整数')
+        if type(dropout) not in (int, float) or not math.isfinite(dropout) or not 0 <= dropout <= 1:
+            raise ValueError('LoRA dropout 必须在 0–1 之间')
+        lora_options = {'r': rank, 'lora_alpha': alpha, 'lora_dropout': dropout,
+                        'target_modules': ['q_proj', 'k_proj', 'v_proj', 'o_proj']}
 
     if workflow in {"sft", "rlhf"}:
         datasets["sft"] = _dataset_ref(payload, "sft", "HuggingFaceH4/ultrachat_200k", "train_sft")
@@ -282,15 +317,37 @@ def build_training_config(payload: dict, job_id: str) -> dict:
             {"id": "ppo", "method": "ppo", "backend": "trl", "policy": "sft", "reward_model": "reward_model", "dataset": "prompts", "training": ppo_training},
         ])
 
-    final_stage = stages[-1]["id"]
+    from alignment_toolkit.output_paths import local_model_directory
+    models_root = (PROJECT_ROOT.parent if (PROJECT_ROOT.parent / 'hub').is_dir() else PROJECT_ROOT) / 'models'
+    model_dir = local_model_directory(model, PROJECT_ROOT, models_root)
+    if model['source'] == 'local':
+        model['id'] = str(model_dir)
+    else:
+        model['local_dir'] = str(model_dir)
+    auto = payload.get('output_auto', not bool(payload.get('output_root')))
+    if not isinstance(auto, bool):
+        raise ValueError('output_auto 必须为布尔值')
+    if auto:
+        output_dir = model_dir / 'aligned' / workflow
+    else:
+        requested = str(payload.get('output_root') or '').strip()
+        if not requested:
+            raise ValueError('请填写输出目录')
+        output_dir = (PROJECT_ROOT / Path(requested).expanduser()).resolve()
+        if output_dir == model_dir or output_dir in model_dir.parents:
+            raise ValueError('输出目录不能覆盖基座模型或其父目录')
+    for stage in stages:
+        stage['training']['overwrite_output_dir'] = True
+        stage['training']['output_dir'] = str(output_dir / stage['id'] if len(stages) > 1 else output_dir)
+    final_stage = stages[-1]['id']
     return {
         "version": 2,
         "experiment": {"name": f"console_{job_id}"},
         "models": {"base": model, **({"policy": model, "reference": model} if workflow == "dpo" else {})},
         "datasets": datasets,
-        "pipeline": {"name": f"console_{workflow}_{job_id}", "stages": stages},
-        "evaluation": {"profile": "console", "model": {"stage": final_stage}, "suites": []},
-        "output": {"root": str(payload.get("output_root", "outputs/console"))},
+        "pipeline": {"name": output_dir.name, "stages": stages},
+        "evaluation": {"profile": "console", "model": {"path": stages[-1]["training"]["output_dir"]}, "suites": []},
+        "output": {"root": str(output_dir.parent)},
     }
 
 
@@ -404,6 +461,8 @@ class Handler(BaseHTTPRequestHandler):
                 model = hub_model()
                 source = "local" if model and (model.startswith(("/", "~", ".")) or Path(model).is_dir()) else "huggingface"
                 self.send_content(json.dumps({"status": "ok", "version": alignment.__version__,
+                                               "training_python": TRAINING_PYTHON,
+                                               "hf_endpoint": os.environ.get("HF_ENDPOINT", "https://hf-mirror.com"),
                                                "hub_model": model, "hub_model_source": source,
                                                "hub_models": local_model_options(model)}, ensure_ascii=False), "application/json")
                 return
@@ -453,6 +512,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(length) or b"{}")
+            if parsed.path == "/api/train/paths":
+                config = build_training_config(payload, 'preview')
+                output_dir = str(Path(config['output']['root']) / config['pipeline']['name'])
+                self.send_content(json.dumps({'output_dir': output_dir, 'model_dir': config['models']['base'].get('local_dir', config['models']['base']['id'])}, ensure_ascii=False), 'application/json; charset=utf-8')
+                return
             if parsed.path == "/api/train/validate":
                 import yaml
                 from alignment_toolkit import load_experiment

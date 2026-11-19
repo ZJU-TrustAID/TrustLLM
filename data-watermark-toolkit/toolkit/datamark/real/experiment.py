@@ -101,9 +101,16 @@ class RealExperiment:
         return sorted(d["doc_id"] for d in rng.sample(docs, n))
 
     def run(self, out_dir: str | Path | None = None,
-            save_model: bool = False) -> RealResult:
+            save_model: bool = False, log_fn=None) -> RealResult:
         t0 = time.time()
+
+        def log(message: str) -> None:
+            if log_fn is not None:
+                log_fn(f"[{time.time() - t0:.1f}s] {message}")
+
+        log("开始加载模型。")
         lm = self._load_lm()
+        log("模型加载完成；开始读取数据并构建水印训练语料。")
         docs = read_jsonl(self.dataset_path)
         mix = read_jsonl(self.mix_path)
         cfg = dict(self.config.get("methods", {}).get(self.method_name, {}))
@@ -122,6 +129,7 @@ class RealExperiment:
             "n_docs": len(docs),
             "n_train_texts": len(train_texts),
         }
+        log(f"训练数据就绪：{len(train_texts)} 条，水印比例 ρ={self.fraction:g}。")
         train_cfg = dict(self.config.get("train", {}))
         max_length = int(cfg.get("max_length", train_cfg.get("max_length", 128)))
         common = dict(
@@ -133,23 +141,34 @@ class RealExperiment:
             weight_decay=float(train_cfg.get("weight_decay", 0.01)),
             seed=self.seed,
         )
+        if log_fn is not None:
+            common["log_fn"] = log
+        log(f"开始微调：{common['epochs']} 轮，batch size={common['batch_size']}。")
         pairs = manifest.pop("_train_pairs", None)
         if pairs:
             stats_train = lm.train_completion(pairs, **common)
         else:
             stats_train = lm.train(train_texts, **common)
-        alpha = float(self.config.get("audit", {}).get("fpr", 0.05))
+        log(f"微调完成：{stats_train.get('steps', 0)} steps，"
+            f"最终 loss={stats_train.get('final_loss')}。")
+        alpha = float(self.config.get("audit", {}).get("fpr", 0.01))
         cfg["_alpha"] = alpha
+        log(f"开始水印检测：α={alpha:g}。")
         detection = self.method.detect(lm, manifest, cfg)
         detection["alpha"] = alpha
         detection["decision"] = ("watermarked" if detection["p_value"] < alpha
                                  else "clean")
+        log(f"检测完成：p={detection['p_value']:.4g}，"
+            + ("检出水印。" if detection["decision"] == "watermarked" else "未检出水印。"))
         result = RealResult(method=self.method_name, fraction=self.fraction,
                             seed=self.seed, n_train=len(train_texts),
                             train_stats=stats_train, detection=detection,
                             elapsed_sec=round(time.time() - t0, 1))
         if out_dir:
+            log("正在保存实验报告与水印数据。")
             self._save(Path(out_dir), manifest, train_texts, result, lm, save_model)
+            log("实验报告与水印数据已保存。")
+        log("实验完成。")
         return result
 
     # ------------------------------------------------------------------

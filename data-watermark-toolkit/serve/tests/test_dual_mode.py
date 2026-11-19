@@ -60,13 +60,14 @@ def test_replay_returns_the_current_complete_snapshot(http):
     assert sum(len(condition["seeds"]) for condition in conditions) == 38
 
 
-def test_replay_keeps_display_and_source_decisions_distinct(http):
+def test_replay_uses_one_percent_for_decisions_and_details(http):
     status, replay = _json(http, "/api/replay")
     assert status == 200
     weak = replay["methods"]["canary_memory"]["conditions"]["weak"]
     assert weak["p"] == pytest.approx(0.011033625086604644)
     assert (weak["alpha"], weak["decision"]) == (0.01, "clean")
-    assert (weak["source_alpha"], weak["source_decision"]) == (0.05, "watermarked")
+    assert weak["detail"]["alpha"] == 0.01
+    assert "source_alpha" not in weak and "source_decision" not in weak
     trigger = replay["methods"]["trigger_behavior"]["conditions"]["weak"]
     assert trigger["p"] == pytest.approx(0.0002665723571819323)
     assert trigger["decision"] == "watermarked"
@@ -98,6 +99,14 @@ def test_finished_job_does_not_block_next_submission_and_remains_readable(
                "method": "canary_memory", "fraction": 0.5, "seed": 0,
                "started": time.time(), "out_dir": tmp_path / "result",
                "log_file": tmp_path / "run.log", "command": "previous experiment"}
+    if returncode == 0:
+        old_job["out_dir"].mkdir()
+        (old_job["out_dir"] / "report.json").write_text(json.dumps({
+            "method": "canary_memory", "fraction": 0.5, "seed": 0,
+            "model": "/test/model", "elapsed_sec": 0.1,
+            "detection": {"p_value": 0.5, "alpha": 0.01, "decision": "clean",
+                          "score": 0.0, "n": 10},
+        }), encoding="utf-8")
     monkeypatch.setattr(srv, "JOBS", {"previous": old_job})
     monkeypatch.setattr(srv, "ROOT", tmp_path)
 
@@ -114,6 +123,7 @@ def test_finished_job_does_not_block_next_submission_and_remains_readable(
     status, previous = _json(http, "/api/job?id=previous")
     assert status == 200
     assert previous["status"] == final_status
+    assert previous["has_report"] is (returncode == 0)
 
 
 def test_live_process_blocks_submission_even_if_cached_status_says_done(http, monkeypatch):
@@ -145,8 +155,16 @@ def test_live_status_reports_actual_process_liveness(http, monkeypatch,
     }})
     status, payload = _json(http, "/api/real/status")
     assert status == 200
-    assert payload == {"status": "ok", "model": model, "loaded": False,
-                       "load_state": "per_job", "job_running": running}
+    assert payload["status"] == "ok"
+    assert payload["model"] == model
+    assert payload["service_mode"] == "worker"
+    assert payload["loaded"] is False
+    assert payload["load_state"] == "per_job"
+    assert payload["job_running"] is payload["worker_running"] is running
+    assert {"device", "dtype", "last_used_at", "active_job", "worker_pid"} <= payload.keys()
+    assert "private" not in json.dumps(payload)
+    # Status is a lightweight observation, not a job/report refresh operation.
+    assert srv.JOBS["old"]["status"] == cached_status
 
 
 @pytest.mark.parametrize("path", ["/api/replay", "/api/real/status", "/api/meta"])
@@ -221,6 +239,9 @@ def test_dataset_errors_are_explicit_instead_of_empty_success(http, tmp_path, mo
 @pytest.mark.parametrize("filename,content_type", [
     ("mode.js", "application/javascript"),
     ("preset.js", "application/javascript"),
+    ("results.js", "application/javascript"),
+    ("methods.js", "application/javascript"),
+    ("methods.css", "text/css"),
     ("preset.css", "text/css"),
 ])
 def test_new_static_resources_are_served_exactly(http, filename, content_type):

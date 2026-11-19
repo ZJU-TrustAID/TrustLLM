@@ -66,21 +66,21 @@ const common = CommonStore.load();
 
 /* ---- 状态徽章 ---- */
 const STATE_CHIP = {
-  running: ["amber", "运行中"],
-  succeeded: ["green", "已完成"],
-  failed: ["red", "失败"],
-  timeout: ["red", "超时"],
-  stopped: ["gray", "已停止"],
-  ready: ["green", "就绪"],
-  starting: ["amber", "启动中"],
-  installing: ["amber", "安装环境中"],
-  stopped_server: ["gray", "未启动"],
-  unknown: ["gray", "未知"],
-  unsupported: ["gray", "—"],
+  running: ["amber", "chip.running"],
+  succeeded: ["green", "chip.succeeded"],
+  failed: ["red", "chip.failed"],
+  timeout: ["red", "chip.timeout"],
+  stopped: ["gray", "chip.stopped"],
+  ready: ["green", "chip.ready"],
+  starting: ["amber", "chip.starting"],
+  installing: ["amber", "chip.installing"],
+  stopped_server: ["gray", "chip.stopped_server"],
+  unknown: ["gray", "chip.unknown"],
+  unsupported: ["gray", null],
 };
 function stateChip(state) {
   const [cls, label] = STATE_CHIP[state] || STATE_CHIP.unknown;
-  return `<span class="chip ${cls}">${label}</span>`;
+  return `<span class="chip ${cls}">${label ? t(label) : "—"}</span>`;
 }
 
 /* ---- 极简 markdown 渲染（转义后构建，无外部依赖） ---- */
@@ -184,7 +184,7 @@ function qs(name) { return new URLSearchParams(location.search).get(name); }
 
 /* ---- 设备下拉（auto/cpu + nvidia-smi 枚举的 GPU，含空闲显存） ---- */
 function fillDeviceOptions(select) {
-  select.append(el("option", { value: "auto" }, "auto（自动·选空闲显存最大的卡）"));
+  select.append(el("option", { value: "auto" }, t("env.device.auto")));
   select.append(el("option", { value: "cpu" }, "cpu"));
   return HUB.get("/api/devices").then((info) => {
     for (const gpu of info.gpus || []) {
@@ -203,21 +203,100 @@ function selectValue(select, value, fallback) {
   select.value = hit ? value : (fallback === undefined ? "auto" : fallback);
 }
 
-/* ---- 「已检测到的本地模型」下拉：models/ 目录扫描，选中写入 input 并回调 ---- */
-async function attachLocalModelSelect(container, input, onPick, label = "已检测到的本地模型") {
+/* ---- 本地模型下拉：models/ 目录扫描，并入路径输入框（可键入可下拉，自绘面板与输入框同宽） ---- */
+async function attachLocalModelSelect(input) {
+  if (!input) return;
   let models;
   try { models = await HUB.get("/api/models/local"); } catch (err) { return; }
   if (!models || !models.length) return;
-  const select = el("select", { style: "margin-top:8px" });
-  select.append(el("option", { value: "" }, "从 models/ 目录选择已下载的模型…"));
-  for (const model of models) select.append(el("option", { value: model.path }, `${model.name}（${model.path}）`));
-  if (input && models.some((m) => m.path === input.value)) select.value = input.value;
-  select.addEventListener("change", () => {
-    if (!select.value) return;
-    if (input) input.value = select.value;
-    if (onPick) onPick(select.value);
+
+  /* 外包一层放右侧箭头；面板挂到 body 定位，避免被环境卡/弹出层的滚动容器裁剪 */
+  const wrap = el("div", { class: "combo" });
+  const arrow = el("span", { class: "combo-arrow", title: "显示检测到的本地模型" }, "▾");
+  input.before(wrap);
+  wrap.append(input, arrow);
+
+  const panel = el("div", { class: "combo-panel" }); /* 显隐靠 append/remove，无需 hidden */
+  let active = -1;
+
+  const close = () => {
+    panel.remove();
+    active = -1;
+    document.removeEventListener("pointerdown", onOutside, true);
+    window.removeEventListener("scroll", close, true);
+    window.removeEventListener("resize", close);
+  };
+  const onOutside = (event) => {
+    if (!panel.contains(event.target) && event.target !== input && event.target !== arrow) close();
+  };
+  const isOpen = () => panel.isConnected;
+
+  const open = () => {
+    if (isOpen()) close();
+    document.body.append(panel);
+    const query = input.value.trim().toLowerCase();
+    const matched = models.filter((m) => !query || `${m.name} ${m.path}`.toLowerCase().includes(query));
+    panel.innerHTML = "";
+    if (!matched.length) {
+      panel.append(el("div", { class: "combo-empty" }, "没有匹配的本地模型（可直接使用手动输入的路径）"));
+    }
+    for (const model of matched) {
+      const item = el("div", { class: "combo-item" },
+        el("span", { class: "t" }, model.name),
+        el("span", { class: "s" }, model.path));
+      /* mousedown 接管点击（输入框不失焦），写回后派发 input 事件走既有保存逻辑 */
+      item.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        close();
+        input.value = model.path;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      panel.append(item);
+    }
+    /* 与输入框同宽；下方空间不足且上方充裕时改为向上弹 */
+    const rect = input.getBoundingClientRect();
+    panel.style.left = `${rect.left}px`;
+    panel.style.width = `${rect.width}px`;
+    if (window.innerHeight - rect.bottom < 210 && rect.top > 250) {
+      panel.style.top = "";
+      panel.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+    } else {
+      panel.style.bottom = "";
+      panel.style.top = `${rect.bottom + 6}px`;
+    }
+    active = -1;
+    document.addEventListener("pointerdown", onOutside, true);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+  };
+
+  const moveActive = (delta) => {
+    const items = [...panel.querySelectorAll(".combo-item")];
+    if (!items.length) return;
+    active = (active + delta + items.length) % items.length;
+    items.forEach((node, i) => node.classList.toggle("active", i === active));
+    items[active].scrollIntoView({ block: "nearest" });
+  };
+  const pickActive = () => {
+    const items = [...panel.querySelectorAll(".combo-item")];
+    if (items[active]) items[active].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  };
+
+  input.addEventListener("focus", open);
+  /* 选中后焦点未离开输入框，再次点击不会触发 focus，这里兜底保证点击总能展开 */
+  input.addEventListener("mousedown", () => { if (!isOpen()) open(); });
+  input.addEventListener("input", () => { if (isOpen()) open(); });
+  arrow.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    if (isOpen()) close(); else open();
   });
-  container.append(el("div", { class: "field-label", style: "margin-top:10px" }, label), select);
+  input.addEventListener("keydown", (event) => {
+    if (!isOpen()) return;
+    if (event.key === "ArrowDown") { event.preventDefault(); moveActive(1); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); moveActive(-1); }
+    else if (event.key === "Enter") { event.preventDefault(); pickActive(); }
+    else if (event.key === "Escape") close();
+  });
 }
 
 /* 结果块渲染（result.json 的 blocks 数组） */

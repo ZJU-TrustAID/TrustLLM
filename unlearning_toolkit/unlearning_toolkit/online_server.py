@@ -1,0 +1,247 @@
+"""Local online training console for Unlearning Toolkit."""
+
+from __future__ import annotations
+
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from urllib.parse import parse_qs, urlsplit
+
+import yaml
+
+from .config import load_experiment
+from .training_config import build_training_config
+from .docs_server import build_catalog, source_files, STATIC_ROOT as DOCS_STATIC
+
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = Path(__file__).resolve().parent / "online_static"
+
+
+
+
+class TrainingManager:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.job = None
+        self.process = None
+        self.logs: list[str] = []
+        self.log_base = 0
+
+    def _read(self, process, log_path: Path):
+        with log_path.open("a", encoding="utf-8") as handle:
+            for line in process.stdout:
+                line = line.rstrip("\n")
+                with self.lock:
+                    self.logs.append(line)
+                    if len(self.logs) > 10000:
+                        self.log_base += len(self.logs) - 10000
+                        self.logs = self.logs[-10000:]
+                handle.write(line + "\n")
+                handle.flush()
+        code = process.wait()
+        with self.lock:
+            if self.job and self.process is process:
+                stopped = self.job.get("status") == "stopping"
+                self.job.update(status="stopped" if stopped else "succeeded" if code == 0 else "failed",
+                                return_code=code, finished_at=time.time())
+                self.process = None
+
+    def validate(self, payload):
+        job_id = "validate"
+        config = build_training_config(payload, job_id)
+        path = ROOT / ".runs" / job_id / "training.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        from .validation import validate_experiment
+
+        validate_experiment(load_experiment(path), check_data=False)
+        return {"valid": True, "config_path": str(path)}
+
+    def start(self, payload):
+        with self.lock:
+            if self.job and self.job.get("status") in {"running", "stopping"}:
+                raise ValueError("A training job is already running")
+        job_id = uuid.uuid4().hex[:10]
+        run_dir = ROOT / ".runs" / job_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        config = build_training_config(payload, job_id)
+        config_path = run_dir / "training.yaml"
+        config_path.write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        spec = load_experiment(config_path)
+        from .validation import validate_experiment
+
+        validate_experiment(spec, check_data=False)
+        gpu_ids = [str(item) for item in config["model"].get("visible_devices", [])]
+        env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["UNLEARNING_ONLINE_PROGRESS"] = "1"
+        env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+        if gpu_ids:
+            env["CUDA_VISIBLE_DEVICES"] = ",".join(gpu_ids)
+        command = [sys.executable, "-u", "-m", "unlearning_toolkit.cli", "train", "--config", str(config_path)]
+        process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True)
+        with self.lock:
+            self.log_base = 0
+            self.logs = [f"$ CUDA_VISIBLE_DEVICES={','.join(gpu_ids) or '<default>'} {' '.join(command)}"]
+            self.process = process
+            self.job = {"id": job_id, "status": "running", "pid": process.pid, "gpus": gpu_ids, "config_path": str(config_path), "run_dir": str(run_dir), "output_dir": str(spec.output_dir), "return_code": None, "started_at": time.time()}
+        threading.Thread(target=self._read, args=(process, run_dir / "train.log"), daemon=True).start()
+        return self.status()
+
+    def stop(self):
+        with self.lock:
+            process = self.process
+            if process and process.poll() is None and self.job:
+                self.job["status"] = "stopping"
+        if process and process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+        return self.status()
+
+    def status(self):
+        with self.lock:
+            return dict(self.job or {"status": "idle"})
+
+    def get_logs(self, offset: int):
+        with self.lock:
+            start = max(offset, self.log_base)
+            return {"job_id": (self.job or {}).get("id"), "offset": start,
+                    "next_offset": self.log_base + len(self.logs),
+                    "lines": self.logs[max(0, start-self.log_base):]}
+
+
+MANAGER = TrainingManager()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send_json(self, value, status=200):
+        body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _payload(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    def do_GET(self):  # noqa: N802
+        path = urlsplit(self.path).path
+        if path == "/api/health":
+            self.send_json({"status": "ok", "service": "unlearning-online", "visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")})
+            return
+        if path == "/guide/api/docs":
+            self.send_json(build_catalog())
+            return
+        if path == "/guide/api/source":
+            filename = parse_qs(urlsplit(self.path).query).get("file", [""])[0]
+            source = source_files().get(filename)
+            if source is None:
+                self.send_json({"error": "unknown source"}, 404)
+                return
+            body = source.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/api/train/status":
+            self.send_json(MANAGER.status())
+            return
+        if path == "/api/models/local":
+            model_root = ROOT.parent / "models"
+            entries = [{"name": folder.name, "path": str(folder.resolve())}
+                       for folder in sorted(model_root.iterdir())
+                       if folder.is_dir() and (folder / "config.json").is_file()] if model_root.is_dir() else []
+            self.send_json(entries)
+            return
+        if path == "/api/train/logs":
+            offset = int(parse_qs(urlsplit(self.path).query).get("offset", [0])[0])
+            self.send_json(MANAGER.get_logs(offset))
+            return
+        if path == "/api/gpus":
+            try:
+                output = subprocess.check_output(["nvidia-smi", "--query-gpu=index,uuid,name,memory.free,memory.total,utilization.gpu", "--format=csv,noheader,nounits"], text=True, timeout=5)
+                rows = []
+                for line in output.splitlines():
+                    index, gpu_uuid, name, free, total, utilization = [item.strip() for item in line.split(",", 5)]
+                    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+                    if visible is not None and not any(token.strip() == index or gpu_uuid.startswith(token.strip()) for token in visible.split(",") if token.strip()):
+                        continue
+                    rows.append({"index": index, "name": name, "memory_free_mb": int(free), "memory_total_mb": int(total), "utilization_gpu": int(utilization)})
+                self.send_json(rows)
+            except Exception as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
+        static = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/styles.css": "styles.css"}
+        guide = {"/guide/": "index.html", "/guide/index.html": "index.html", "/guide/guide.css": "guide.css"}
+        filename = static.get(path) or guide.get(path)
+        if filename:
+            body = ((DOCS_STATIC if path in guide else STATIC) / filename).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8" if filename.endswith("html") else "text/javascript; charset=utf-8" if filename.endswith("js") else "text/css; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        self.send_json({"error": "not found"}, 404)
+
+    def do_POST(self):  # noqa: N802
+        path = urlsplit(self.path).path
+        try:
+            payload = self._payload()
+            if path == "/api/train/paths":
+                config = build_training_config(payload, "preview")
+                self.send_json({"output_dir": config["output"]["root"]})
+            elif path == "/api/train/validate":
+                self.send_json(MANAGER.validate(payload))
+            elif path == "/api/train/start":
+                self.send_json(MANAGER.start(payload))
+            elif path == "/api/train/stop":
+                self.send_json(MANAGER.stop())
+            else:
+                self.send_json({"error": "not found"}, 404)
+        except Exception as exc:
+            self.send_json({"error": str(exc)}, 400)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Unlearning Toolkit online training server")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8770)
+    args = parser.parse_args(argv)
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    print(f"Unlearning online trainer: http://{args.host}:{args.port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

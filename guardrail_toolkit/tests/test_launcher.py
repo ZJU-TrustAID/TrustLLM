@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.request import ProxyHandler, build_opener
 
 import pytest
 
@@ -14,6 +15,8 @@ from guardrail_toolkit.launcher import build_commands, qwen_env
 
 
 FAKE_SERVICE = '''
+import json
+import os
 import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -35,7 +38,11 @@ if Path(name + ".fail").exists():
 worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
 Path(name + ".worker").write_text(str(worker.pid))
 
+owned_vllm = None
+
 def stop(signum, frame):
+    if owned_vllm is not None:
+        owned_vllm.__exit__()
     worker.wait(timeout=3)
     Path(name + ".stopped").touch()
     sys.exit(0)
@@ -44,6 +51,14 @@ signal.signal(signal.SIGTERM, stop)
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        global owned_vllm
+        if self.path == "/generate" and name == "guard":
+            from guardrail_toolkit.vllm_process import VllmProcess
+            config = json.loads(os.environ["GUARDRAIL_MANAGED_QWEN"])
+            owned_vllm = VllmProcess("test", config["port"], 0.45,
+                command=config["command"], cwd=config["cwd"],
+                pid_file=config["pid_file"], reuse_existing=False)
+            owned_vllm.__enter__()
         self.send_response(503 if Path(name + ".unready").exists() else 200)
         self.end_headers()
     def log_message(self, *args):
@@ -160,53 +175,49 @@ def test_hugging_face_ids_are_passed_unchanged_without_local_weights(setup):
 
 
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
-def test_both_services_stop_with_launcher(setup, launch, sig):
+def test_only_web_starts_and_stops_with_launcher(setup, launch, sig):
     root, _ = setup
     process = launch()
     eventually(lambda: (root / "guard.worker").exists())
     process.send_signal(sig)
     output, _ = process.communicate(timeout=15)
     assert process.returncode == 0, output
-    assert (root / "qwen.stopped").exists()
+    assert not (root / "qwen.started").exists()
     assert (root / "guard.stopped").exists()
-    for name in ("guard", "qwen"):
+    for name in ("guard",):
         with pytest.raises(ProcessLookupError):
             os.kill(int((root / f"{name}.worker").read_text()), 0)
 
 
-@pytest.mark.parametrize("failed", ["qwen", "guard"])
-def test_failed_start_cleans_up_other_service(setup, launch, failed):
+def test_failed_web_start_does_not_launch_qwen(setup, launch):
     root, _ = setup
-    (root / f"{failed}.fail").touch()
+    (root / "guard.fail").touch()
     process = launch()
     output, _ = process.communicate(timeout=15)
     assert process.returncode == 1, output
-    assert f"{failed} 已退出" in output
-    if failed == "qwen":
-        assert not (root / "guard.started").exists()
-    else:
-        assert (root / "qwen.stopped").exists()
+    assert "guard 已退出" in output
+    assert not (root / "qwen.started").exists()
 
 
-def test_waits_for_qwen_and_times_out_without_starting_guard(setup, launch):
+def test_web_readiness_timeout_cleans_up_without_loading_models(setup, launch):
     root, config = setup
     config["startup_timeout"] = 0.5
-    (root / "qwen.unready").touch()
+    (root / "guard.unready").touch()
     process = launch()
     output, _ = process.communicate(timeout=15)
     assert process.returncode == 1 and "超时" in output
-    assert not (root / "guard.started").exists()
-    assert (root / "qwen.stopped").exists()
+    assert not (root / "qwen.started").exists()
+    assert (root / "guard.stopped").exists()
 
 
-def test_runtime_exit_stops_other_service(setup, launch):
+def test_web_crash_does_not_start_qwen(setup, launch):
     root, _ = setup
     process = launch()
     eventually(lambda: (root / "guard.worker").exists())
     (root / "guard.crash").touch()
     output, _ = process.communicate(timeout=15)
     assert process.returncode == 1 and "guard 已退出" in output
-    assert (root / "qwen.stopped").exists()
+    assert not (root / "qwen.started").exists()
 
 
 def test_occupied_port_prevents_starting_models(setup, launch):
@@ -244,3 +255,46 @@ def test_local_config_takes_precedence(setup, launch):
     output, _ = process.communicate(timeout=10)
     assert process.returncode == 1 and "startup_timeout" in output
     assert not (root / "qwen.started").exists()
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_launcher_cleans_lazily_started_qwen_even_after_web_crash(setup, launch, crash):
+    from test_vllm_process import alive
+    root, config = setup
+    process = launch()
+    opener = build_opener(ProxyHandler({}))
+    def ready():
+        try:
+            with opener.open(f"http://127.0.0.1:{config['web']['port']}/health", timeout=1):
+                return True
+        except OSError:
+            return False
+    eventually(ready)
+    assert not (root / "qwen.started").exists()
+    with opener.open(f"http://127.0.0.1:{config['web']['port']}/generate", timeout=10):
+        pass
+    child_pid = int((root / "qwen.worker").read_text())
+    assert alive(child_pid)
+    if crash:
+        (root / "guard.crash").touch()
+    else:
+        process.send_signal(signal.SIGTERM)
+    output, _ = process.communicate(timeout=15)
+    assert process.returncode == (1 if crash else 0), output
+    eventually(lambda: not alive(child_pid), timeout=5)
+    assert not list((root / "runs").glob("lifecycle-*/qwen.pid"))
+
+
+def test_idle_config_defaults_and_overrides(setup):
+    root, config = setup
+    _, guard = build_commands(config, root)
+    assert guard[guard.index("--idle-unload-minutes") + 1] == "30"
+    assert guard[guard.index("--qwen-idle-unload-minutes") + 1] == "15"
+    config["guard"]["idle_unload_minutes"] = 0
+    config["qwen"]["idle_unload_minutes"] = 0.5
+    _, guard = build_commands(config, root)
+    assert guard[guard.index("--idle-unload-minutes") + 1] == "0"
+    assert guard[guard.index("--qwen-idle-unload-minutes") + 1] == "0.5"
+    config["guard"]["idle_unload_minutes"] = -1
+    with pytest.raises(ValueError, match="idle_unload_minutes"):
+        build_commands(config, root)

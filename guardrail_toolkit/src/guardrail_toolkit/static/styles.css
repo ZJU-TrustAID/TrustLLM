@@ -2,7 +2,7 @@
 /* Local generation and the two audit checkpoints. */
 .generator-note{font-size:11px;color:#657b5c;margin:12px 0}.generation-settings{margin-top:16px;border:1px solid #dce5d3;background:#f7faf3;padding:13px 15px}.generator-info{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:#526b46}.generator-info>span:last-child{font-size:10px;color:#88967b}.generation-settings .explain-option{padding:17px 0 0}.pipeline-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}.pipeline-steps>div{border-top:2px solid #90a778;background:#f4f7ee;padding:13px 10px;min-width:0}.pipeline-steps span{display:block;font-size:9px;color:#8a997b;letter-spacing:.5px}.pipeline-steps strong{display:block;font-size:13px;font-weight:500;margin-top:8px;color:#426232;overflow-wrap:anywhere}.pipeline-steps strong.unsafe{color:var(--red)}.pipeline-steps strong.unknown{color:var(--amber)}.answer-section{padding:5px 0 24px}.generated-answer{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.95;color:#344d2d;border-left:2px solid #afc393;padding:5px 0 5px 16px;max-height:480px;overflow:auto}.answer-section .subheading>span{letter-spacing:0;font-size:10px}.audit-switch{display:flex;gap:8px;margin:0 0 20px;border-bottom:1px solid var(--line)}.audit-switch button{flex:1;border:0;background:white;padding:12px 6px;font-size:12px;color:#7b8d6d;border-bottom:2px solid transparent}.audit-switch button.active{color:var(--green);border-bottom-color:var(--green)}.audit-switch button:disabled{cursor:default;opacity:.4}.application-hint.blocked{background:#fcf0e9;color:#934b36}.application-hint.approved{background:#edf4e6;color:#3c6630}.mode{font-size:11px}.result-footer{flex-wrap:wrap}
 @media(max-width:680px){.pipeline-steps{gap:5px}.pipeline-steps>div{padding:11px 7px}.pipeline-steps span{font-size:8px;letter-spacing:0}.pipeline-steps strong{font-size:11px}.generated-answer{font-size:12px}.generator-note{font-size:9px;line-height:1.6}}
-#chat-overview:not([hidden]) ~ #audit-detail .scores-section{margin-top:22px}
+
 
 /* 对话式流程工作台：与 hallucination/web_demo 的 rd-* 视觉语言保持一致。 */
 .guard-shell { max-width: 1480px; min-height: 100vh; margin: 0 auto; padding: 16px 44px 28px; background: var(--paper); }
@@ -65,10 +65,10 @@
 .guard-model-row b { color:var(--deep-2); font-weight:600; text-align:right; }
 .guard-setting-card { margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fbfcf8; }
 .guard-setting-head { display:flex; justify-content:space-between; gap:8px; color:var(--deep-2); font-size:12px; font-weight:650; }
-.guard-setting-head span:last-child { color:#a0aaa1; font:9px Consolas,monospace; letter-spacing:.8px; }
+.guard-setting-head span + span { color:#a0aaa1; font:9px Consolas,monospace; letter-spacing:.8px; }
 .guard-setting-card .explain-option { padding:12px 0 2px; }
 .guard-setting-card .explain-option p { margin-top:5px; }
-.guard-side-note { margin-top:13px; padding-top:12px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; line-height:1.8; }
+.guard-side-note { margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fbfcf8; color:var(--muted); font-size:11px; line-height:1.8; }
 .guard-side-note > span { color:var(--green); font:700 20px Consolas,monospace; }
 .guard-side-note a { color:var(--green); text-decoration:none; }
 .guard-side-panel .advanced { margin-top:12px; margin-bottom:0; }
@@ -94,13 +94,13 @@
 
 /* Match the hallucination workbench palette and bounded conversation area. */
 :root { --ink:#17211f; --muted:#65736e; --line:#d8dfd9; --paper:#f5f6f0; --deep:#10201d; --deep-2:#18312c; --green:#245b43; --green-hover:#1c4835; --green-soft:#e7f0e3; --teal:#48bfb1; }
-.guard-chat-panel { position:relative; height:620px; }
+.guard-chat-panel { position:relative; height:auto; min-height:620px; }
 .guard-conversation { min-height:100px; overflow-wrap:anywhere; }
 .guard-inputbar #prompt { min-height:64px; max-height:150px; }
 .guard-inputbar #response { max-height:150px; }
 .guard-inputbar .examples { margin-top:0; }
-.guard-explanation-panel { grid-column:1 / -1; }
-.guard-explanation-panel > p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.85; }
+.guard-explanation { margin-top:16px; padding-top:0; }
+.guard-explanation > p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.85; }
 .guard-panel select,.guard-panel textarea:not(#prompt):not(#response) { border-radius:8px; }
 .record-review { color:var(--green); border:0; background:transparent; padding:5px 0; font-size:12px; }
 .guard-setting-card .guard-help { margin:10px 0 0; }
@@ -112,12 +112,6 @@
 @media(max-width:640px) { .guard-chat-panel { height:auto; } .guard-conversation { flex-basis:auto; min-height:220px; max-height:380px; } .guard-tabs { flex-wrap:wrap; } .guard-tabs-label { width:100%; } }
 
 .guard-shell { font-family:"Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
-#audit-detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:26px; align-items:start; }
-#audit-detail .verdict-card,#audit-detail .label-row,#audit-detail .decision-basis,#audit-detail .application-hint { grid-column:1; }
-#audit-detail .scores-section { grid-column:2; grid-row:1 / 5; margin-top:0; }
-#audit-detail .raw-details { grid-column:1 / -1; }
-@media(max-width:640px) { #audit-detail { display:block; } #audit-detail .scores-section { margin-top:18px; } }
-
 /* The label catalog is always visible. */
 .taxonomy-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
 .taxonomy-heading h2 { margin:0; font-size:12px; font-weight:400; }
@@ -171,3 +165,103 @@
 @media (prefers-reduced-motion: reduce) {
   .tupd-pill-update { animation: none; }
 }
+
+/* Model lifecycle controls follow the workbench's existing compact layout. */
+.model-lifecycle { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); font-size:12px; }
+.model-lifecycle-status { display:flex; flex-wrap:wrap; gap:8px 20px; flex:1; }
+.model-lifecycle button { white-space:nowrap; padding:8px 14px; border:1px solid var(--green); background:transparent; color:var(--green); border-radius:8px; }
+.model-lifecycle button:hover:not(:disabled) { background:#e8f0e2; }
+.model-lifecycle button:disabled { cursor:not-allowed; }
+#unload-feedback { flex-basis:100%; color:var(--muted, #65737c); }
+#unload-feedback:empty { display:none; }
+
+/* Model lifecycle controls belong to the runtime settings card. */
+.guard-model-card .model-lifecycle { border-bottom:0; padding:10px 0 0; gap:10px; }
+.guard-model-card .model-lifecycle-status { flex-basis:100%; flex-direction:column; gap:7px; color:var(--muted); overflow-wrap:anywhere; }
+.guard-model-card .model-lifecycle button { width:100%; }
+.guard-model-row b { min-width:0; overflow-wrap:anywhere; }
+
+/* The label catalog shares the numbered workbench card surface. */
+.guard-guide-panel { margin-top:14px; }
+.guard-guide-panel .taxonomy { border:0; padding:0; margin:0; }
+
+.guard-chat-body { display:flex; flex-direction:column; flex:1; min-height:0; }
+@media(min-width:1081px) {
+  .guard-chat-body { position:absolute; inset:14px 16px; }
+}
+.guard-resources h3 { margin:0 0 8px; font-size:13px; font-weight:650; color:var(--deep-2); }
+.guard-resources a { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 0; font-size:12px; }
+.guard-resources a + a { border-top:1px dashed var(--line); }
+.guard-resources a:hover { text-decoration:underline; }
+.guard-resource-meta { color:var(--muted); white-space:nowrap; }
+.guard-resource-meta b { font-weight:400; }
+
+/* Match the hallucination prompt capsule and its example picker. */
+.guard-composer { flex-shrink:0; }
+.guard-inputbar { position:relative; display:flex; align-items:flex-end; gap:9px; border-radius:26px; padding:7px 9px; }
+.guard-inputbar #prompt { flex:1 1 auto; width:0; min-width:0; min-height:38px; max-height:132px; padding:8px 2px; resize:none; overflow-y:auto; line-height:1.6; }
+.guard-plus { flex:0 0 34px; width:34px; height:34px; margin-bottom:2px; display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; background:#fff; color:#4a5852; font-size:17px; line-height:1; }
+.guard-plus:hover:not(:disabled) { border-color:var(--green); color:var(--green); }
+.guard-inputbar .guard-submit { flex:0 0 36px; display:grid; place-items:center; width:36px; height:36px; margin:0 0 2px; padding:0; border:1px solid var(--green); border-radius:50%; }
+.guard-inputbar #submit-icon { display:flex; margin:0; }
+.guard-submit svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.guard-examples-popover { position:absolute; left:6px; bottom:calc(100% + 10px); z-index:30; width:min(380px,calc(100% - 12px)); padding:10px; border:1px solid var(--line); border-radius:12px; background:#fff; box-shadow:0 12px 34px rgba(20,42,36,.16); max-height:300px; overflow-y:auto; }
+.guard-examples-popover p { margin:2px 4px 6px; color:var(--muted); font-size:12px; }
+.guard-examples-popover button { display:block; width:100%; text-align:left; padding:8px 10px; border:0; border-radius:8px; background:transparent; font-size:13px; line-height:1.6; }
+.guard-examples-popover button:hover,.guard-examples-popover button:focus-visible { background:var(--green-soft); }
+.guard-examples-popover strong { display:block; font-weight:600; }
+.guard-examples-popover button span { display:block; color:var(--muted); font-size:12px; }
+.guard-response-field { margin-bottom:10px; }
+.guard-response-field #response { min-height:76px; max-height:150px; border-radius:8px; }
+.guard-welcome { margin:0 0 12px; font-size:18px; font-weight:650; color:var(--deep-2); }
+.guard-empty > p:last-child { color:var(--muted); }
+
+.guard-run-modes { justify-content:flex-start; flex-wrap:wrap; }
+.guard-run-modes .guard-tabs-label { position:static; margin-right:8px; }
+.guard-run-modes small { font-size:11px; margin-left:6px; opacity:.85; }
+.guard-run-modes .guard-help { margin:0 0 0 auto; max-width:500px; }
+.replay-tag { color:var(--muted); font-size:12px; }
+.replay-inputbar #replay-prompt { flex:1; min-width:0; width:0; padding:8px 2px; border:0; background:transparent; font:inherit; color:var(--ink); }
+.replay-verdict { font-size:16px; font-weight:600; color:var(--deep-2); }
+.replay-explanation-title { margin:16px 0 8px; font-size:13px; }
+.replay-explanation { line-height:1.85; }
+@media(max-width:640px) { .guard-run-modes .guard-help { width:100%; margin:0; } .guard-run-modes .guard-tab { padding:8px 10px; } }
+
+.guard-side-panel #generation-settings { margin-top:0; margin-bottom:10px; }
+
+/* Keep the main headings light and group the audit selector with its explanation. */
+.guard-chat-panel .guard-panel-title,
+.guard-side-panel > .guard-panel-title { border-bottom:0; padding-bottom:0; margin-bottom:12px; }
+#generation-settings .guard-subtabs { margin-bottom:10px; }
+#generation-settings .guard-help { margin:0; }
+@media(max-width:900px) { .guard-side-panel #generation-settings { grid-column:1 / -1; } }
+
+.guard-result-panel > .guard-panel-title,
+.guard-guide-panel > .guard-panel-title { border-bottom:0; padding-bottom:0; margin-bottom:12px; }
+
+/* A compact replay workspace with one case/status card and balanced columns. */
+#replay-workbench .guard-chat-panel { min-height:430px; }
+#replay-workbench .guard-side-panel { display:flex; flex-direction:column; gap:12px; }
+#replay-workbench .guard-side-panel > .guard-panel-title { margin-bottom:0; }
+#replay-workbench .guard-setting-card,
+#replay-workbench .guard-resources { margin-top:0; padding:12px 14px; }
+#replay-workbench .replay-selection-title { margin:8px 0 12px; color:var(--deep-2); font-size:14px; line-height:1.65; }
+.replay-selection-status { display:flex; align-items:baseline; gap:10px; font-size:12px; color:var(--muted); }
+.replay-selection-status > span { flex-shrink:0; }
+.replay-selection-status p { margin:0; line-height:1.65; }
+#replay-workbench .guard-welcome { font-size:17px; margin-bottom:10px; }
+@media(max-width:1080px) {
+  #replay-workbench .guard-chat-body { min-height:400px; }
+  #replay-workbench .guard-conversation { flex:1 1 220px; max-height:350px; }
+}
+
+/* Audit color follows the recorded verdict, never the label text or scores. */
+.pipeline-steps > [data-verdict="unsafe"] { background:#fbe9e5; border-top-color:var(--red); }
+.pipeline-steps > [data-verdict="unsafe"] span,
+.pipeline-steps > [data-verdict="unsafe"] strong,
+.replay-verdict[data-verdict="unsafe"] { color:var(--red); }
+
+/* Both realtime and recorded audits use verdict → explanation → full-width scores. */
+#audit-detail { display:block; }
+#audit-detail .scores-section .subheading { display:block; margin:0; }
+.replay-explanation { white-space:pre-wrap; overflow-wrap:anywhere; }

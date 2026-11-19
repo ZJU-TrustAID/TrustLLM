@@ -35,7 +35,7 @@ class TestConfig(unittest.TestCase):
         # 书稿符号 ↔ 配置项的映射
         self.assertEqual(cfg.memory_strength, 1.0)   # s
         self.assertEqual(cfg.noise, 0.35)            # σ
-        self.assertEqual(cfg.fpr, 0.05)              # α
+        self.assertEqual(cfg.fpr, 0.01)              # α
         self.assertEqual(cfg.n_queries, 200)         # N
         self.assertEqual(cfg.method_cfg("token_statistics")["target_bit"], 1)  # b
 

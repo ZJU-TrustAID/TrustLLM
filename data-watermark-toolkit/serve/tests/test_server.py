@@ -4,7 +4,9 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from html.parser import HTMLParser
 from http.server import ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -140,6 +142,19 @@ def test_health(http):
 
 
 def test_index_and_static(http):
+    class StylesheetLinks(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.hrefs = []
+            self.scripts = []
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "link" and attrs.get("rel") == "stylesheet":
+                self.hrefs.append(attrs["href"])
+            if tag == "script" and attrs.get("src"):
+                self.scripts.append(attrs["src"])
+
     with urllib.request.urlopen(http + "/") as resp:
         html = resp.read().decode("utf-8")
     assert "DataMark · 数据集水印工作台" in html
@@ -147,9 +162,27 @@ def test_index_and_static(http):
     assert 'id="mode-live"' in html and 'aria-controls="live-app"' in html
     assert 'id="preset-app"' in html
     assert 'id="live-app" class="tut-shell" hidden' in html
-    assert 'href="static/styles.css"' in html          # 相对路径资源
-    with urllib.request.urlopen(http + "/static/styles.css") as resp:
-        assert b"--accent" in resp.read()
+    links = StylesheetLinks()
+    links.feed(html)
+    scripts = [urlsplit(src).path for src in links.scripts]
+    assert {"static/results.js", "static/methods.js", "static/app.js", "static/preset.js"} <= set(scripts)
+    assert scripts.index("static/methods.js") < scripts.index("static/app.js")
+    assert scripts.index("static/methods.js") < scripts.index("static/preset.js")
+    assert scripts.index("static/results.js") < scripts.index("static/app.js")
+    assert scripts.index("static/results.js") < scripts.index("static/preset.js")
+    assert all(not urlsplit(src).scheme and not urlsplit(src).netloc for src in links.scripts)
+    stylesheets = {}
+    for href in links.hrefs:
+        parsed = urlsplit(href)
+        assert not parsed.scheme and not parsed.netloc
+        assert parsed.path.startswith("static/")       # 保留 Hub 代理所需的相对路径
+        stylesheets[parsed.path] = href
+    assert {"static/styles.css", "static/preset.css", "static/methods.css"} <= stylesheets.keys()
+    # Fetch the exact URL emitted by the page, including its cache query.
+    with urllib.request.urlopen(http + "/" + stylesheets["static/styles.css"]) as resp:
+        css = resp.read()
+        assert css == (srv.STATIC / "styles.css").read_bytes()
+        assert b"--green:" in css
     status, _ = _get(http, "/static/nope.js")
     assert status == 404
 

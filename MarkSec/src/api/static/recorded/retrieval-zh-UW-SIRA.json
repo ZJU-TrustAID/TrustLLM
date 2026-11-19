@@ -1,0 +1,1299 @@
+{
+  "id": "retrieval-zh-UW-SIRA",
+  "mode": "replay",
+  "title": "检索与事实核验",
+  "description": "Computed by MarkSec for this request.",
+  "prompt": "检索增强生成为什么能减少事实错误？为什么仍然需要核验检索到的资料？",
+  "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
+  "watermark": {
+    "type": "UW",
+    "scheme": "δ-reweight",
+    "context_length": 5,
+    "p_threshold": 0.0005
+  },
+  "attack": {
+    "type": "SIRA",
+    "self_information_threshold": 30,
+    "max_new_tokens": 96
+  },
+  "variants": [
+    {
+      "label": "Watermarked",
+      "description": "Fresh model generation with watermark logits processing.",
+      "text": "检索增强生成（Retrieval-Augmented Generation, RAG）是一种结合了检索和生成能力的语言模型方法。这种方法对减少事实错误和为何需要核验检索到的资料有其独特的原因：\n\n### 检索增强生成减少事实错误的原因：\n\n1. **增加可信信息来源**：\n   - **RAG技术利用了外部信息源**：通过从数据库、网页等外部资源获取信息，能够提供更丰富、多样的",
+      "tokens": [
+        {
+          "text": "检索",
+          "label": "positive",
+          "token_id": 116928,
+          "position": 0,
+          "evidence": 0.000369981665789048
+        },
+        {
+          "text": "增强",
+          "label": "positive",
+          "token_id": 101138,
+          "position": 1,
+          "evidence": 1.3503088893423512e-05
+        },
+        {
+          "text": "生成",
+          "label": "positive",
+          "token_id": 43959,
+          "position": 2,
+          "evidence": 3.350048591620392e-05
+        },
+        {
+          "text": "（",
+          "label": "positive",
+          "token_id": 9909,
+          "position": 3,
+          "evidence": 0.04441837710668178
+        },
+        {
+          "text": "Ret",
+          "label": "positive",
+          "token_id": 12020,
+          "position": 4,
+          "evidence": 0.025049783423379428
+        },
+        {
+          "text": "rie",
+          "label": "positive",
+          "token_id": 7231,
+          "position": 5,
+          "evidence": 0.00018664293943755346
+        },
+        {
+          "text": "val",
+          "label": "positive",
+          "token_id": 831,
+          "position": 6,
+          "evidence": 2.8243385473306155e-05
+        },
+        {
+          "text": "-Aug",
+          "label": "positive",
+          "token_id": 61635,
+          "position": 7,
+          "evidence": 0.00435490935501973
+        },
+        {
+          "text": "mented",
+          "label": "positive",
+          "token_id": 26980,
+          "position": 8,
+          "evidence": 5.153821418206354e-06
+        },
+        {
+          "text": " Generation",
+          "label": "positive",
+          "token_id": 23470,
+          "position": 9,
+          "evidence": 0.00035987518957051424
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 10,
+          "evidence": 0.18093505929177858
+        },
+        {
+          "text": " R",
+          "label": "positive",
+          "token_id": 431,
+          "position": 11,
+          "evidence": 0.021472614805221873
+        },
+        {
+          "text": "AG",
+          "label": "positive",
+          "token_id": 1890,
+          "position": 12,
+          "evidence": 0.0002540749216364704
+        },
+        {
+          "text": "）",
+          "label": "positive",
+          "token_id": 7552,
+          "position": 13,
+          "evidence": 0.0005989099815675373
+        },
+        {
+          "text": "是一种",
+          "label": "positive",
+          "token_id": 101158,
+          "position": 14,
+          "evidence": 0.11043765622745699
+        },
+        {
+          "text": "结合",
+          "label": "positive",
+          "token_id": 100374,
+          "position": 15,
+          "evidence": 0.13712506618784398
+        },
+        {
+          "text": "了",
+          "label": "positive",
+          "token_id": 34187,
+          "position": 16,
+          "evidence": 0.5366368742096004
+        },
+        {
+          "text": "检索",
+          "label": "positive",
+          "token_id": 116928,
+          "position": 17,
+          "evidence": 0.07010871753703753
+        },
+        {
+          "text": "和",
+          "label": "positive",
+          "token_id": 33108,
+          "position": 18,
+          "evidence": 0.16273994189856222
+        },
+        {
+          "text": "生成",
+          "label": "positive",
+          "token_id": 43959,
+          "position": 19,
+          "evidence": 0.0011565992288639316
+        },
+        {
+          "text": "能力",
+          "label": "negative",
+          "token_id": 99788,
+          "position": 20,
+          "evidence": -2.0942668940852864
+        },
+        {
+          "text": "的语言",
+          "label": "positive",
+          "token_id": 109824,
+          "position": 21,
+          "evidence": 3.6623155007943113
+        },
+        {
+          "text": "模型",
+          "label": "positive",
+          "token_id": 104949,
+          "position": 22,
+          "evidence": 0.01706731919669615
+        },
+        {
+          "text": "方法",
+          "label": "positive",
+          "token_id": 39907,
+          "position": 23,
+          "evidence": 1.740581864050853
+        },
+        {
+          "text": "。",
+          "label": "positive",
+          "token_id": 1773,
+          "position": 24,
+          "evidence": 0.3459440509076294
+        },
+        {
+          "text": "这种方法",
+          "label": "positive",
+          "token_id": 115195,
+          "position": 25,
+          "evidence": 1.185114087011938
+        },
+        {
+          "text": "对",
+          "label": "negative",
+          "token_id": 32664,
+          "position": 26,
+          "evidence": -2.11714857719763
+        },
+        {
+          "text": "减少",
+          "label": "positive",
+          "token_id": 101940,
+          "position": 27,
+          "evidence": 0.046029581737792445
+        },
+        {
+          "text": "事实",
+          "label": "positive",
+          "token_id": 101349,
+          "position": 28,
+          "evidence": 0.019844504673009675
+        },
+        {
+          "text": "错误",
+          "label": "positive",
+          "token_id": 32100,
+          "position": 29,
+          "evidence": 0.0025105287665868298
+        },
+        {
+          "text": "和",
+          "label": "positive",
+          "token_id": 33108,
+          "position": 30,
+          "evidence": 0.8758344004499617
+        },
+        {
+          "text": "为何",
+          "label": "positive",
+          "token_id": 104499,
+          "position": 31,
+          "evidence": 4.524979057254957
+        },
+        {
+          "text": "需要",
+          "label": "positive",
+          "token_id": 85106,
+          "position": 32,
+          "evidence": 1.731079603016252
+        },
+        {
+          "text": "核",
+          "label": "positive",
+          "token_id": 71137,
+          "position": 33,
+          "evidence": 0.04984765240831426
+        },
+        {
+          "text": "验",
+          "label": "positive",
+          "token_id": 41362,
+          "position": 34,
+          "evidence": 0.0005114353655715495
+        },
+        {
+          "text": "检索",
+          "label": "positive",
+          "token_id": 116928,
+          "position": 35,
+          "evidence": 0.0022790395705722024
+        },
+        {
+          "text": "到",
+          "label": "positive",
+          "token_id": 26939,
+          "position": 36,
+          "evidence": 0.009531890679573626
+        },
+        {
+          "text": "的",
+          "label": "positive",
+          "token_id": 9370,
+          "position": 37,
+          "evidence": 0.027874794385384802
+        },
+        {
+          "text": "资料",
+          "label": "positive",
+          "token_id": 101111,
+          "position": 38,
+          "evidence": 0.0002070574731040598
+        },
+        {
+          "text": "有",
+          "label": "positive",
+          "token_id": 18830,
+          "position": 39,
+          "evidence": 1.1970712952352147
+        },
+        {
+          "text": "其",
+          "label": "positive",
+          "token_id": 41146,
+          "position": 40,
+          "evidence": 2.1773100509890946
+        },
+        {
+          "text": "独特",
+          "label": "positive",
+          "token_id": 101442,
+          "position": 41,
+          "evidence": 0.6807414548704882
+        },
+        {
+          "text": "的原因",
+          "label": "positive",
+          "token_id": 104249,
+          "position": 42,
+          "evidence": 2.3978247560338404
+        },
+        {
+          "text": "：\n\n",
+          "label": "positive",
+          "token_id": 48443,
+          "position": 43,
+          "evidence": 1.3264987991874633
+        },
+        {
+          "text": "###",
+          "label": "positive",
+          "token_id": 14374,
+          "position": 44,
+          "evidence": 0.22308941204092847
+        },
+        {
+          "text": " 检",
+          "label": "negative",
+          "token_id": 6567,
+          "position": 45,
+          "evidence": -2.0164674687738753
+        },
+        {
+          "text": "",
+          "label": "positive",
+          "token_id": 96,
+          "position": 46,
+          "evidence": 0.0024515766423558313
+        },
+        {
+          "text": "",
+          "label": "positive",
+          "token_id": 222,
+          "position": 47,
+          "evidence": 2.7418745682099578e-05
+        },
+        {
+          "text": "索",
+          "label": "positive",
+          "token_id": 50984,
+          "position": 48,
+          "evidence": 0.0036083669874362114
+        },
+        {
+          "text": "增强",
+          "label": "positive",
+          "token_id": 101138,
+          "position": 49,
+          "evidence": 6.246675363680773e-05
+        },
+        {
+          "text": "生成",
+          "label": "positive",
+          "token_id": 43959,
+          "position": 50,
+          "evidence": 0.0001581872637311826
+        },
+        {
+          "text": "减少",
+          "label": "positive",
+          "token_id": 101940,
+          "position": 51,
+          "evidence": 0.28019752245095497
+        },
+        {
+          "text": "事实",
+          "label": "positive",
+          "token_id": 101349,
+          "position": 52,
+          "evidence": 2.0409344851296313e-05
+        },
+        {
+          "text": "错误",
+          "label": "positive",
+          "token_id": 32100,
+          "position": 53,
+          "evidence": 4.638437648437536e-06
+        },
+        {
+          "text": "的原因",
+          "label": "positive",
+          "token_id": 104249,
+          "position": 54,
+          "evidence": 0.02204200896118237
+        },
+        {
+          "text": "：\n\n",
+          "label": "positive",
+          "token_id": 48443,
+          "position": 55,
+          "evidence": 0.6667446890952418
+        },
+        {
+          "text": "1",
+          "label": "positive",
+          "token_id": 16,
+          "position": 56,
+          "evidence": 0.00035430637435786494
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 57,
+          "evidence": 1.0307607380657457e-07
+        },
+        {
+          "text": " **",
+          "label": "positive",
+          "token_id": 3070,
+          "position": 58,
+          "evidence": 3.772680964543319e-05
+        },
+        {
+          "text": "增加",
+          "label": "negative",
+          "token_id": 100649,
+          "position": 59,
+          "evidence": -2.1262672120992048
+        },
+        {
+          "text": "可信",
+          "label": "positive",
+          "token_id": 113546,
+          "position": 60,
+          "evidence": 4.546933902287405
+        },
+        {
+          "text": "信息",
+          "label": "positive",
+          "token_id": 27369,
+          "position": 61,
+          "evidence": 0.7686278143130368
+        },
+        {
+          "text": "来源",
+          "label": "positive",
+          "token_id": 89161,
+          "position": 62,
+          "evidence": 1.301436081777407
+        },
+        {
+          "text": "**",
+          "label": "positive",
+          "token_id": 334,
+          "position": 63,
+          "evidence": 0.085268062209097
+        },
+        {
+          "text": "：\n",
+          "label": "positive",
+          "token_id": 28311,
+          "position": 64,
+          "evidence": 2.2364292805047903
+        },
+        {
+          "text": "  ",
+          "label": "positive",
+          "token_id": 256,
+          "position": 65,
+          "evidence": 0.09857503365899978
+        },
+        {
+          "text": " -",
+          "label": "positive",
+          "token_id": 481,
+          "position": 66,
+          "evidence": 0.11969926990933304
+        },
+        {
+          "text": " **",
+          "label": "negative",
+          "token_id": 3070,
+          "position": 67,
+          "evidence": -2.0758940233390226
+        },
+        {
+          "text": "R",
+          "label": "positive",
+          "token_id": 49,
+          "position": 68,
+          "evidence": 1.9081657396193554
+        },
+        {
+          "text": "AG",
+          "label": "positive",
+          "token_id": 1890,
+          "position": 69,
+          "evidence": 8.060990906216018e-05
+        },
+        {
+          "text": "技术",
+          "label": "negative",
+          "token_id": 99361,
+          "position": 70,
+          "evidence": -2.061519270782877
+        },
+        {
+          "text": "利用",
+          "label": "negative",
+          "token_id": 100152,
+          "position": 71,
+          "evidence": -2.1226607548415495
+        },
+        {
+          "text": "了",
+          "label": "positive",
+          "token_id": 34187,
+          "position": 72,
+          "evidence": 1.0336389190644049
+        },
+        {
+          "text": "外部",
+          "label": "negative",
+          "token_id": 105413,
+          "position": 73,
+          "evidence": -2.093353874036342
+        },
+        {
+          "text": "信息",
+          "label": "positive",
+          "token_id": 27369,
+          "position": 74,
+          "evidence": 2.288235056329937
+        },
+        {
+          "text": "源",
+          "label": "positive",
+          "token_id": 37984,
+          "position": 75,
+          "evidence": 0.15751988838649778
+        },
+        {
+          "text": "**",
+          "label": "positive",
+          "token_id": 334,
+          "position": 76,
+          "evidence": 0.04710330355033578
+        },
+        {
+          "text": "：",
+          "label": "positive",
+          "token_id": 5122,
+          "position": 77,
+          "evidence": 1.3220904804882125
+        },
+        {
+          "text": "通过",
+          "label": "positive",
+          "token_id": 67338,
+          "position": 78,
+          "evidence": 0.9213645251789351
+        },
+        {
+          "text": "从",
+          "label": "positive",
+          "token_id": 45181,
+          "position": 79,
+          "evidence": 2.1905213676416406
+        },
+        {
+          "text": "数据库",
+          "label": "negative",
+          "token_id": 74393,
+          "position": 80,
+          "evidence": -2.126471268686702
+        },
+        {
+          "text": "、",
+          "label": "positive",
+          "token_id": 5373,
+          "position": 81,
+          "evidence": 0.0976976227532028
+        },
+        {
+          "text": "网页",
+          "label": "positive",
+          "token_id": 106384,
+          "position": 82,
+          "evidence": 1.6738289764688135
+        },
+        {
+          "text": "等",
+          "label": "negative",
+          "token_id": 49567,
+          "position": 83,
+          "evidence": -2.0766402207489416
+        },
+        {
+          "text": "外部",
+          "label": "positive",
+          "token_id": 105413,
+          "position": 84,
+          "evidence": 0.5842200683466958
+        },
+        {
+          "text": "资源",
+          "label": "positive",
+          "token_id": 85329,
+          "position": 85,
+          "evidence": 1.1733133373326154
+        },
+        {
+          "text": "获取",
+          "label": "negative",
+          "token_id": 45912,
+          "position": 86,
+          "evidence": -2.113124328336216
+        },
+        {
+          "text": "信息",
+          "label": "positive",
+          "token_id": 27369,
+          "position": 87,
+          "evidence": 0.302517365248917
+        },
+        {
+          "text": "，",
+          "label": "positive",
+          "token_id": 3837,
+          "position": 88,
+          "evidence": 0.07279044803771595
+        },
+        {
+          "text": "能够",
+          "label": "negative",
+          "token_id": 100006,
+          "position": 89,
+          "evidence": -2.125558959059801
+        },
+        {
+          "text": "提供",
+          "label": "positive",
+          "token_id": 99553,
+          "position": 90,
+          "evidence": 0.8017573177932567
+        },
+        {
+          "text": "更",
+          "label": "positive",
+          "token_id": 33126,
+          "position": 91,
+          "evidence": 1.0239334763949988
+        },
+        {
+          "text": "丰富",
+          "label": "positive",
+          "token_id": 100733,
+          "position": 92,
+          "evidence": 1.1721061114397262
+        },
+        {
+          "text": "、",
+          "label": "positive",
+          "token_id": 5373,
+          "position": 93,
+          "evidence": 0.536264610315927
+        },
+        {
+          "text": "多",
+          "label": "negative",
+          "token_id": 42140,
+          "position": 94,
+          "evidence": -2.053018277513667
+        },
+        {
+          "text": "样的",
+          "label": "positive",
+          "token_id": 100535,
+          "position": 95,
+          "evidence": 0.15434949274569654
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": null,
+        "score_value": 23.932160073998375,
+        "score_kind": "sum",
+        "green_fraction": null,
+        "positive_fraction": 0.8645833333333334,
+        "mean_g": null,
+        "p_value": 4.0401262801043536e-11,
+        "p_threshold": 0.0005,
+        "num_scored_tokens": 96,
+        "is_watermarked": true,
+        "threshold": 7.600902459542082,
+        "reason": null
+      }
+    },
+    {
+      "label": "Attacked",
+      "description": "SIRA 自信息分析与两阶段改写（共享生成模型）。",
+      "text": "检索增强生成（RAG）是一种结合了检索和生成功能的语言模型策略。这种模式在降低事实性错误方面具有特定的优势：\n\n1. **扩展可靠数据来源**：\n   - RAG系统依赖于外部知识库，如数据库和网站等，可以提供更为全面且多样化的信息，从而提升内容的准确性。",
+      "tokens": [
+        {
+          "text": "检索",
+          "label": "positive",
+          "token_id": 116928,
+          "position": 0,
+          "evidence": 0.00035997831617642277
+        },
+        {
+          "text": "增强",
+          "label": "positive",
+          "token_id": 101138,
+          "position": 1,
+          "evidence": 1.6080042474213886e-05
+        },
+        {
+          "text": "生成",
+          "label": "positive",
+          "token_id": 43959,
+          "position": 2,
+          "evidence": 2.8243385473306155e-05
+        },
+        {
+          "text": "（",
+          "label": "positive",
+          "token_id": 9909,
+          "position": 3,
+          "evidence": 0.041799098631083595
+        },
+        {
+          "text": "R",
+          "label": "negative",
+          "token_id": 49,
+          "position": 4,
+          "evidence": -2.003780586523055
+        },
+        {
+          "text": "AG",
+          "label": "positive",
+          "token_id": 1890,
+          "position": 5,
+          "evidence": 0.26357358627392746
+        },
+        {
+          "text": "）",
+          "label": "negative",
+          "token_id": 7552,
+          "position": 6,
+          "evidence": -2.0590352057452757
+        },
+        {
+          "text": "是一种",
+          "label": "positive",
+          "token_id": 101158,
+          "position": 7,
+          "evidence": 0.18687780659326647
+        },
+        {
+          "text": "结合",
+          "label": "positive",
+          "token_id": 100374,
+          "position": 8,
+          "evidence": 0.14325438967023693
+        },
+        {
+          "text": "了",
+          "label": "positive",
+          "token_id": 34187,
+          "position": 9,
+          "evidence": 0.12010024417680465
+        },
+        {
+          "text": "检索",
+          "label": "positive",
+          "token_id": 116928,
+          "position": 10,
+          "evidence": 0.5997707713059907
+        },
+        {
+          "text": "和",
+          "label": "positive",
+          "token_id": 33108,
+          "position": 11,
+          "evidence": 0.26105799791897705
+        },
+        {
+          "text": "生",
+          "label": "negative",
+          "token_id": 21287,
+          "position": 12,
+          "evidence": -2.0001420671360344
+        },
+        {
+          "text": "成功",
+          "label": "positive",
+          "token_id": 19108,
+          "position": 13,
+          "evidence": 0.0005872529746489548
+        },
+        {
+          "text": "能",
+          "label": "positive",
+          "token_id": 26232,
+          "position": 14,
+          "evidence": 0.0006825776467948003
+        },
+        {
+          "text": "的语言",
+          "label": "negative",
+          "token_id": 109824,
+          "position": 15,
+          "evidence": -2.068038707282912
+        },
+        {
+          "text": "模型",
+          "label": "positive",
+          "token_id": 104949,
+          "position": 16,
+          "evidence": 0.08739854032854537
+        },
+        {
+          "text": "策略",
+          "label": "negative",
+          "token_id": 104238,
+          "position": 17,
+          "evidence": -2.0121323557290856
+        },
+        {
+          "text": "。",
+          "label": "positive",
+          "token_id": 1773,
+          "position": 18,
+          "evidence": 0.7586091855755045
+        },
+        {
+          "text": "这种",
+          "label": "negative",
+          "token_id": 100137,
+          "position": 19,
+          "evidence": -2.1166537626170396
+        },
+        {
+          "text": "模式",
+          "label": "negative",
+          "token_id": 100144,
+          "position": 20,
+          "evidence": -2.121436745103641
+        },
+        {
+          "text": "在",
+          "label": "negative",
+          "token_id": 18493,
+          "position": 21,
+          "evidence": -2.1052478972359694
+        },
+        {
+          "text": "降低",
+          "label": "negative",
+          "token_id": 101134,
+          "position": 22,
+          "evidence": -2.1105228722728215
+        },
+        {
+          "text": "事实",
+          "label": "positive",
+          "token_id": 101349,
+          "position": 23,
+          "evidence": 0.10637026941910521
+        },
+        {
+          "text": "性",
+          "label": "negative",
+          "token_id": 33071,
+          "position": 24,
+          "evidence": -2.0009265775194374
+        },
+        {
+          "text": "错误",
+          "label": "positive",
+          "token_id": 32100,
+          "position": 25,
+          "evidence": 0.00038875120494491234
+        },
+        {
+          "text": "方面",
+          "label": "positive",
+          "token_id": 99522,
+          "position": 26,
+          "evidence": 0.05232193094977353
+        },
+        {
+          "text": "具有",
+          "label": "negative",
+          "token_id": 100629,
+          "position": 27,
+          "evidence": -2.125198081472915
+        },
+        {
+          "text": "特定",
+          "label": "negative",
+          "token_id": 105149,
+          "position": 28,
+          "evidence": -2.058879612087035
+        },
+        {
+          "text": "的优势",
+          "label": "positive",
+          "token_id": 105057,
+          "position": 29,
+          "evidence": 0.13820412298092113
+        },
+        {
+          "text": "：\n\n",
+          "label": "negative",
+          "token_id": 48443,
+          "position": 30,
+          "evidence": -2.0033707381091057
+        },
+        {
+          "text": "1",
+          "label": "positive",
+          "token_id": 16,
+          "position": 31,
+          "evidence": 0.1784628705693726
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 32,
+          "evidence": 7.215328205400588e-07
+        },
+        {
+          "text": " **",
+          "label": "positive",
+          "token_id": 3070,
+          "position": 33,
+          "evidence": 0.0036474189971943682
+        },
+        {
+          "text": "扩展",
+          "label": "negative",
+          "token_id": 106375,
+          "position": 34,
+          "evidence": -2.103935169502289
+        },
+        {
+          "text": "可靠",
+          "label": "negative",
+          "token_id": 101650,
+          "position": 35,
+          "evidence": -2.0405748500486767
+        },
+        {
+          "text": "数据",
+          "label": "positive",
+          "token_id": 20074,
+          "position": 36,
+          "evidence": 0.9780192548248317
+        },
+        {
+          "text": "来源",
+          "label": "negative",
+          "token_id": 89161,
+          "position": 37,
+          "evidence": -2.015075487268489
+        },
+        {
+          "text": "**",
+          "label": "positive",
+          "token_id": 334,
+          "position": 38,
+          "evidence": 0.052251040278747385
+        },
+        {
+          "text": "：\n",
+          "label": "negative",
+          "token_id": 28311,
+          "position": 39,
+          "evidence": -2.0017759402574575
+        },
+        {
+          "text": "  ",
+          "label": "positive",
+          "token_id": 256,
+          "position": 40,
+          "evidence": 0.06894336061804288
+        },
+        {
+          "text": " -",
+          "label": "negative",
+          "token_id": 481,
+          "position": 41,
+          "evidence": -2.1154673262477073
+        },
+        {
+          "text": " R",
+          "label": "negative",
+          "token_id": 431,
+          "position": 42,
+          "evidence": -2.119291853368963
+        },
+        {
+          "text": "AG",
+          "label": "positive",
+          "token_id": 1890,
+          "position": 43,
+          "evidence": 7.318437202128503e-06
+        },
+        {
+          "text": "系统",
+          "label": "positive",
+          "token_id": 72448,
+          "position": 44,
+          "evidence": 1.027052107528697
+        },
+        {
+          "text": "依赖",
+          "label": "negative",
+          "token_id": 105537,
+          "position": 45,
+          "evidence": -2.0957699221416846
+        },
+        {
+          "text": "于",
+          "label": "positive",
+          "token_id": 34204,
+          "position": 46,
+          "evidence": 0.09580342893292422
+        },
+        {
+          "text": "外部",
+          "label": "negative",
+          "token_id": 105413,
+          "position": 47,
+          "evidence": -2.110413491325556
+        },
+        {
+          "text": "知识",
+          "label": "negative",
+          "token_id": 100032,
+          "position": 48,
+          "evidence": -2.098270369018018
+        },
+        {
+          "text": "库",
+          "label": "positive",
+          "token_id": 44956,
+          "position": 49,
+          "evidence": 0.0733004155283283
+        },
+        {
+          "text": "，",
+          "label": "positive",
+          "token_id": 3837,
+          "position": 50,
+          "evidence": 2.2515531517953264
+        },
+        {
+          "text": "如",
+          "label": "negative",
+          "token_id": 29524,
+          "position": 51,
+          "evidence": -2.1261944823239096
+        },
+        {
+          "text": "数据库",
+          "label": "negative",
+          "token_id": 74393,
+          "position": 52,
+          "evidence": -2.044741663949824
+        },
+        {
+          "text": "和",
+          "label": "negative",
+          "token_id": 33108,
+          "position": 53,
+          "evidence": -2.005130041886557
+        },
+        {
+          "text": "网站",
+          "label": "negative",
+          "token_id": 100010,
+          "position": 54,
+          "evidence": -2.0733448609594896
+        },
+        {
+          "text": "等",
+          "label": "positive",
+          "token_id": 49567,
+          "position": 55,
+          "evidence": 1.2922605379831624
+        },
+        {
+          "text": "，",
+          "label": "positive",
+          "token_id": 3837,
+          "position": 56,
+          "evidence": 0.376988695439276
+        },
+        {
+          "text": "可以",
+          "label": "negative",
+          "token_id": 73670,
+          "position": 57,
+          "evidence": -2.0802604513212875
+        },
+        {
+          "text": "提供",
+          "label": "negative",
+          "token_id": 99553,
+          "position": 58,
+          "evidence": -2.108822021291328
+        },
+        {
+          "text": "更为",
+          "label": "negative",
+          "token_id": 104652,
+          "position": 59,
+          "evidence": -2.1105242987290738
+        },
+        {
+          "text": "全面",
+          "label": "negative",
+          "token_id": 100011,
+          "position": 60,
+          "evidence": -2.1120516227980497
+        },
+        {
+          "text": "且",
+          "label": "negative",
+          "token_id": 100136,
+          "position": 61,
+          "evidence": -2.0231285627848403
+        },
+        {
+          "text": "多样",
+          "label": "negative",
+          "token_id": 101725,
+          "position": 62,
+          "evidence": -2.120055079114541
+        },
+        {
+          "text": "化的",
+          "label": "positive",
+          "token_id": 105302,
+          "position": 63,
+          "evidence": 0.0051786583573167205
+        },
+        {
+          "text": "信息",
+          "label": "positive",
+          "token_id": 27369,
+          "position": 64,
+          "evidence": 0.10136102275671081
+        },
+        {
+          "text": "，",
+          "label": "negative",
+          "token_id": 3837,
+          "position": 65,
+          "evidence": -2.102376696228808
+        },
+        {
+          "text": "从而",
+          "label": "negative",
+          "token_id": 101982,
+          "position": 66,
+          "evidence": -2.1200259956958365
+        },
+        {
+          "text": "提升",
+          "label": "negative",
+          "token_id": 100341,
+          "position": 67,
+          "evidence": -2.125922953293263
+        },
+        {
+          "text": "内容",
+          "label": "negative",
+          "token_id": 43815,
+          "position": 68,
+          "evidence": -2.0219273141101795
+        },
+        {
+          "text": "的",
+          "label": "positive",
+          "token_id": 9370,
+          "position": 69,
+          "evidence": 0.4916535486672784
+        },
+        {
+          "text": "准确性",
+          "label": "positive",
+          "token_id": 111076,
+          "position": 70,
+          "evidence": 1.5887872859079382
+        },
+        {
+          "text": "。",
+          "label": "negative",
+          "token_id": 1773,
+          "position": 71,
+          "evidence": -2.0507018549660683
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": null,
+        "score_value": -65.3644758519164,
+        "score_kind": "sum",
+        "green_fraction": null,
+        "positive_fraction": 0.4861111111111111,
+        "mean_g": null,
+        "p_value": 1.0,
+        "p_threshold": 0.0005,
+        "num_scored_tokens": 72,
+        "is_watermarked": false,
+        "threshold": 7.600902459542082,
+        "reason": null
+      },
+      "attack_method": "SIRA"
+    }
+  ],
+  "provenance": {
+    "backend": "transformers",
+    "device": "cuda:0",
+    "seed": 42,
+    "model_revision": "main",
+    "attack": "SIRA",
+    "elapsed_seconds": 6.218,
+    "kind": "recorded",
+    "captured_at": "2026-11-11T08:46:08.030313+00:00",
+    "source": "真实本地模型运行记录",
+    "source_sha256": {
+      "src/api/engine.py": "d5a0bc8cd5271d36f7f02dab64c2aeb57a4512f7bcc611e24bb1f63d514aa6cf",
+      "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
+      "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
+      "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
+      "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
+      "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
+      "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+    },
+    "checkpoint_metadata_sha256": {
+      "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+    },
+    "uw_key_fingerprint": "cb3cb962d2ab6928"
+  },
+  "example_id": "retrieval",
+  "language": "zh",
+  "experiment_config": {
+    "version": 1,
+    "chapter": 7,
+    "toolkit": "marksec",
+    "common": {
+      "device": "cuda:0",
+      "dtype": "bfloat16",
+      "seed": 42
+    },
+    "models": {
+      "default": {
+        "source": "local_path",
+        "path": "/data3/trustllm/models/Qwen2.5-7B-Instruct"
+      }
+    },
+    "chapter_params": {
+      "prompt": "检索增强生成为什么能减少事实错误？为什么仍然需要核验检索到的资料？",
+      "watermark": "UW",
+      "attack": "SIRA",
+      "max_new_tokens": 96,
+      "context_length": 5,
+      "p_threshold": 0.0005,
+      "self_information_threshold": 30,
+      "attack_max_new_tokens": 96
+    }
+  }
+}

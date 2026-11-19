@@ -8,7 +8,7 @@
   --hl-muted: #43514b;
   --hl-soft: #65736e;
   --hl-line: var(--line);
-  --hl-panel: var(--panel);
+  --hl-panel: #fdfdfa; /* 与实时模式 .rd-card 同底色 */
   --hl-heat: 36, 91, 67;
   --hl-risk: #c0553d;
   --hl-risk-soft: rgba(192, 85, 61, 0.1);
@@ -25,7 +25,7 @@
   --lab-blue: var(--teal);
   --lab-green: var(--green);
   --lab-wash: var(--green-soft);
-  --lab-foam: #f6f9f5;
+  --lab-foam: #ffffff; /* 与实时模式 composer/popover 的白底一致 */
   --lab-paper: #ffffff;
   --lab-line: var(--line);
   --lab-orange: var(--amber);
@@ -39,10 +39,18 @@
 
 /* ---------- ③ 选择方法:三个大类为手风琴分组(展开即切换大类,同 toolkit web_demo) ---------- */
 
-.hl-cat + .hl-cat {
+/* 大类间分隔线:不用相邻选择器(.hl-cat + .hl-cat),因为收起选中态会在两个
+   details 之间插入教材链接,相邻关系被打断;改按第一个 details 类型元素判定。 */
+.hl-cat {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--hl-line);
+}
+
+.hl-cat:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
 }
 
 /* 方法卡片内的纵向间距用显式 margin（同实时工作台的 .rd-panel-side），
@@ -53,10 +61,6 @@
 
 .hl-cardbox.hl-box-side > .hl-panel-title {
   margin-bottom: 10px;
-}
-
-.hl-cardbox.hl-box-side .hl-method-note {
-  margin-top: 10px;
 }
 
 .hl-cat > summary {
@@ -103,6 +107,45 @@
   font-size: 10.5px;
   font-weight: 400;
   color: var(--hl-soft);
+}
+
+/* 标题两行:主行(大类名 / 选中时「大类 · 方法名」)+ 副行(小分类小字) */
+.hl-cat-label {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hl-cat-label-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-cat-label-sub {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--hl-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 选中且收起:标题行浅绿底 + 绿字(同越狱工具包 .method-group.has-selection) */
+.hl-cat.has-selection:not([open]) > summary {
+  background: var(--lab-wash);
+}
+
+.hl-cat.has-selection:not([open]) .hl-cat-label-main {
+  color: var(--lab-deep);
+}
+
+/* 两行标题时 chevron 与主行垂直居中(对齐其他单行大类的箭头);
+   计数隐藏后由箭头吃掉右侧空间,保持贴右边缘 */
+.hl-cat.has-selection:not([open]) > summary svg {
+  align-self: flex-start;
+  margin-top: 4px;
+  margin-left: auto;
 }
 
 .hl-cat-body {
@@ -238,6 +281,14 @@
 .hl-paper-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* 收起选中态:链接显示在高亮标题框与分割线之间(details 的后插元素)。
+   上间距 = margin-top;下间距 = margin-bottom + 下一个大类的 margin-top(8px),
+   10/2 使两侧均为 10px,视觉均衡。 */
+.hl-paper-link.in-summary {
+  display: block;
+  margin: 10px 0 2px 10px;
 }
 
 /* ② composer 上方的上下文卡:缓解分组下显示;选 CAD 时高亮提示 */
@@ -458,9 +509,10 @@
   transition: border-color 0.15s ease, color 0.15s ease;
 }
 
+/* 输入框 + 按钮:与实时模式的 .rd-plus 同款(hover 绿描边/绿字) */
 .hl-composer-add:hover {
-  border-color: var(--lab-blue);
-  color: var(--lab-blue);
+  border-color: var(--lab-deep);
+  color: var(--lab-deep);
 }
 
 .hl-composer-input {
@@ -497,8 +549,9 @@
   transition: transform 0.15s ease, opacity 0.15s ease;
 }
 
+/* 发送按钮:与实时模式的 .rd-send 同款(hover 绿加深) */
 .hl-composer-send:hover:not(:disabled) {
-  transform: translateY(-1px);
+  background: var(--green-hover);
 }
 
 .hl-composer-send:disabled {
@@ -596,14 +649,16 @@
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
+/* 方法选项:与实时模式的 .rd-method 同款(hover 绿描边,选中绿底浅绿) */
 .hl-option:hover:not(:disabled) {
-  border-color: var(--lab-blue);
+  border-color: var(--lab-deep);
 }
 
 .hl-option.active {
-  border-color: transparent;
-  background: var(--lab-deep);
-  color: var(--lab-paper);
+  border-color: var(--lab-deep);
+  background: var(--lab-wash);
+  color: var(--hl-ink);
+  font-weight: 600;
 }
 
 .hl-option:disabled {
@@ -619,21 +674,23 @@
   padding-top: 8px;
 }
 
+/* 运行按钮:与实时模式的 .rd-btn.rd-dark / .rd-run 同款(8px 圆角,绿底,hover 加深) */
 .hl-run {
   width: 100%;
-  border: none;
-  border-radius: 999px;
+  border: 1px solid var(--lab-deep);
+  border-radius: 8px;
   background: var(--lab-deep);
   color: var(--lab-paper);
   padding: 10px 0;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
   cursor: pointer;
-  transition: transform 0.15s ease, opacity 0.15s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
 }
 
 .hl-run:hover:not(:disabled) {
-  transform: translateY(-1px);
+  background: var(--green-hover);
+  border-color: var(--green-hover);
 }
 
 .hl-run:disabled {
@@ -646,32 +703,6 @@
   font-size: 12px;
   line-height: 1.6;
   color: var(--hl-soft);
-}
-
-.hl-method-note {
-  margin-top: 0;
-  display: grid;
-  gap: 6px;
-  border: 1px solid var(--hl-line);
-  border-radius: 8px;
-  background: var(--hl-panel);
-  padding: 12px;
-}
-
-.hl-method-note strong {
-  font-size: 14px;
-}
-
-.hl-method-note p {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--hl-muted);
-}
-
-.hl-method-note small {
-  color: var(--lab-blue);
-  font-weight: 700;
 }
 
 /* ④ 无内容时提示在框内水平上下居中(同 toolkit web_demo 的 params-empty) */
@@ -772,13 +803,14 @@
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
+/* 结果切换标签:与实时模式的 .rd-result-tab 同款 */
 .hl-result-tab:hover {
-  border-color: var(--lab-blue);
-  color: var(--lab-blue);
+  border-color: var(--lab-deep);
+  color: var(--deep-2);
 }
 
 .hl-result-tab.active {
-  border-color: transparent;
+  border-color: var(--lab-deep);
   background: var(--lab-deep);
   color: var(--lab-paper);
 }

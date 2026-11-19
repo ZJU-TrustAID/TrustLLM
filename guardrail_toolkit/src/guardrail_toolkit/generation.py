@@ -11,6 +11,12 @@ DEFAULT_QWEN_MODEL = "qwen3.5-9b"
 
 
 class LocalQwen:
+    managed = False
+
+    def lifecycle_status(self):
+        return {"model": self.model, "state": "external", "loaded": None,
+                "device": None, "dtype": None, "managed": False}
+
     def __init__(self, base_url=DEFAULT_QWEN_URL, model=DEFAULT_QWEN_MODEL, timeout=180):
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -73,3 +79,69 @@ class LocalQwen:
             "usage": data.get("usage", {}),
             "latency_ms": round((time.perf_counter() - started) * 1000, 1),
         }
+
+
+class ManagedQwen(LocalQwen):
+    """A locally owned vLLM process, started only by a generation request."""
+    managed = True
+
+    def __init__(self, process, *, device="auto", dtype="auto", **kwargs):
+        super().__init__(**kwargs)
+        import threading
+        self.process = process
+        self.device, self.dtype = device, dtype
+        self.state = "unloaded"
+        self._lock = threading.RLock()
+        self._closing = threading.Event()
+        self.process.stop_event = self._closing
+
+    def lifecycle_status(self):
+        process = self.process.process
+        state = self.state
+        if state == "ready" and (process is None or process.poll() is not None):
+            state = "error"
+        return {"model": self.model, "model_name": "Qwen3.5-9B", "state": state,
+                "model_path": getattr(self, "model_path", self.model),
+                "loaded": state == "ready", "device": self.device, "dtype": self.dtype,
+                "managed": True}
+
+    metadata = lifecycle_status
+
+    def _ensure_loaded(self):
+        import logging
+        with self._lock:
+            if self._closing.is_set():
+                raise RuntimeError("服务正在停止")
+            if self.lifecycle_status()["state"] == "ready":
+                return
+            self.state = "loading"
+            logging.getLogger(__name__).info("Qwen loading (reload)")
+            try:
+                if self.process.process is not None:
+                    self.process.__exit__()
+                self.process.__enter__()
+                self.state = "ready"
+            except BaseException:
+                self.state = "error"
+                raise
+
+    def generate(self, text, *, max_new_tokens=512, seed=None):
+        # Validate before loading, including when used outside the web server.
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Qwen 输入不能为空")
+        if type(max_new_tokens) is not int or not 32 <= max_new_tokens <= 2048:
+            raise ValueError("生成长度必须为 32–2048 之间的整数")
+        self._ensure_loaded()
+        return super().generate(text, max_new_tokens=max_new_tokens, seed=seed)
+
+    def unload(self, reason="manual"):
+        if reason == "shutdown":
+            self._closing.set()
+        with self._lock:
+            self.state = "unloading"
+            try:
+                self.process.__exit__()
+                self.state = "unloaded"
+            except BaseException:
+                self.state = "error"
+                raise

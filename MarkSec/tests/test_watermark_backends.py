@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import math
 from types import SimpleNamespace
 
+import pytest
 import torch
 from transformers import GPT2Config
 
-from src.watermark import GreenlistWatermark, TransformersWatermark, load_watermark
+from src.watermark import GreenlistWatermark, TransformersWatermark, UnbiasedWatermark, load_watermark
+from src.watermark.unbiased import DeltaReweightProcessor, bounded_log_e_increment
 
 
 class DummyTokenizer:
@@ -80,6 +83,11 @@ def test_synthid_uses_transformers_backend_and_statistical_detector():
     )
     assert result['detector'] == 'marksec_synthid_statistical'
     assert result['num_tokens_scored'] > 0
+    assert 0 <= result['mean_g'] <= 1
+    evidence = watermark.synthid_token_evidence(
+        DummyTokenizer()('this is a deliberately long enough synthetic detector smoke test')['input_ids']
+    )
+    assert sum(not item['masked'] for item in evidence) == result['num_tokens_scored']
     assert isinstance(result['is_watermarked'], bool)
 
 
@@ -104,3 +112,36 @@ def test_greenlist_detection_is_deterministic_for_same_text():
 
     assert first['score'] == second['score']
     assert first['num_green_tokens'] == second['num_green_tokens']
+
+
+def test_uw_delta_reweight_preserves_the_distribution_over_codes():
+    logits = torch.tensor([0.5, 0.3, 0.2]).log()
+    choices = [DeltaReweightProcessor.selected_token(logits, (index + 0.5) / 10)
+               for index in range(10)]
+    assert [choices.count(index) for index in range(3)] == [5, 3, 2]
+
+
+def test_uw_keyed_context_is_reproducible_and_masks_repeated_context():
+    first = DeltaReweightProcessor(private_key=b'test-key', context_length=2)
+    second = DeltaReweightProcessor(private_key=b'test-key', context_length=2)
+    scores = torch.tensor([[0.1, 0.2, 0.3]])
+    context = torch.tensor([[10, 11]])
+    marked = first(context, scores)
+    assert torch.equal(marked, second(context, scores))
+    assert (torch.isfinite(marked).sum(dim=-1) == 1).all()
+    assert torch.equal(first(context, scores), scores)
+
+
+def test_uw_bounded_detector_has_unit_null_expectation():
+    for probability in (0.01, 0.2, 0.5, 0.95):
+        match = bounded_log_e_increment(probability, True)
+        mismatch = bounded_log_e_increment(probability, False)
+        assert probability * math.exp(match) + (1 - probability) * math.exp(mismatch) == pytest.approx(1)
+
+
+def test_unbiased_and_uw_names_use_actual_uw_backend():
+    for name in ('UW', 'Unbiased'):
+        watermark = make_watermark(name)
+        assert isinstance(watermark, UnbiasedWatermark)
+        assert watermark.context_length == 5
+        assert watermark.detect_watermark('text')['score'] is None

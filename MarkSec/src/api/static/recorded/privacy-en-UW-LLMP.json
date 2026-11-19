@@ -1,0 +1,1469 @@
+{
+  "id": "privacy-en-UW-LLMP",
+  "mode": "replay",
+  "title": "训练数据与隐私",
+  "description": "Computed by MarkSec for this request.",
+  "prompt": "Explain why removing names from a training dataset does not by itself guarantee privacy, and give two additional safeguards.",
+  "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
+  "watermark": {
+    "type": "UW",
+    "scheme": "δ-reweight",
+    "context_length": 5,
+    "p_threshold": 0.0005
+  },
+  "attack": {
+    "type": "LLMP",
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "max_new_tokens": 96
+  },
+  "variants": [
+    {
+      "label": "Watermarked",
+      "description": "Fresh model generation with watermark logits processing.",
+      "text": "Removing names from a training dataset is an initial step towards improving privacy, but it does not fully guarantee privacy on its own. There are several reasons for this:\n\n1. **Identifying Through Other Data**: Removing just the names doesn't eliminate all potential identifiers. Other pieces of information could still be sufficient to identify individuals. For example, anonymizing a dataset by removing names but keeping detailed personal information like date of birth, zip code, or work history might still allow for re-",
+      "tokens": [
+        {
+          "text": "Removing",
+          "label": "positive",
+          "token_id": 63619,
+          "position": 0,
+          "evidence": 0.01428170719186018
+        },
+        {
+          "text": " names",
+          "label": "positive",
+          "token_id": 5036,
+          "position": 1,
+          "evidence": 0.0015943061071527669
+        },
+        {
+          "text": " from",
+          "label": "positive",
+          "token_id": 504,
+          "position": 2,
+          "evidence": 0.0027245026423842653
+        },
+        {
+          "text": " a",
+          "label": "positive",
+          "token_id": 264,
+          "position": 3,
+          "evidence": 3.896378704646319e-05
+        },
+        {
+          "text": " training",
+          "label": "positive",
+          "token_id": 4862,
+          "position": 4,
+          "evidence": 0.008472527458452441
+        },
+        {
+          "text": " dataset",
+          "label": "positive",
+          "token_id": 10337,
+          "position": 5,
+          "evidence": 3.09228264833144e-07
+        },
+        {
+          "text": " is",
+          "label": "positive",
+          "token_id": 374,
+          "position": 6,
+          "evidence": 0.13418122788862252
+        },
+        {
+          "text": " an",
+          "label": "negative",
+          "token_id": 458,
+          "position": 7,
+          "evidence": -2.0417037992206826
+        },
+        {
+          "text": " initial",
+          "label": "positive",
+          "token_id": 2856,
+          "position": 8,
+          "evidence": 1.1852848027154081
+        },
+        {
+          "text": " step",
+          "label": "positive",
+          "token_id": 3019,
+          "position": 9,
+          "evidence": 0.0018433530969894948
+        },
+        {
+          "text": " towards",
+          "label": "positive",
+          "token_id": 6974,
+          "position": 10,
+          "evidence": 0.783502833687791
+        },
+        {
+          "text": " improving",
+          "label": "negative",
+          "token_id": 18392,
+          "position": 11,
+          "evidence": -2.114122575169195
+        },
+        {
+          "text": " privacy",
+          "label": "positive",
+          "token_id": 12345,
+          "position": 12,
+          "evidence": 0.08450217344511395
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 13,
+          "evidence": 0.04996638508633547
+        },
+        {
+          "text": " but",
+          "label": "positive",
+          "token_id": 714,
+          "position": 14,
+          "evidence": 0.04266764272124825
+        },
+        {
+          "text": " it",
+          "label": "positive",
+          "token_id": 432,
+          "position": 15,
+          "evidence": 0.0031100403665551553
+        },
+        {
+          "text": " does",
+          "label": "positive",
+          "token_id": 1558,
+          "position": 16,
+          "evidence": 0.16715112751491543
+        },
+        {
+          "text": " not",
+          "label": "positive",
+          "token_id": 537,
+          "position": 17,
+          "evidence": 3.91690097855518e-06
+        },
+        {
+          "text": " fully",
+          "label": "negative",
+          "token_id": 7225,
+          "position": 18,
+          "evidence": -2.067711910705888
+        },
+        {
+          "text": " guarantee",
+          "label": "positive",
+          "token_id": 15440,
+          "position": 19,
+          "evidence": 0.07758168706947445
+        },
+        {
+          "text": " privacy",
+          "label": "positive",
+          "token_id": 12345,
+          "position": 20,
+          "evidence": 0.09145525931326487
+        },
+        {
+          "text": " on",
+          "label": "positive",
+          "token_id": 389,
+          "position": 21,
+          "evidence": 1.663236563806239
+        },
+        {
+          "text": " its",
+          "label": "positive",
+          "token_id": 1181,
+          "position": 22,
+          "evidence": 3.514978008677143e-05
+        },
+        {
+          "text": " own",
+          "label": "positive",
+          "token_id": 1828,
+          "position": 23,
+          "evidence": 1.0307607380657457e-07
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 24,
+          "evidence": 0.12768931293746133
+        },
+        {
+          "text": " There",
+          "label": "positive",
+          "token_id": 2619,
+          "position": 25,
+          "evidence": 1.4033721653659237
+        },
+        {
+          "text": " are",
+          "label": "positive",
+          "token_id": 525,
+          "position": 26,
+          "evidence": 0.003213198614551075
+        },
+        {
+          "text": " several",
+          "label": "positive",
+          "token_id": 3807,
+          "position": 27,
+          "evidence": 0.042415961788937646
+        },
+        {
+          "text": " reasons",
+          "label": "positive",
+          "token_id": 7966,
+          "position": 28,
+          "evidence": 0.024664831146372107
+        },
+        {
+          "text": " for",
+          "label": "positive",
+          "token_id": 369,
+          "position": 29,
+          "evidence": 0.11700447231581684
+        },
+        {
+          "text": " this",
+          "label": "positive",
+          "token_id": 419,
+          "position": 30,
+          "evidence": 0.00012133055493096702
+        },
+        {
+          "text": ":\n\n",
+          "label": "positive",
+          "token_id": 1447,
+          "position": 31,
+          "evidence": 0.255525421090854
+        },
+        {
+          "text": "1",
+          "label": "positive",
+          "token_id": 16,
+          "position": 32,
+          "evidence": 0.013889967586819273
+        },
+        {
+          "text": ".",
+          "label": "neutral",
+          "token_id": 13,
+          "position": 33,
+          "evidence": -0.0
+        },
+        {
+          "text": " **",
+          "label": "positive",
+          "token_id": 3070,
+          "position": 34,
+          "evidence": 6.699974898432228e-06
+        },
+        {
+          "text": "Ident",
+          "label": "positive",
+          "token_id": 28301,
+          "position": 35,
+          "evidence": 2.9649375858449556
+        },
+        {
+          "text": "ifying",
+          "label": "positive",
+          "token_id": 7766,
+          "position": 36,
+          "evidence": 0.22661579992419575
+        },
+        {
+          "text": " Through",
+          "label": "negative",
+          "token_id": 16904,
+          "position": 37,
+          "evidence": -2.1261176943843147
+        },
+        {
+          "text": " Other",
+          "label": "positive",
+          "token_id": 6944,
+          "position": 38,
+          "evidence": 0.450804860966991
+        },
+        {
+          "text": " Data",
+          "label": "positive",
+          "token_id": 2885,
+          "position": 39,
+          "evidence": 2.4515164115756773
+        },
+        {
+          "text": "**:",
+          "label": "positive",
+          "token_id": 95518,
+          "position": 40,
+          "evidence": 0.22829597397551604
+        },
+        {
+          "text": " Removing",
+          "label": "positive",
+          "token_id": 66703,
+          "position": 41,
+          "evidence": 3.134559156605196
+        },
+        {
+          "text": " just",
+          "label": "positive",
+          "token_id": 1101,
+          "position": 42,
+          "evidence": 2.654014583216353
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 43,
+          "evidence": 0.9460782327930563
+        },
+        {
+          "text": " names",
+          "label": "positive",
+          "token_id": 5036,
+          "position": 44,
+          "evidence": 0.12030839787286068
+        },
+        {
+          "text": " doesn",
+          "label": "positive",
+          "token_id": 3171,
+          "position": 45,
+          "evidence": 1.036819415792767
+        },
+        {
+          "text": "'t",
+          "label": "positive",
+          "token_id": 944,
+          "position": 46,
+          "evidence": 0.04218946131686092
+        },
+        {
+          "text": " eliminate",
+          "label": "positive",
+          "token_id": 21725,
+          "position": 47,
+          "evidence": 1.8739363005232186
+        },
+        {
+          "text": " all",
+          "label": "negative",
+          "token_id": 678,
+          "position": 48,
+          "evidence": -2.025002497515615
+        },
+        {
+          "text": " potential",
+          "label": "positive",
+          "token_id": 4650,
+          "position": 49,
+          "evidence": 2.8763574589838714
+        },
+        {
+          "text": " identifiers",
+          "label": "positive",
+          "token_id": 47216,
+          "position": 50,
+          "evidence": 0.0846701111001316
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 51,
+          "evidence": 0.04581086640886167
+        },
+        {
+          "text": " Other",
+          "label": "positive",
+          "token_id": 6944,
+          "position": 52,
+          "evidence": 0.2100587587691054
+        },
+        {
+          "text": " pieces",
+          "label": "positive",
+          "token_id": 9666,
+          "position": 53,
+          "evidence": 1.315995499447101
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 54,
+          "evidence": 1.1338376080075662e-06
+        },
+        {
+          "text": " information",
+          "label": "positive",
+          "token_id": 1995,
+          "position": 55,
+          "evidence": 0.4225371179659484
+        },
+        {
+          "text": " could",
+          "label": "negative",
+          "token_id": 1410,
+          "position": 56,
+          "evidence": -2.1127382803315213
+        },
+        {
+          "text": " still",
+          "label": "positive",
+          "token_id": 2058,
+          "position": 57,
+          "evidence": 0.5469153698868431
+        },
+        {
+          "text": " be",
+          "label": "positive",
+          "token_id": 387,
+          "position": 58,
+          "evidence": 0.16611377168401292
+        },
+        {
+          "text": " sufficient",
+          "label": "positive",
+          "token_id": 14016,
+          "position": 59,
+          "evidence": 2.4619806409386125
+        },
+        {
+          "text": " to",
+          "label": "positive",
+          "token_id": 311,
+          "position": 60,
+          "evidence": 0.025879585771592127
+        },
+        {
+          "text": " identify",
+          "label": "positive",
+          "token_id": 10542,
+          "position": 61,
+          "evidence": 0.5674663401081244
+        },
+        {
+          "text": " individuals",
+          "label": "positive",
+          "token_id": 7775,
+          "position": 62,
+          "evidence": 0.13606762516272555
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 63,
+          "evidence": 0.3727032626323287
+        },
+        {
+          "text": " For",
+          "label": "positive",
+          "token_id": 1752,
+          "position": 64,
+          "evidence": 0.027819082495383375
+        },
+        {
+          "text": " example",
+          "label": "positive",
+          "token_id": 3110,
+          "position": 65,
+          "evidence": 0.14039572590467167
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 66,
+          "evidence": 0.005813958439039155
+        },
+        {
+          "text": " anonym",
+          "label": "negative",
+          "token_id": 31148,
+          "position": 67,
+          "evidence": -2.12168164988402
+        },
+        {
+          "text": "izing",
+          "label": "positive",
+          "token_id": 4849,
+          "position": 68,
+          "evidence": 1.000020874011924
+        },
+        {
+          "text": " a",
+          "label": "positive",
+          "token_id": 264,
+          "position": 69,
+          "evidence": 0.6955842271056399
+        },
+        {
+          "text": " dataset",
+          "label": "positive",
+          "token_id": 10337,
+          "position": 70,
+          "evidence": 0.027056126826982146
+        },
+        {
+          "text": " by",
+          "label": "positive",
+          "token_id": 553,
+          "position": 71,
+          "evidence": 1.2257489986468282
+        },
+        {
+          "text": " removing",
+          "label": "positive",
+          "token_id": 17592,
+          "position": 72,
+          "evidence": 0.07593317843417595
+        },
+        {
+          "text": " names",
+          "label": "positive",
+          "token_id": 5036,
+          "position": 73,
+          "evidence": 0.020714031625690247
+        },
+        {
+          "text": " but",
+          "label": "positive",
+          "token_id": 714,
+          "position": 74,
+          "evidence": 0.2477365137699914
+        },
+        {
+          "text": " keeping",
+          "label": "positive",
+          "token_id": 10282,
+          "position": 75,
+          "evidence": 0.8709183994021498
+        },
+        {
+          "text": " detailed",
+          "label": "positive",
+          "token_id": 11682,
+          "position": 76,
+          "evidence": 3.1975907937667913
+        },
+        {
+          "text": " personal",
+          "label": "negative",
+          "token_id": 4345,
+          "position": 77,
+          "evidence": -2.1240286548530993
+        },
+        {
+          "text": " information",
+          "label": "positive",
+          "token_id": 1995,
+          "position": 78,
+          "evidence": 0.8237021840589243
+        },
+        {
+          "text": " like",
+          "label": "positive",
+          "token_id": 1075,
+          "position": 79,
+          "evidence": 0.774088595042618
+        },
+        {
+          "text": " date",
+          "label": "positive",
+          "token_id": 2400,
+          "position": 80,
+          "evidence": 1.0902383101982869
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 81,
+          "evidence": 0.0003467782283345363
+        },
+        {
+          "text": " birth",
+          "label": "positive",
+          "token_id": 7194,
+          "position": 82,
+          "evidence": 1.1338376080075662e-06
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 83,
+          "evidence": 0.002753678670225991
+        },
+        {
+          "text": " zip",
+          "label": "positive",
+          "token_id": 10308,
+          "position": 84,
+          "evidence": 3.2970337503134104
+        },
+        {
+          "text": " code",
+          "label": "positive",
+          "token_id": 2038,
+          "position": 85,
+          "evidence": 0.025850923328597453
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 86,
+          "evidence": 0.0012817866124277546
+        },
+        {
+          "text": " or",
+          "label": "positive",
+          "token_id": 476,
+          "position": 87,
+          "evidence": 1.707719536709408
+        },
+        {
+          "text": " work",
+          "label": "negative",
+          "token_id": 975,
+          "position": 88,
+          "evidence": -2.125534500142354
+        },
+        {
+          "text": " history",
+          "label": "positive",
+          "token_id": 3840,
+          "position": 89,
+          "evidence": 0.1376246468260863
+        },
+        {
+          "text": " might",
+          "label": "positive",
+          "token_id": 2578,
+          "position": 90,
+          "evidence": 1.2106016278869591
+        },
+        {
+          "text": " still",
+          "label": "positive",
+          "token_id": 2058,
+          "position": 91,
+          "evidence": 0.32270652776031233
+        },
+        {
+          "text": " allow",
+          "label": "negative",
+          "token_id": 2138,
+          "position": 92,
+          "evidence": -2.1246709833513364
+        },
+        {
+          "text": " for",
+          "label": "positive",
+          "token_id": 369,
+          "position": 93,
+          "evidence": 0.873619464908641
+        },
+        {
+          "text": " re",
+          "label": "positive",
+          "token_id": 312,
+          "position": 94,
+          "evidence": 0.1532540143750824
+        },
+        {
+          "text": "-",
+          "label": "positive",
+          "token_id": 12,
+          "position": 95,
+          "evidence": 0.01254454844978417
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": null,
+        "score_value": 28.647558539443278,
+        "score_kind": "sum",
+        "green_fraction": null,
+        "positive_fraction": 0.8958333333333334,
+        "mean_g": null,
+        "p_value": 3.618456918957306e-13,
+        "p_threshold": 0.0005,
+        "num_scored_tokens": 96,
+        "is_watermarked": true,
+        "threshold": 7.600902459542082,
+        "reason": null
+      }
+    },
+    {
+      "label": "Attacked",
+      "description": "MarkSec LLMP model rewrite.",
+      "text": "Omitting names from a training dataset is an early measure aimed at enhancing privacy, yet it alone cannot ensure complete privacy protection. Here are a few reasons why:\n\n1. **Re-identification via Other Details**: Simply removing names does not completely remove the risk of identification. Other data points can still be used to pinpoint individuals. For instance, if a dataset retains specific personal information such as date of birth, zip code, or employment history after anonymization, these details might enable",
+      "tokens": [
+        {
+          "text": "O",
+          "label": "negative",
+          "token_id": 46,
+          "position": 0,
+          "evidence": -2.002211337911221
+        },
+        {
+          "text": "mit",
+          "label": "positive",
+          "token_id": 1763,
+          "position": 1,
+          "evidence": 0.006751891380832715
+        },
+        {
+          "text": "ting",
+          "label": "neutral",
+          "token_id": 1280,
+          "position": 2,
+          "evidence": -0.0
+        },
+        {
+          "text": " names",
+          "label": "positive",
+          "token_id": 5036,
+          "position": 3,
+          "evidence": 0.044108289701371386
+        },
+        {
+          "text": " from",
+          "label": "positive",
+          "token_id": 504,
+          "position": 4,
+          "evidence": 0.008230660476369825
+        },
+        {
+          "text": " a",
+          "label": "positive",
+          "token_id": 264,
+          "position": 5,
+          "evidence": 0.0005856024399509731
+        },
+        {
+          "text": " training",
+          "label": "positive",
+          "token_id": 4862,
+          "position": 6,
+          "evidence": 0.015815938689528828
+        },
+        {
+          "text": " dataset",
+          "label": "positive",
+          "token_id": 10337,
+          "position": 7,
+          "evidence": 4.1230438205314567e-07
+        },
+        {
+          "text": " is",
+          "label": "positive",
+          "token_id": 374,
+          "position": 8,
+          "evidence": 0.1399288405098864
+        },
+        {
+          "text": " an",
+          "label": "negative",
+          "token_id": 458,
+          "position": 9,
+          "evidence": -2.0361173963085744
+        },
+        {
+          "text": " early",
+          "label": "negative",
+          "token_id": 4124,
+          "position": 10,
+          "evidence": -2.0879685104700165
+        },
+        {
+          "text": " measure",
+          "label": "negative",
+          "token_id": 6629,
+          "position": 11,
+          "evidence": -2.02933274940777
+        },
+        {
+          "text": " aimed",
+          "label": "negative",
+          "token_id": 19469,
+          "position": 12,
+          "evidence": -2.0744015435123706
+        },
+        {
+          "text": " at",
+          "label": "positive",
+          "token_id": 518,
+          "position": 13,
+          "evidence": 0.0029719148322555266
+        },
+        {
+          "text": " enhancing",
+          "label": "negative",
+          "token_id": 46494,
+          "position": 14,
+          "evidence": -2.1238556979157694
+        },
+        {
+          "text": " privacy",
+          "label": "positive",
+          "token_id": 12345,
+          "position": 15,
+          "evidence": 0.0666835697108752
+        },
+        {
+          "text": ",",
+          "label": "negative",
+          "token_id": 11,
+          "position": 16,
+          "evidence": -2.1251831968709674
+        },
+        {
+          "text": " yet",
+          "label": "negative",
+          "token_id": 3602,
+          "position": 17,
+          "evidence": -2.0028216123751794
+        },
+        {
+          "text": " it",
+          "label": "positive",
+          "token_id": 432,
+          "position": 18,
+          "evidence": 0.0036494389851397914
+        },
+        {
+          "text": " alone",
+          "label": "negative",
+          "token_id": 7484,
+          "position": 19,
+          "evidence": -2.042800368004371
+        },
+        {
+          "text": " cannot",
+          "label": "negative",
+          "token_id": 4157,
+          "position": 20,
+          "evidence": -2.0505089601542155
+        },
+        {
+          "text": " ensure",
+          "label": "negative",
+          "token_id": 5978,
+          "position": 21,
+          "evidence": -2.0663170116010354
+        },
+        {
+          "text": " complete",
+          "label": "negative",
+          "token_id": 4583,
+          "position": 22,
+          "evidence": -2.1235020907637834
+        },
+        {
+          "text": " privacy",
+          "label": "positive",
+          "token_id": 12345,
+          "position": 23,
+          "evidence": 0.10319180690691894
+        },
+        {
+          "text": " protection",
+          "label": "negative",
+          "token_id": 9135,
+          "position": 24,
+          "evidence": -2.044538442548104
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 25,
+          "evidence": 0.2860578049795768
+        },
+        {
+          "text": " Here",
+          "label": "positive",
+          "token_id": 5692,
+          "position": 26,
+          "evidence": 0.7110222628718053
+        },
+        {
+          "text": " are",
+          "label": "negative",
+          "token_id": 525,
+          "position": 27,
+          "evidence": -2.0959154652876406
+        },
+        {
+          "text": " a",
+          "label": "negative",
+          "token_id": 264,
+          "position": 28,
+          "evidence": -2.10659217218045
+        },
+        {
+          "text": " few",
+          "label": "positive",
+          "token_id": 2421,
+          "position": 29,
+          "evidence": 0.0032622206773069012
+        },
+        {
+          "text": " reasons",
+          "label": "positive",
+          "token_id": 7966,
+          "position": 30,
+          "evidence": 0.05071846417471527
+        },
+        {
+          "text": " why",
+          "label": "positive",
+          "token_id": 3170,
+          "position": 31,
+          "evidence": 0.021928859677087287
+        },
+        {
+          "text": ":\n\n",
+          "label": "positive",
+          "token_id": 1447,
+          "position": 32,
+          "evidence": 0.24886183430294098
+        },
+        {
+          "text": "1",
+          "label": "positive",
+          "token_id": 16,
+          "position": 33,
+          "evidence": 0.004551477486925507
+        },
+        {
+          "text": ".",
+          "label": "neutral",
+          "token_id": 13,
+          "position": 34,
+          "evidence": -0.0
+        },
+        {
+          "text": " **",
+          "label": "positive",
+          "token_id": 3070,
+          "position": 35,
+          "evidence": 1.1956921086470583e-05
+        },
+        {
+          "text": "Re",
+          "label": "negative",
+          "token_id": 693,
+          "position": 36,
+          "evidence": -2.1260240619986503
+        },
+        {
+          "text": "-",
+          "label": "positive",
+          "token_id": 12,
+          "position": 37,
+          "evidence": 0.09599959073936815
+        },
+        {
+          "text": "identification",
+          "label": "positive",
+          "token_id": 91577,
+          "position": 38,
+          "evidence": 0.060418694357189245
+        },
+        {
+          "text": " via",
+          "label": "negative",
+          "token_id": 4566,
+          "position": 39,
+          "evidence": -2.082506506703907
+        },
+        {
+          "text": " Other",
+          "label": "negative",
+          "token_id": 6944,
+          "position": 40,
+          "evidence": -2.076273479354268
+        },
+        {
+          "text": " Details",
+          "label": "negative",
+          "token_id": 12309,
+          "position": 41,
+          "evidence": -2.123789129466868
+        },
+        {
+          "text": "**:",
+          "label": "positive",
+          "token_id": 95518,
+          "position": 42,
+          "evidence": 0.04432377260849562
+        },
+        {
+          "text": " Simply",
+          "label": "negative",
+          "token_id": 28424,
+          "position": 43,
+          "evidence": -2.1267056897565397
+        },
+        {
+          "text": " removing",
+          "label": "positive",
+          "token_id": 17592,
+          "position": 44,
+          "evidence": 0.014295264459066197
+        },
+        {
+          "text": " names",
+          "label": "positive",
+          "token_id": 5036,
+          "position": 45,
+          "evidence": 0.026810301489146808
+        },
+        {
+          "text": " does",
+          "label": "negative",
+          "token_id": 1558,
+          "position": 46,
+          "evidence": -2.120151336675881
+        },
+        {
+          "text": " not",
+          "label": "positive",
+          "token_id": 537,
+          "position": 47,
+          "evidence": 0.0013216445577073081
+        },
+        {
+          "text": " completely",
+          "label": "negative",
+          "token_id": 6587,
+          "position": 48,
+          "evidence": -2.126599998986209
+        },
+        {
+          "text": " remove",
+          "label": "positive",
+          "token_id": 4057,
+          "position": 49,
+          "evidence": 2.2673429417093613
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 50,
+          "evidence": 0.11696937267076904
+        },
+        {
+          "text": " risk",
+          "label": "positive",
+          "token_id": 5214,
+          "position": 51,
+          "evidence": 0.3105577835969686
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 52,
+          "evidence": 0.032591903625830705
+        },
+        {
+          "text": " identification",
+          "label": "negative",
+          "token_id": 21892,
+          "position": 53,
+          "evidence": -2.004568447808719
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 54,
+          "evidence": 0.15849668446215215
+        },
+        {
+          "text": " Other",
+          "label": "positive",
+          "token_id": 6944,
+          "position": 55,
+          "evidence": 0.16358320440595306
+        },
+        {
+          "text": " data",
+          "label": "negative",
+          "token_id": 821,
+          "position": 56,
+          "evidence": -2.1193354466798273
+        },
+        {
+          "text": " points",
+          "label": "positive",
+          "token_id": 3501,
+          "position": 57,
+          "evidence": 0.1717031462179624
+        },
+        {
+          "text": " can",
+          "label": "positive",
+          "token_id": 646,
+          "position": 58,
+          "evidence": 1.6563507744548283
+        },
+        {
+          "text": " still",
+          "label": "negative",
+          "token_id": 2058,
+          "position": 59,
+          "evidence": -2.0613332387832415
+        },
+        {
+          "text": " be",
+          "label": "positive",
+          "token_id": 387,
+          "position": 60,
+          "evidence": 0.16770585833068682
+        },
+        {
+          "text": " used",
+          "label": "positive",
+          "token_id": 1483,
+          "position": 61,
+          "evidence": 0.1027390933161317
+        },
+        {
+          "text": " to",
+          "label": "positive",
+          "token_id": 311,
+          "position": 62,
+          "evidence": 0.07066866820967002
+        },
+        {
+          "text": " pinpoint",
+          "label": "negative",
+          "token_id": 66538,
+          "position": 63,
+          "evidence": -2.111203297387914
+        },
+        {
+          "text": " individuals",
+          "label": "positive",
+          "token_id": 7775,
+          "position": 64,
+          "evidence": 0.22898565648310976
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 65,
+          "evidence": 0.10919384599644655
+        },
+        {
+          "text": " For",
+          "label": "positive",
+          "token_id": 1752,
+          "position": 66,
+          "evidence": 0.023874391497714132
+        },
+        {
+          "text": " instance",
+          "label": "negative",
+          "token_id": 2867,
+          "position": 67,
+          "evidence": -2.046106442144286
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 68,
+          "evidence": 0.00022644149503350347
+        },
+        {
+          "text": " if",
+          "label": "positive",
+          "token_id": 421,
+          "position": 69,
+          "evidence": 0.6483229175098517
+        },
+        {
+          "text": " a",
+          "label": "positive",
+          "token_id": 264,
+          "position": 70,
+          "evidence": 0.3038630481890422
+        },
+        {
+          "text": " dataset",
+          "label": "positive",
+          "token_id": 10337,
+          "position": 71,
+          "evidence": 0.02748516627140628
+        },
+        {
+          "text": " retains",
+          "label": "negative",
+          "token_id": 51844,
+          "position": 72,
+          "evidence": -2.0880910105848614
+        },
+        {
+          "text": " specific",
+          "label": "negative",
+          "token_id": 3151,
+          "position": 73,
+          "evidence": -2.1213177353358645
+        },
+        {
+          "text": " personal",
+          "label": "negative",
+          "token_id": 4345,
+          "position": 74,
+          "evidence": -2.1231753568427387
+        },
+        {
+          "text": " information",
+          "label": "negative",
+          "token_id": 1995,
+          "position": 75,
+          "evidence": -2.1248597535192513
+        },
+        {
+          "text": " such",
+          "label": "positive",
+          "token_id": 1741,
+          "position": 76,
+          "evidence": 0.39575135185227023
+        },
+        {
+          "text": " as",
+          "label": "positive",
+          "token_id": 438,
+          "position": 77,
+          "evidence": 1.0307607380657457e-07
+        },
+        {
+          "text": " date",
+          "label": "positive",
+          "token_id": 2400,
+          "position": 78,
+          "evidence": 0.4301076713752281
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 79,
+          "evidence": 0.0004957570544116988
+        },
+        {
+          "text": " birth",
+          "label": "positive",
+          "token_id": 7194,
+          "position": 80,
+          "evidence": 1.339990088457321e-06
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 81,
+          "evidence": 0.008658986012656333
+        },
+        {
+          "text": " zip",
+          "label": "negative",
+          "token_id": 10308,
+          "position": 82,
+          "evidence": -2.0851171952823995
+        },
+        {
+          "text": " code",
+          "label": "positive",
+          "token_id": 2038,
+          "position": 83,
+          "evidence": 0.010919423581962734
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 84,
+          "evidence": 0.0008325017551720971
+        },
+        {
+          "text": " or",
+          "label": "negative",
+          "token_id": 476,
+          "position": 85,
+          "evidence": -2.085174123615173
+        },
+        {
+          "text": " employment",
+          "label": "negative",
+          "token_id": 14402,
+          "position": 86,
+          "evidence": -2.1214332658863846
+        },
+        {
+          "text": " history",
+          "label": "positive",
+          "token_id": 3840,
+          "position": 87,
+          "evidence": 0.06661097650183775
+        },
+        {
+          "text": " after",
+          "label": "negative",
+          "token_id": 1283,
+          "position": 88,
+          "evidence": -2.0034145683216646
+        },
+        {
+          "text": " anonym",
+          "label": "negative",
+          "token_id": 31148,
+          "position": 89,
+          "evidence": -2.106547133305049
+        },
+        {
+          "text": "ization",
+          "label": "negative",
+          "token_id": 2022,
+          "position": 90,
+          "evidence": -2.0972801102412673
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 91,
+          "evidence": 0.009879430318321392
+        },
+        {
+          "text": " these",
+          "label": "negative",
+          "token_id": 1493,
+          "position": 92,
+          "evidence": -2.1165508734717475
+        },
+        {
+          "text": " details",
+          "label": "negative",
+          "token_id": 3565,
+          "position": 93,
+          "evidence": -2.1110927943870217
+        },
+        {
+          "text": " might",
+          "label": "negative",
+          "token_id": 2578,
+          "position": 94,
+          "evidence": -2.057077495189469
+        },
+        {
+          "text": " enable",
+          "label": "negative",
+          "token_id": 7283,
+          "position": 95,
+          "evidence": -2.0394901977769013
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": null,
+        "score_value": -75.97186428961676,
+        "score_kind": "sum",
+        "green_fraction": null,
+        "positive_fraction": 0.5729166666666666,
+        "mean_g": null,
+        "p_value": 1.0,
+        "p_threshold": 0.0005,
+        "num_scored_tokens": 96,
+        "is_watermarked": false,
+        "threshold": 7.600902459542082,
+        "reason": null
+      },
+      "attack_method": "LLMP"
+    }
+  ],
+  "provenance": {
+    "backend": "transformers",
+    "device": "cuda:0",
+    "seed": 42,
+    "model_revision": "main",
+    "attack": "MarkSec LLMP (shared generation model)",
+    "elapsed_seconds": 4.604,
+    "kind": "recorded",
+    "captured_at": "2026-11-11T08:47:03.381546+00:00",
+    "source": "真实本地模型运行记录",
+    "source_sha256": {
+      "src/api/engine.py": "d5a0bc8cd5271d36f7f02dab64c2aeb57a4512f7bcc611e24bb1f63d514aa6cf",
+      "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
+      "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
+      "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
+      "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
+      "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
+      "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+    },
+    "checkpoint_metadata_sha256": {
+      "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+    },
+    "uw_key_fingerprint": "cb3cb962d2ab6928"
+  },
+  "example_id": "privacy",
+  "language": "en",
+  "experiment_config": {
+    "version": 1,
+    "chapter": 7,
+    "toolkit": "marksec",
+    "common": {
+      "device": "cuda:0",
+      "dtype": "bfloat16",
+      "seed": 42
+    },
+    "models": {
+      "default": {
+        "source": "local_path",
+        "path": "/data3/trustllm/models/Qwen2.5-7B-Instruct"
+      }
+    },
+    "chapter_params": {
+      "prompt": "Explain why removing names from a training dataset does not by itself guarantee privacy, and give two additional safeguards.",
+      "watermark": "UW",
+      "attack": "LLMP",
+      "max_new_tokens": 96,
+      "context_length": 5,
+      "p_threshold": 0.0005,
+      "attack_temperature": 0.7,
+      "attack_top_p": 0.9,
+      "attack_max_new_tokens": 96
+    }
+  }
+}

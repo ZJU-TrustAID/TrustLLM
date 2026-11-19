@@ -22,15 +22,19 @@ from __future__ import annotations
 import argparse
 import importlib.metadata
 import json
+import math
 import os
 import platform
 import re
+import signal
 import subprocess
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from worker_lifecycle import spawn_worker, terminate_worker
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_CONFIG = ROOT / "configs" / "real_qwen35.json"
@@ -50,7 +54,67 @@ OVERRIDES = {
 COMMON = ["epochs", "lr", "max_length"]
 
 JOBS: dict[str, dict] = {}
-LOCK = threading.Lock()
+LOCK = threading.RLock()
+STOPPING = threading.Event()
+
+
+def parse_alpha(value=0.01) -> float:
+    """Validate the per-experiment false positive rate before any model work."""
+    if isinstance(value, bool):
+        raise ValueError("α 需为 0 与 1 之间的有限数值")
+    alpha = float(value)
+    if not math.isfinite(alpha) or not 0 < alpha < 1:
+        raise ValueError("α 需为 0 与 1 之间的有限数值")
+    return alpha
+
+
+def _refresh_job(job):
+    proc = job.get("proc")
+    if proc is None or proc.poll() is None or job.get("finished") is not None:
+        return
+    job["finished"] = time.time()
+    job["returncode"] = proc.returncode
+    job["status"] = ("stopped" if job.get("stop_requested") else
+                     "done" if proc.returncode == 0 else "failed")
+
+
+def _watch_job(job):
+    proc = job["proc"]
+    try:
+        proc.wait()
+    finally:
+        terminate_worker(proc)
+        with LOCK:
+            job["worker_released"] = True
+            _refresh_job(job)
+
+
+def model_status():
+    with LOCK:
+        active = next((job for job in JOBS.values()
+                       if job.get("proc") is not None and job["proc"].poll() is None), None)
+        latest = max(JOBS.values(), key=lambda job: job.get("started", 0), default=None)
+        model = ((active or {}).get("runtime") or {}).get("model") or runtime_meta()["model"]
+        return {"status": "ok", "service_mode": "worker", "loaded": False,
+                "model": model["name"], "device": model["device"], "dtype": model["dtype"],
+                "worker_running": active is not None, "job_running": active is not None,
+                "load_state": "per_job", "active_job": (active or {}).get("id"),
+                "worker_pid": getattr((active or {}).get("proc"), "pid", None),
+                "last_used_at": (latest.get("finished") or latest.get("started")) if latest else None}
+
+
+def cleanup_jobs(reason="service_shutdown"):
+    STOPPING.set()
+    with LOCK:
+        for job in JOBS.values():
+            proc = job.get("proc")
+            if proc is not None and not job.get("worker_released"):
+                if proc.poll() is None:
+                    job["stop_requested"] = True
+                terminate_worker(proc)
+                job["worker_released"] = True
+                _refresh_job(job)
+                print(f"[toolkit] worker released ({reason}): {job['id']}", flush=True)
 
 
 def _pkg_version(name: str):
@@ -250,10 +314,11 @@ def method_meta() -> dict:
 
 
 def make_config(method: str, seed: int, overrides: dict,
-                runtime: dict | None = None) -> dict:
+                runtime: dict | None = None, alpha: float = 0.01) -> dict:
     base = RADIO_CONFIG if method == "token_statistics" else BASE_CONFIG
     cfg = json.loads(base.read_text(encoding="utf-8"))
     cfg["seed"] = int(seed)
+    cfg.setdefault("audit", {})["fpr"] = parse_alpha(alpha)
     if runtime:
         model = cfg.setdefault("model", {})
         incoming = runtime["model"]
@@ -291,11 +356,8 @@ def make_config(method: str, seed: int, overrides: dict,
 
 
 def job_summary(job: dict) -> dict:
-    proc: subprocess.Popen | None = job.get("proc")
+    _refresh_job(job)
     status = job["status"]
-    if proc is not None and proc.poll() is not None:
-        status = "done" if proc.returncode == 0 else "failed"
-        job["status"] = status
     elapsed = time.time() - job["started"]
     out = {
         "id": job["id"],
@@ -353,6 +415,9 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
 
     def do_GET(self):  # noqa: N802
+        if self.path in ("/api/model/status", "/api/real/status", "/api/health"):
+            self._json(200, model_status())
+            return
         if self.path in ("/", "/index.html", "/toolkit.html"):
             body = PAGE.read_bytes()
             self.send_response(200)
@@ -405,13 +470,20 @@ class Handler(BaseHTTPRequestHandler):
             method = str(body.get("method") or "")
             fraction = float(body.get("fraction", 0.5))
             seed = int(body.get("seed", 42))
+            alpha = parse_alpha(body.get("alpha", 0.01))
             overrides = dict(body.get("overrides") or {})
             env_raw = dict(body.get("env") or {})
-        except (ValueError, json.JSONDecodeError) as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             self._json(400, {"error": f"参数错误：{exc}"})
             return
         with LOCK:
-            active = [j for j in JOBS.values() if j["status"] == "running"]
+            if STOPPING.is_set():
+                self._json(503, {"error": "服务正在停止，请稍后重新启动。"})
+                return
+            for job in JOBS.values():
+                _refresh_job(job)
+            active = [j for j in JOBS.values()
+                      if j.get("proc") is not None and j["proc"].poll() is None]
             if active:
                 self._json(409, {"error": "已有实验在运行，请等待完成或先停止",
                                  "active": active[0]["id"]})
@@ -436,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
             job_id = time.strftime("%Y%m%d-%H%M%S") + "-" + method.replace("_", "-")
             job_dir = RUNS / job_id
             job_dir.mkdir(parents=True, exist_ok=True)
-            cfg = make_config(method, seed, overrides, runtime)
+            cfg = make_config(method, seed, overrides, runtime, alpha)
             cfg_path = job_dir / "config.json"
             cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
                                 encoding="utf-8")
@@ -452,30 +524,51 @@ class Handler(BaseHTTPRequestHandler):
                        "--out", str(out_dir.relative_to(ROOT))]
             child = child_env(runtime)
             log_handle = log_file.open("w", encoding="utf-8")
-            proc = subprocess.Popen(command, cwd=str(ROOT), env=child,
+            try:
+                if STOPPING.is_set():
+                    raise OSError("服务正在停止")
+                proc = spawn_worker(command, cwd=str(ROOT), env=child,
                                     stdout=log_handle, stderr=subprocess.STDOUT)
-            log_handle.close()
+            except OSError as exc:
+                self._json(500, {"error": f"无法启动实验进程：{exc}"})
+                return
+            finally:
+                log_handle.close()
             job = {"id": job_id, "method": method, "fraction": fraction,
                    "seed": seed, "status": "running", "started": time.time(),
                    "out_dir": out_dir, "log_file": log_file, "proc": proc,
                    "command": " ".join(command), "runtime": runtime}
             JOBS[job_id] = job
-            self._json(200, {"id": job_id, "status": "running",
-                             "command": job["command"],
-                             "config": str(cfg_path.relative_to(ROOT)),
-                             "runtime": runtime})
+            threading.Thread(target=_watch_job, args=(job,), daemon=True).start()
+            try:
+                self._json(200, {"id": job_id, "status": "running",
+                                "command": job["command"],
+                                "config": str(cfg_path.relative_to(ROOT)),
+                                "runtime": runtime})
+            except (BrokenPipeError, ConnectionResetError):
+                job["stop_requested"] = True
+                terminate_worker(proc)
+                job["worker_released"] = True
+                _refresh_job(job)
 
     def _stop(self):
         body = self._read_json()
-        job = JOBS.get(str(body.get("id") or ""))
-        if not job:
-            self._json(404, {"error": "job not found"})
-            return
-        proc = job.get("proc")
-        if proc and proc.poll() is None:
-            proc.terminate()
-            job["status"] = "stopped"
-        self._json(200, {"id": job["id"], "status": job["status"]})
+        with LOCK:
+            job = JOBS.get(str(body.get("id") or ""))
+            if not job:
+                self._json(404, {"error": "job not found"})
+                return
+            proc = job.get("proc")
+            if proc and proc.poll() is None:
+                job["stop_requested"] = True
+                try:
+                    terminate_worker(proc)
+                    job["worker_released"] = True
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    self._json(500, {"error": f"停止进程失败：{exc}"})
+                    return
+            _refresh_job(job)
+            self._json(200, {"id": job["id"], "status": job["status"]})
 
 
 def main() -> int:
@@ -500,10 +593,18 @@ def main() -> int:
         return 1
     print(f"[toolkit] 服务已启动：http://{args.host}:{port}/")
     print(f"[toolkit] 实验输出目录：{RUNS}")
+    STOPPING.clear()
+    def stop_service(signum, frame):
+        STOPPING.set()
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, stop_service)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n[toolkit] 退出")
+    finally:
+        cleanup_jobs()
+        server.server_close()
     return 0
 
 

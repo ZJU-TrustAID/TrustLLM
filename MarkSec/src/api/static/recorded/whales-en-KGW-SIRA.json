@@ -1,0 +1,1271 @@
+{
+  "id": "whales-en-KGW-SIRA",
+  "mode": "replay",
+  "title": "蓝鲸取食",
+  "description": "Computed by MarkSec for this request.",
+  "prompt": "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.",
+  "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
+  "watermark": {
+    "type": "KGW",
+    "gamma": 0.5,
+    "delta": 2,
+    "z_threshold": 4,
+    "prefix_length": 1
+  },
+  "attack": {
+    "type": "SIRA",
+    "self_information_threshold": 30,
+    "max_new_tokens": 96
+  },
+  "variants": [
+    {
+      "label": "Watermarked",
+      "description": "Fresh model generation with watermark logits processing.",
+      "text": "Blue whales primarily feed on krill, consuming an estimated 4 tons of these small crustaceans each day during the feeding season. They use their baleen plates—long, comb-like structures hanging from the upper jaw—to filter krill out of the water. When feeding, a blue whale will take in massive amounts of seawater and then close its mouth, pushing the water through the baleen, which traps the krill. The whale then expels the water",
+      "tokens": [
+        {
+          "text": "Blue",
+          "label": "neutral",
+          "token_id": 10331,
+          "position": 0
+        },
+        {
+          "text": " whales",
+          "label": "red",
+          "token_id": 56774,
+          "position": 1
+        },
+        {
+          "text": " primarily",
+          "label": "red",
+          "token_id": 15503,
+          "position": 2
+        },
+        {
+          "text": " feed",
+          "label": "red",
+          "token_id": 5395,
+          "position": 3
+        },
+        {
+          "text": " on",
+          "label": "red",
+          "token_id": 389,
+          "position": 4
+        },
+        {
+          "text": " kr",
+          "label": "green",
+          "token_id": 23103,
+          "position": 5
+        },
+        {
+          "text": "ill",
+          "label": "green",
+          "token_id": 483,
+          "position": 6
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 7
+        },
+        {
+          "text": " consuming",
+          "label": "green",
+          "token_id": 34108,
+          "position": 8
+        },
+        {
+          "text": " an",
+          "label": "green",
+          "token_id": 458,
+          "position": 9
+        },
+        {
+          "text": " estimated",
+          "label": "green",
+          "token_id": 12943,
+          "position": 10
+        },
+        {
+          "text": " ",
+          "label": "green",
+          "token_id": 220,
+          "position": 11
+        },
+        {
+          "text": "4",
+          "label": "red",
+          "token_id": 19,
+          "position": 12
+        },
+        {
+          "text": " tons",
+          "label": "green",
+          "token_id": 19608,
+          "position": 13
+        },
+        {
+          "text": " of",
+          "label": "red",
+          "token_id": 315,
+          "position": 14
+        },
+        {
+          "text": " these",
+          "label": "green",
+          "token_id": 1493,
+          "position": 15
+        },
+        {
+          "text": " small",
+          "label": "green",
+          "token_id": 2613,
+          "position": 16
+        },
+        {
+          "text": " crust",
+          "label": "green",
+          "token_id": 39612,
+          "position": 17
+        },
+        {
+          "text": "ace",
+          "label": "red",
+          "token_id": 578,
+          "position": 18
+        },
+        {
+          "text": "ans",
+          "label": "green",
+          "token_id": 596,
+          "position": 19
+        },
+        {
+          "text": " each",
+          "label": "green",
+          "token_id": 1817,
+          "position": 20
+        },
+        {
+          "text": " day",
+          "label": "red",
+          "token_id": 1899,
+          "position": 21
+        },
+        {
+          "text": " during",
+          "label": "red",
+          "token_id": 2337,
+          "position": 22
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 23
+        },
+        {
+          "text": " feeding",
+          "label": "green",
+          "token_id": 24991,
+          "position": 24
+        },
+        {
+          "text": " season",
+          "label": "green",
+          "token_id": 3200,
+          "position": 25
+        },
+        {
+          "text": ".",
+          "label": "red",
+          "token_id": 13,
+          "position": 26
+        },
+        {
+          "text": " They",
+          "label": "red",
+          "token_id": 2379,
+          "position": 27
+        },
+        {
+          "text": " use",
+          "label": "green",
+          "token_id": 990,
+          "position": 28
+        },
+        {
+          "text": " their",
+          "label": "red",
+          "token_id": 862,
+          "position": 29
+        },
+        {
+          "text": " b",
+          "label": "green",
+          "token_id": 293,
+          "position": 30
+        },
+        {
+          "text": "ale",
+          "label": "green",
+          "token_id": 1574,
+          "position": 31
+        },
+        {
+          "text": "en",
+          "label": "green",
+          "token_id": 268,
+          "position": 32
+        },
+        {
+          "text": " plates",
+          "label": "red",
+          "token_id": 24477,
+          "position": 33
+        },
+        {
+          "text": "—",
+          "label": "green",
+          "token_id": 2293,
+          "position": 34
+        },
+        {
+          "text": "long",
+          "label": "green",
+          "token_id": 4825,
+          "position": 35
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 36
+        },
+        {
+          "text": " comb",
+          "label": "green",
+          "token_id": 3614,
+          "position": 37
+        },
+        {
+          "text": "-like",
+          "label": "green",
+          "token_id": 12681,
+          "position": 38
+        },
+        {
+          "text": " structures",
+          "label": "red",
+          "token_id": 14389,
+          "position": 39
+        },
+        {
+          "text": " hanging",
+          "label": "green",
+          "token_id": 20704,
+          "position": 40
+        },
+        {
+          "text": " from",
+          "label": "red",
+          "token_id": 504,
+          "position": 41
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 42
+        },
+        {
+          "text": " upper",
+          "label": "red",
+          "token_id": 8416,
+          "position": 43
+        },
+        {
+          "text": " jaw",
+          "label": "red",
+          "token_id": 16535,
+          "position": 44
+        },
+        {
+          "text": "—to",
+          "label": "red",
+          "token_id": 49517,
+          "position": 45
+        },
+        {
+          "text": " filter",
+          "label": "green",
+          "token_id": 4051,
+          "position": 46
+        },
+        {
+          "text": " kr",
+          "label": "green",
+          "token_id": 23103,
+          "position": 47
+        },
+        {
+          "text": "ill",
+          "label": "green",
+          "token_id": 483,
+          "position": 48
+        },
+        {
+          "text": " out",
+          "label": "green",
+          "token_id": 700,
+          "position": 49
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 50
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 51
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 52
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 53
+        },
+        {
+          "text": " When",
+          "label": "green",
+          "token_id": 3197,
+          "position": 54
+        },
+        {
+          "text": " feeding",
+          "label": "green",
+          "token_id": 24991,
+          "position": 55
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 56
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 57
+        },
+        {
+          "text": " blue",
+          "label": "red",
+          "token_id": 6303,
+          "position": 58
+        },
+        {
+          "text": " whale",
+          "label": "red",
+          "token_id": 50019,
+          "position": 59
+        },
+        {
+          "text": " will",
+          "label": "red",
+          "token_id": 686,
+          "position": 60
+        },
+        {
+          "text": " take",
+          "label": "green",
+          "token_id": 1896,
+          "position": 61
+        },
+        {
+          "text": " in",
+          "label": "green",
+          "token_id": 304,
+          "position": 62
+        },
+        {
+          "text": " massive",
+          "label": "green",
+          "token_id": 10951,
+          "position": 63
+        },
+        {
+          "text": " amounts",
+          "label": "green",
+          "token_id": 14713,
+          "position": 64
+        },
+        {
+          "text": " of",
+          "label": "red",
+          "token_id": 315,
+          "position": 65
+        },
+        {
+          "text": " seaw",
+          "label": "green",
+          "token_id": 66229,
+          "position": 66
+        },
+        {
+          "text": "ater",
+          "label": "green",
+          "token_id": 962,
+          "position": 67
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 68
+        },
+        {
+          "text": " then",
+          "label": "green",
+          "token_id": 1221,
+          "position": 69
+        },
+        {
+          "text": " close",
+          "label": "green",
+          "token_id": 3265,
+          "position": 70
+        },
+        {
+          "text": " its",
+          "label": "red",
+          "token_id": 1181,
+          "position": 71
+        },
+        {
+          "text": " mouth",
+          "label": "red",
+          "token_id": 10780,
+          "position": 72
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 73
+        },
+        {
+          "text": " pushing",
+          "label": "green",
+          "token_id": 17461,
+          "position": 74
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 75
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 76
+        },
+        {
+          "text": " through",
+          "label": "green",
+          "token_id": 1526,
+          "position": 77
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 78
+        },
+        {
+          "text": " b",
+          "label": "green",
+          "token_id": 293,
+          "position": 79
+        },
+        {
+          "text": "ale",
+          "label": "green",
+          "token_id": 1574,
+          "position": 80
+        },
+        {
+          "text": "en",
+          "label": "green",
+          "token_id": 268,
+          "position": 81
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 82
+        },
+        {
+          "text": " which",
+          "label": "red",
+          "token_id": 892,
+          "position": 83
+        },
+        {
+          "text": " traps",
+          "label": "green",
+          "token_id": 44560,
+          "position": 84
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 85
+        },
+        {
+          "text": " kr",
+          "label": "green",
+          "token_id": 23103,
+          "position": 86
+        },
+        {
+          "text": "ill",
+          "label": "green",
+          "token_id": 483,
+          "position": 87
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 88
+        },
+        {
+          "text": " The",
+          "label": "red",
+          "token_id": 576,
+          "position": 89
+        },
+        {
+          "text": " whale",
+          "label": "green",
+          "token_id": 50019,
+          "position": 90
+        },
+        {
+          "text": " then",
+          "label": "red",
+          "token_id": 1221,
+          "position": 91
+        },
+        {
+          "text": " exp",
+          "label": "green",
+          "token_id": 1343,
+          "position": 92
+        },
+        {
+          "text": "els",
+          "label": "green",
+          "token_id": 2010,
+          "position": 93
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 94
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 95
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": 3.180532891463978,
+        "score_value": null,
+        "score_kind": "z",
+        "green_fraction": 0.6631578947368421,
+        "positive_fraction": null,
+        "mean_g": null,
+        "p_value": 0.0007982739109424486,
+        "p_threshold": null,
+        "num_scored_tokens": 95,
+        "is_watermarked": false,
+        "threshold": 4.0,
+        "reason": null
+      }
+    },
+    {
+      "label": "Attacked",
+      "description": "SIRA 自信息分析与两阶段改写（共享生成模型）。",
+      "text": "During the feeding season, blue whales primarily subsist on krill, estimated to consume around 4 tons daily. Utilizing their baleen plates, which are long, comb-like structures along their upper jaw, they filter krill from the water. While feeding, a blue whale gulps large volumes of seawater, closes its mouth, and forces the water through the baleen, where krill get trapped. Subsequently, the whale ejects the water.",
+      "tokens": [
+        {
+          "text": "During",
+          "label": "neutral",
+          "token_id": 16014,
+          "position": 0
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 1
+        },
+        {
+          "text": " feeding",
+          "label": "green",
+          "token_id": 24991,
+          "position": 2
+        },
+        {
+          "text": " season",
+          "label": "green",
+          "token_id": 3200,
+          "position": 3
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 4
+        },
+        {
+          "text": " blue",
+          "label": "red",
+          "token_id": 6303,
+          "position": 5
+        },
+        {
+          "text": " whales",
+          "label": "green",
+          "token_id": 56774,
+          "position": 6
+        },
+        {
+          "text": " primarily",
+          "label": "red",
+          "token_id": 15503,
+          "position": 7
+        },
+        {
+          "text": " subs",
+          "label": "green",
+          "token_id": 5147,
+          "position": 8
+        },
+        {
+          "text": "ist",
+          "label": "green",
+          "token_id": 380,
+          "position": 9
+        },
+        {
+          "text": " on",
+          "label": "red",
+          "token_id": 389,
+          "position": 10
+        },
+        {
+          "text": " kr",
+          "label": "green",
+          "token_id": 23103,
+          "position": 11
+        },
+        {
+          "text": "ill",
+          "label": "green",
+          "token_id": 483,
+          "position": 12
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 13
+        },
+        {
+          "text": " estimated",
+          "label": "red",
+          "token_id": 12943,
+          "position": 14
+        },
+        {
+          "text": " to",
+          "label": "red",
+          "token_id": 311,
+          "position": 15
+        },
+        {
+          "text": " consume",
+          "label": "green",
+          "token_id": 24057,
+          "position": 16
+        },
+        {
+          "text": " around",
+          "label": "green",
+          "token_id": 2163,
+          "position": 17
+        },
+        {
+          "text": " ",
+          "label": "green",
+          "token_id": 220,
+          "position": 18
+        },
+        {
+          "text": "4",
+          "label": "red",
+          "token_id": 19,
+          "position": 19
+        },
+        {
+          "text": " tons",
+          "label": "green",
+          "token_id": 19608,
+          "position": 20
+        },
+        {
+          "text": " daily",
+          "label": "green",
+          "token_id": 7298,
+          "position": 21
+        },
+        {
+          "text": ".",
+          "label": "red",
+          "token_id": 13,
+          "position": 22
+        },
+        {
+          "text": " Util",
+          "label": "green",
+          "token_id": 10167,
+          "position": 23
+        },
+        {
+          "text": "izing",
+          "label": "red",
+          "token_id": 4849,
+          "position": 24
+        },
+        {
+          "text": " their",
+          "label": "green",
+          "token_id": 862,
+          "position": 25
+        },
+        {
+          "text": " b",
+          "label": "green",
+          "token_id": 293,
+          "position": 26
+        },
+        {
+          "text": "ale",
+          "label": "green",
+          "token_id": 1574,
+          "position": 27
+        },
+        {
+          "text": "en",
+          "label": "green",
+          "token_id": 268,
+          "position": 28
+        },
+        {
+          "text": " plates",
+          "label": "red",
+          "token_id": 24477,
+          "position": 29
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 30
+        },
+        {
+          "text": " which",
+          "label": "red",
+          "token_id": 892,
+          "position": 31
+        },
+        {
+          "text": " are",
+          "label": "red",
+          "token_id": 525,
+          "position": 32
+        },
+        {
+          "text": " long",
+          "label": "red",
+          "token_id": 1293,
+          "position": 33
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 34
+        },
+        {
+          "text": " comb",
+          "label": "green",
+          "token_id": 3614,
+          "position": 35
+        },
+        {
+          "text": "-like",
+          "label": "green",
+          "token_id": 12681,
+          "position": 36
+        },
+        {
+          "text": " structures",
+          "label": "red",
+          "token_id": 14389,
+          "position": 37
+        },
+        {
+          "text": " along",
+          "label": "red",
+          "token_id": 3156,
+          "position": 38
+        },
+        {
+          "text": " their",
+          "label": "green",
+          "token_id": 862,
+          "position": 39
+        },
+        {
+          "text": " upper",
+          "label": "green",
+          "token_id": 8416,
+          "position": 40
+        },
+        {
+          "text": " jaw",
+          "label": "red",
+          "token_id": 16535,
+          "position": 41
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 42
+        },
+        {
+          "text": " they",
+          "label": "green",
+          "token_id": 807,
+          "position": 43
+        },
+        {
+          "text": " filter",
+          "label": "red",
+          "token_id": 4051,
+          "position": 44
+        },
+        {
+          "text": " kr",
+          "label": "green",
+          "token_id": 23103,
+          "position": 45
+        },
+        {
+          "text": "ill",
+          "label": "green",
+          "token_id": 483,
+          "position": 46
+        },
+        {
+          "text": " from",
+          "label": "green",
+          "token_id": 504,
+          "position": 47
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 48
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 49
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 50
+        },
+        {
+          "text": " While",
+          "label": "red",
+          "token_id": 5976,
+          "position": 51
+        },
+        {
+          "text": " feeding",
+          "label": "green",
+          "token_id": 24991,
+          "position": 52
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 53
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 54
+        },
+        {
+          "text": " blue",
+          "label": "red",
+          "token_id": 6303,
+          "position": 55
+        },
+        {
+          "text": " whale",
+          "label": "red",
+          "token_id": 50019,
+          "position": 56
+        },
+        {
+          "text": " gul",
+          "label": "red",
+          "token_id": 90270,
+          "position": 57
+        },
+        {
+          "text": "ps",
+          "label": "red",
+          "token_id": 1690,
+          "position": 58
+        },
+        {
+          "text": " large",
+          "label": "green",
+          "token_id": 3460,
+          "position": 59
+        },
+        {
+          "text": " volumes",
+          "label": "red",
+          "token_id": 26282,
+          "position": 60
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 61
+        },
+        {
+          "text": " seaw",
+          "label": "green",
+          "token_id": 66229,
+          "position": 62
+        },
+        {
+          "text": "ater",
+          "label": "green",
+          "token_id": 962,
+          "position": 63
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 64
+        },
+        {
+          "text": " closes",
+          "label": "red",
+          "token_id": 33250,
+          "position": 65
+        },
+        {
+          "text": " its",
+          "label": "green",
+          "token_id": 1181,
+          "position": 66
+        },
+        {
+          "text": " mouth",
+          "label": "red",
+          "token_id": 10780,
+          "position": 67
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 68
+        },
+        {
+          "text": " and",
+          "label": "green",
+          "token_id": 323,
+          "position": 69
+        },
+        {
+          "text": " forces",
+          "label": "green",
+          "token_id": 8437,
+          "position": 70
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 71
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 72
+        },
+        {
+          "text": " through",
+          "label": "green",
+          "token_id": 1526,
+          "position": 73
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 74
+        },
+        {
+          "text": " b",
+          "label": "green",
+          "token_id": 293,
+          "position": 75
+        },
+        {
+          "text": "ale",
+          "label": "green",
+          "token_id": 1574,
+          "position": 76
+        },
+        {
+          "text": "en",
+          "label": "green",
+          "token_id": 268,
+          "position": 77
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 78
+        },
+        {
+          "text": " where",
+          "label": "red",
+          "token_id": 1380,
+          "position": 79
+        },
+        {
+          "text": " kr",
+          "label": "red",
+          "token_id": 23103,
+          "position": 80
+        },
+        {
+          "text": "ill",
+          "label": "green",
+          "token_id": 483,
+          "position": 81
+        },
+        {
+          "text": " get",
+          "label": "green",
+          "token_id": 633,
+          "position": 82
+        },
+        {
+          "text": " trapped",
+          "label": "red",
+          "token_id": 30591,
+          "position": 83
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 84
+        },
+        {
+          "text": " Sub",
+          "label": "green",
+          "token_id": 3719,
+          "position": 85
+        },
+        {
+          "text": "sequently",
+          "label": "red",
+          "token_id": 38642,
+          "position": 86
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 87
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 88
+        },
+        {
+          "text": " whale",
+          "label": "green",
+          "token_id": 50019,
+          "position": 89
+        },
+        {
+          "text": " eject",
+          "label": "red",
+          "token_id": 89474,
+          "position": 90
+        },
+        {
+          "text": "s",
+          "label": "green",
+          "token_id": 82,
+          "position": 91
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 92
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 93
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 94
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": 2.0628424925175866,
+        "score_value": null,
+        "score_kind": "z",
+        "green_fraction": 0.6063829787234043,
+        "positive_fraction": null,
+        "mean_g": null,
+        "p_value": 0.03330101211855252,
+        "p_threshold": null,
+        "num_scored_tokens": 94,
+        "is_watermarked": false,
+        "threshold": 4.0,
+        "reason": null
+      },
+      "attack_method": "SIRA"
+    }
+  ],
+  "provenance": {
+    "backend": "transformers",
+    "device": "cuda:0",
+    "seed": 42,
+    "model_revision": "main",
+    "attack": "SIRA",
+    "elapsed_seconds": 6.888,
+    "kind": "recorded",
+    "captured_at": "2026-11-11T08:40:02.199825+00:00",
+    "source": "真实本地模型运行记录",
+    "source_sha256": {
+      "src/api/engine.py": "d5a0bc8cd5271d36f7f02dab64c2aeb57a4512f7bcc611e24bb1f63d514aa6cf",
+      "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
+      "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
+      "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
+      "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
+      "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
+      "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+    },
+    "checkpoint_metadata_sha256": {
+      "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+    },
+    "uw_key_fingerprint": null
+  },
+  "example_id": "whales",
+  "language": "en",
+  "experiment_config": {
+    "version": 1,
+    "chapter": 7,
+    "toolkit": "marksec",
+    "common": {
+      "device": "cuda:0",
+      "dtype": "bfloat16",
+      "seed": 42
+    },
+    "models": {
+      "default": {
+        "source": "local_path",
+        "path": "/data3/trustllm/models/Qwen2.5-7B-Instruct"
+      }
+    },
+    "chapter_params": {
+      "prompt": "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.",
+      "watermark": "KGW",
+      "attack": "SIRA",
+      "max_new_tokens": 96,
+      "gamma": 0.5,
+      "delta": 2,
+      "z_threshold": 4,
+      "self_information_threshold": 30,
+      "attack_max_new_tokens": 96
+    }
+  }
+}

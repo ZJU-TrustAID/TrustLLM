@@ -12,20 +12,20 @@ async function refresh() {
   try {
     status = await HUB.get(`/api/runs/${session}`);
   } catch (err) {
-    logPane.textContent = "会话加载失败：" + err.message;
+    logPane.textContent = t("run.toast.loadFailed") + err.message;
     stopPolling();
     return;
   }
-  document.title = `运行 ${session} · 第${status.chapter}章 ${status.title || status.toolkit || ""}`;
-  document.getElementById("session-id").textContent = `${session} · 第${status.chapter}章 ${status.title || status.toolkit || ""}`;
+  document.title = tf("run.title", { session, chapter: status.chapter, title: chapterTitle(status) });
+  document.getElementById("session-id").textContent = tf("run.sessionLine", { session, chapter: status.chapter, title: chapterTitle(status) });
   document.getElementById("state-chip").innerHTML = stateChip(status.state);
   document.getElementById("elapsed").textContent =
     fmtElapsed(status.started_at, status.ended_at ? status.ended_at : (status.state === "running" ? null : status.started_at));
   document.getElementById("btn-stop").disabled = status.state !== "running";
 
   if (status.state !== lastState && lastState === "running") {
-    if (status.state === "succeeded") toast("执行完成");
-    else if (status.state === "failed") toast("执行失败，请查看日志", true);
+    if (status.state === "succeeded") toast(t("run.toast.done"));
+    else if (status.state === "failed") toast(t("run.toast.failed"), true);
   }
   lastState = status.state;
 
@@ -49,7 +49,7 @@ async function pullLog(state) {
       logOffset = data.offset;
     }
     document.getElementById("log-hint").textContent =
-      state === "running" ? "日志实时拉取中…" : "日志已结束";
+      state === "running" ? t("run.log.streaming") : t("run.log.ended");
   } catch (err) { /* transient */ }
 }
 
@@ -70,7 +70,7 @@ function renderResult(status) {
   if (!result) {
     if (status.state === "succeeded") {
       card.style.display = "";
-      body.innerHTML = "<p class='muted'>适配器执行成功，但未提供 result.json。</p>";
+      body.innerHTML = `<p class='muted'>${t("run.result.noFile")}</p>`;
     }
     return;
   }
@@ -86,14 +86,14 @@ function renderResult(status) {
   artifacts.innerHTML = "";
   const names = new Set(["result.json", ...(result.artifacts || []).map((a) => a.name || a)]);
   for (const name of names) {
-    artifacts.append(el("a", { class: "btn small", href: `/api/runs/${session}/artifacts/${encodeURIComponent(name)}` }, "下载 " + name));
+    artifacts.append(el("a", { class: "btn small", href: `/api/runs/${session}/artifacts/${encodeURIComponent(name)}` }, t("run.download") + name));
   }
 }
 
 document.getElementById("btn-stop").addEventListener("click", async () => {
   try {
     await HUB.post(`/api/runs/${session}/stop`);
-    toast("已发送停止信号");
+    toast(t("run.toast.stopSent"));
   } catch (err) { toast(err.message, true); }
   refresh();
 });

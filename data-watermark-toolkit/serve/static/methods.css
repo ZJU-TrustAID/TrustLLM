@@ -1,0 +1,21 @@
+/* Selected-name trigger and floating choices match the MarkSec workbench. */
+.dm-method-picker { min-width: 0; }
+.dm-method-label { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dm-method-trigger { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--green); border-radius: 5px; background: var(--green-soft); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.dm-method-trigger strong { display: block; font-size: 13.5px; font-weight: 700; }
+.dm-method-chevron { font-size: 19px; line-height: 1; transition: transform 160ms ease; }
+.dm-method-trigger[aria-expanded="true"] .dm-method-chevron { transform: rotate(180deg); }
+.dm-method-trigger:disabled { opacity: .6; cursor: default; }
+.dm-method-menu { position: fixed; z-index: 90; display: grid; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 12px 34px rgba(20, 42, 36, .16); animation: dm-method-enter 140ms ease-out; }
+.dm-method-menu[hidden] { display: none !important; }
+.dm-method-choice { position: relative; display: block; width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 76px 8px 11px; background: #fff; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.dm-method-choice:last-child { border-bottom: 0; }
+.dm-method-choice[aria-pressed="true"] { background: var(--green-soft); }
+.dm-method-choice:hover:not(:disabled) { background: var(--green-soft); }
+.dm-method-choice:disabled { opacity: .6; cursor: default; }
+.dm-method-choice strong { display: block; font-size: 13px; font-weight: 700; }
+.dm-method-choice small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.dm-method-choice em { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 11px; font-style: normal; }
+.dm-method-trigger:focus-visible, .dm-method-choice:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+@keyframes dm-method-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .dm-method-menu { animation: none; } .dm-method-chevron { transition: none; } }

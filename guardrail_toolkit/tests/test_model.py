@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -134,3 +135,36 @@ def test_invalid_output_request_is_rejected_before_loading(guard, text, response
     with pytest.raises(ValueError):
         guard.check_output(text, response)
     assert guard._model is None
+
+
+def test_unload_releases_references_before_cache_and_reload_reads_labels(guard, monkeypatch):
+    import weakref
+    events = []
+    class Weight:
+        pass
+    weight = Weight()
+    reference = weakref.ref(weight)
+    guard._model = weight
+    guard._tokenizer = object()
+    guard._label_ids = [1, 2]
+    del weight
+    def empty_cache():
+        assert reference() is None
+        assert guard._tokenizer is guard._label_ids is None
+        events.append("cache_cleared")
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
+        float32="float32", cuda=SimpleNamespace(is_initialized=lambda: True, empty_cache=empty_cache)))
+    guard.unload()
+    assert events == ["cache_cleared"]
+    assert guard.state == "unloaded"
+    labels = {"sec": "Safe", "new": "Updated risk"}
+    (Path(guard.model_path) / "tokenizer_config.json").write_text(json.dumps({"id2risk": labels}))
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = [[1], [3]]
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
+        AutoTokenizer=SimpleNamespace(from_pretrained=Mock(return_value=tokenizer)),
+        AutoModelForCausalLM=SimpleNamespace(from_pretrained=Mock(return_value=Mock())),
+    ))
+    guard._load()
+    assert guard.labels == labels and guard._label_ids == [1, 3]
+    assert guard.state == "ready"

@@ -60,7 +60,7 @@ whitebox = ["torch>=2.1", "transformers>=4.45"]
 nli = ["torch>=2.1", "transformers>=4.45"]
 selfcheck-bertscore = ["bert-score>=0.3"]
 calibration = ["scikit-learn>=1.4"]
-dataframe = ["pandas>=2.0"]
+dataframe = ["pandas>=2.0", "pyarrow>=14.0"]
 # mitigation extras
 hf = ["torch>=2.1", "transformers>=4.45", "accelerate>=0.30", "safetensors>=0.4", "huggingface-hub>=0.24"]
 pca = ["scikit-learn>=1.3"]

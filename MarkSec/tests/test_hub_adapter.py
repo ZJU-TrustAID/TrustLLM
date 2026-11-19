@@ -1,6 +1,7 @@
 """Hub adapter contract tests (offline): tiny random model, no network, no GPU."""
 
 import json
+from pathlib import Path
 
 import pytest
 import yaml
@@ -99,6 +100,91 @@ def test_missing_prompt_fails_with_exit_code_2(tmp_path, monkeypatch, engine):
     assert result['artifacts'] == []
 
 
+def test_defense_only_run_uses_selected_parameters(tmp_path, monkeypatch, engine):
+    monkeypatch.setattr(hub_adapter, 'load_engine', lambda settings: engine)
+    output_dir = tmp_path / 'session'
+    config_path = write_config(tmp_path, chapter_params={
+        'prompt': 'the proof is private', 'watermark': 'Unigram', 'attack': 'none',
+        'max_new_tokens': 16, 'gamma': 0.3, 'delta': 1.5, 'z_threshold': 2.5,
+    })
+    assert hub_adapter.main(['--config', str(config_path), '--output-dir', str(output_dir)]) == 0
+    result = read_result(output_dir)
+    assert len(result['data']['variants']) == 1
+    assert result['data']['watermark']['gamma'] == 0.3
+    assert result['data']['attack'] == {'type': 'none'}
+    assert '未执行擦除' in result['summary']
+    table = next(block for block in result['blocks'] if block['type'] == 'table')
+    assert len(table['rows']) == 1
+
+
+def test_uw_report_uses_prompt_aware_score_not_green_fraction(tmp_path, monkeypatch, engine):
+    monkeypatch.setattr(hub_adapter, 'load_engine', lambda settings: engine)
+    output_dir = tmp_path / 'session'
+    config_path = write_config(tmp_path, chapter_params={
+        'prompt': 'the proof is private', 'watermark': 'UW', 'attack': 'none',
+        'max_new_tokens': 24, 'context_length': 3, 'p_threshold': 0.01,
+    })
+    assert hub_adapter.main(['--config', str(config_path), '--output-dir', str(output_dir)]) == 0
+    result = read_result(output_dir)
+    assert result['data']['watermark']['type'] == 'UW'
+    assert 'S=' in result['summary']
+    table = next(block for block in result['blocks'] if block['type'] == 'table')
+    assert table['rows'][0][2].startswith('S=')
+    assert table['rows'][0][-1] != '—'
+    assert 'p_threshold' in (output_dir / 'report.md').read_text(encoding='utf-8')
+
+
+def test_hub_uw_uses_configured_private_key(tmp_path, monkeypatch, engine):
+    captured = {}
+    monkeypatch.setenv('MARKSEC_UW_KEY', 'hub-test-private-key')
+
+    def load_engine(settings):
+        captured['settings'] = settings
+        return engine
+
+    monkeypatch.setattr(hub_adapter, 'load_engine', load_engine)
+    output_dir = tmp_path / 'session'
+    config_path = write_config(tmp_path, chapter_params={
+        'prompt': 'the proof is private', 'watermark': 'UW', 'attack': 'none',
+        'max_new_tokens': 24,
+    })
+    assert hub_adapter.main(['--config', str(config_path), '--output-dir', str(output_dir)]) == 0
+    assert captured['settings'].uw_key == 'hub-test-private-key'
+
+
+@pytest.mark.parametrize('language,prompt_key,expected', [
+    ('English', 'prompt_en', 'blue whales'),
+    ('中文', 'prompt_zh', '蓝鲸'),
+])
+def test_selected_example_language_uses_its_prompt(tmp_path, language, prompt_key, expected):
+    output_dir = tmp_path / 'session'
+    code = 'en' if language == 'English' else 'zh'
+    params = {'example_language': language, prompt_key: hub_adapter.EXAMPLE_PROMPTS[code],
+              'watermark': 'UW', 'attack': 'none'}
+    result = hub_adapter._run_params(params, {'seed': 42}, output_dir)
+    assert isinstance(result, dict)
+    assert expected in result['prompt']
+
+
+def test_legacy_custom_prompt_overrides_example_language(tmp_path):
+    result = hub_adapter._run_params(
+        {'example_language': '中文', 'prompt': 'custom text', 'watermark': 'KGW'},
+        {}, tmp_path,
+    )
+    assert isinstance(result, dict)
+    assert result['prompt'] == 'custom text'
+
+
+def test_hub_manifest_defaults_to_english_example():
+    manifest = yaml.safe_load((Path(__file__).resolve().parents[1] / 'chapter.yaml').read_text())
+    fields = {field['key']: field for field in manifest['params']}
+    assert fields['example_language']['default'] == 'English'
+    assert fields['prompt_en']['when'] == {'example_language': 'English'}
+    assert fields['prompt_zh']['when'] == {'example_language': '中文'}
+    assert 'blue whales' in fields['prompt_en']['default']
+    assert '蓝鲸' in fields['prompt_zh']['default']
+
+
 def test_api_model_source_is_rejected(tmp_path, monkeypatch, engine):
     monkeypatch.setattr(hub_adapter, 'load_engine', lambda settings: engine)
     output_dir = tmp_path / 'session'
@@ -115,6 +201,10 @@ def test_api_model_source_is_rejected(tmp_path, monkeypatch, engine):
     {'prompt': 'test', 'watermark': 'KGWX'},
     {'prompt': 'test', 'attack': 'RW'},
     {'prompt': 'test', 'max_new_tokens': 10000},
+    {'prompt': 'test', 'gamma': 1.0},
+    {'prompt': 'test', 'attack_top_p': 0},
+    {'prompt': 'test', 'watermark': 'UW', 'p_threshold': 1.0},
+    {'prompt': 'test', 'example_language': 'fr'},
 ])
 def test_invalid_chapter_params_fail(tmp_path, monkeypatch, engine, params):
     monkeypatch.setattr(hub_adapter, 'load_engine', lambda settings: engine)

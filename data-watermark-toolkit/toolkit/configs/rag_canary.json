@@ -45,7 +45,7 @@
     }
   },
   "audit": {
-    "fpr": 0.05,
+    "fpr": 0.01,
     "n_queries": 200,
     "n_negative_models": 96
   },

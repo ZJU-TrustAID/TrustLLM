@@ -7,26 +7,32 @@ environment::
 
 The adapter is a thin wrapper around :class:`src.api.engine.ToolkitEngine` —
 the same engine behind the HTTP toolkit API — so batch runs stay consistent
-with the interactive workbench: watermark generation (KGW / Unigram), LLMP
-rewriting, and z-score detection on both texts.
+with the interactive workbench: independently selected watermark generation,
+optional LLMP rewriting, and method-specific detection on each returned text.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import yaml
+from dotenv import load_dotenv
 
-WATERMARKS = ("KGW", "Unigram")
-ATTACKS = ("LLMP",)
+WATERMARKS = ("KGW", "Unigram", "SynthID", "UW")
+ATTACKS = ("none", "LLMP", "SIRA", "SA")
 DEFAULT_MAX_NEW_TOKENS = 128
 MIN_MAX_NEW_TOKENS = 16
 MAX_MAX_NEW_TOKENS = 256
 DEFAULT_SEED = 42
 MAX_SEED = 2**31 - 1
+EXAMPLE_PROMPTS = {
+    "en": "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.",
+    "zh": "请用一段话介绍蓝鲸的食物和取食方式。",
+}
 
 
 def _load_config(path: Path) -> dict[str, Any]:
@@ -71,8 +77,18 @@ def load_engine(settings):
     return ToolkitEngine(settings)
 
 
-def _run_params(params: dict[str, Any], common: dict[str, Any], output_dir: Path) -> tuple[str, str, str, int, int] | int:
-    prompt = str(params.get("prompt") or "").strip()
+def _run_params(params: dict[str, Any], common: dict[str, Any], output_dir: Path) -> dict[str, Any] | int:
+    language = {"English": "en", "中文": "zh", "en": "en", "zh": "zh"}.get(
+        str(params.get("example_language") or "English")
+    )
+    if language is None:
+        return _fail(output_dir, "示例语言只能是 English 或 中文")
+    prompt_value = params.get("prompt")
+    if prompt_value is None:
+        prompt_value = params.get(f"prompt_{language}")
+    if prompt_value is None and "example_language" in params:
+        prompt_value = EXAMPLE_PROMPTS[language]
+    prompt = str(prompt_value or "").strip()
     if not prompt:
         return _fail(output_dir, "缺少提示词（chapter_params.prompt）")
     watermark = str(params.get("watermark") or "KGW")
@@ -80,80 +96,172 @@ def _run_params(params: dict[str, Any], common: dict[str, Any], output_dir: Path
         return _fail(output_dir, f"未知水印算法: {watermark}（可选 {' / '.join(WATERMARKS)}）")
     attack = str(params.get("attack") or "LLMP")
     if attack not in ATTACKS:
-        return _fail(output_dir, f"未知攻击方法: {attack}（当前支持 {' / '.join(ATTACKS)}）")
+        return _fail(output_dir, f"未知擦除方法: {attack}（当前支持 {' / '.join(ATTACKS)}）")
+    if attack == 'SA' and watermark not in ('KGW', 'Unigram'):
+        return _fail(output_dir, 'SA 当前交互实现支持 KGW / Unigram。')
     try:
-        max_new_tokens = int(params.get("max_new_tokens") or DEFAULT_MAX_NEW_TOKENS)
+        max_new_tokens = int(params.get("max_new_tokens", DEFAULT_MAX_NEW_TOKENS))
         # 随机种子以顶栏公共参数为准；兼容手写 YAML 里遗留的 chapter_params.seed。
         seed = int(params.get("seed") if params.get("seed") is not None else common.get("seed", DEFAULT_SEED))
+        attack_temperature = float(params.get("attack_temperature", 0.7))
+        attack_top_p = float(params.get("attack_top_p", 0.9))
+        attack_max_new_tokens = int(params.get("attack_max_new_tokens", max_new_tokens))
+        if attack == 'SIRA':
+            attack_max_new_tokens = int(params.get('sira_max_new_tokens', attack_max_new_tokens))
+        self_information_threshold = float(params.get('self_information_threshold', 30))
+        k_top_tokens = int(params.get('k_top_tokens', 10))
+        alpha_smoothness = float(params.get('alpha_smoothness', 1))
+        confidence_norm_samples = int(params.get('confidence_norm_samples', 32))
+        if watermark in ("KGW", "Unigram"):
+            prefix = watermark.lower()
+            method_params = {
+                "gamma": float(params.get(f"{prefix}_gamma", params.get("gamma", 0.5))),
+                "delta": float(params.get(f"{prefix}_delta", params.get("delta", 2.0))),
+                "z_threshold": float(params.get(f"{prefix}_z_threshold", params.get("z_threshold", 4.0))),
+            }
+        elif watermark == "SynthID":
+            method_params = {
+                "ngram_len": int(params.get("ngram_len", 5)),
+                "z_threshold": float(params.get("synthid_z_threshold", params.get("z_threshold", 3.0))),
+            }
+        else:
+            method_params = {
+                "context_length": int(params.get("context_length", 5)),
+                "p_threshold": float(params.get("p_threshold", 0.0005)),
+            }
     except (TypeError, ValueError):
-        return _fail(output_dir, "max_new_tokens / seed 必须是整数")
+        return _fail(output_dir, "生成长度、随机种子和方法参数必须是有效数字")
     if not MIN_MAX_NEW_TOKENS <= max_new_tokens <= MAX_MAX_NEW_TOKENS:
         return _fail(output_dir, f"max_new_tokens 需在 {MIN_MAX_NEW_TOKENS}–{MAX_MAX_NEW_TOKENS} 之间")
     if not 0 <= seed <= MAX_SEED:
         return _fail(output_dir, f"seed 需在 0–{MAX_SEED} 之间")
-    return prompt, watermark, attack, max_new_tokens, seed
+    if watermark in ("KGW", "Unigram") and not (
+        0 < method_params["gamma"] < 1 and 0 <= method_params["delta"] <= 10
+        and 0 <= method_params["z_threshold"] <= 10
+    ):
+        return _fail(output_dir, "水印参数需满足 0<gamma<1、0≤delta≤10、0≤z_threshold≤10")
+    if watermark == "SynthID" and not (
+        2 <= method_params["ngram_len"] <= 8 and 0 <= method_params["z_threshold"] <= 10
+    ):
+        return _fail(output_dir, "SynthID 参数需满足 2≤ngram_len≤8、0≤z_threshold≤10")
+    if watermark == "UW" and not (
+        1 <= method_params["context_length"] <= 32 and 0 < method_params["p_threshold"] < 1
+    ):
+        return _fail(output_dir, "UW 参数需满足 1≤context_length≤32、0<p_threshold<1")
+    if not 0.1 <= attack_temperature <= 2 or not 0.1 <= attack_top_p <= 1:
+        return _fail(output_dir, "LLMP 参数需满足 0.1≤temperature≤2、0.1≤top_p≤1")
+    if not MIN_MAX_NEW_TOKENS <= attack_max_new_tokens <= MAX_MAX_NEW_TOKENS:
+        return _fail(output_dir, "attack_max_new_tokens 需在 16–256 之间")
+    if attack == 'SIRA' and not 1 <= self_information_threshold <= 99:
+        return _fail(output_dir, 'SIRA 自信息百分位需在 1–99 之间')
+    if attack == 'SA' and not (2 <= k_top_tokens <= 100 and 0 < alpha_smoothness <= 5 and 8 <= confidence_norm_samples <= 200):
+        return _fail(output_dir, 'SA 参数需满足 2≤Top-k≤100、0<α≤5、8≤校准样本数≤200')
+    return {
+        "prompt": prompt, "watermark": watermark, "attack": attack,
+        "max_new_tokens": max_new_tokens, "seed": seed,
+        **method_params,
+        "attack_temperature": attack_temperature, "attack_top_p": attack_top_p,
+        "attack_max_new_tokens": attack_max_new_tokens,
+        **({'self_information_threshold': self_information_threshold} if attack == 'SIRA' else {}),
+        **({'k_top_tokens': k_top_tokens, 'alpha_smoothness': alpha_smoothness,
+            'confidence_norm_samples': confidence_norm_samples} if attack == 'SA' else {}),
+    }
 
 
 def _verdict(detection: dict[str, Any]) -> str:
-    if detection.get("z_score") is None:
+    if _statistic(detection) is None:
         return "token 不足，无法判定"
     return "检出水印" if detection.get("is_watermarked") else "低于阈值"
 
 
-def _format_z(detection: dict[str, Any]) -> str:
-    score = detection.get("z_score")
-    return "—" if score is None else f"{float(score):.2f}"
+def _statistic(detection: dict[str, Any]) -> float | None:
+    return (detection.get("score_value") if detection.get("score_kind") == "sum"
+            else detection.get("z_score"))
+
+
+def _stat_name(detection: dict[str, Any]) -> str:
+    return "S" if detection.get("score_kind") == "sum" else "z"
+
+
+def _format_score(detection: dict[str, Any]) -> str:
+    value = _statistic(detection)
+    return "—" if value is None else f"{float(value):.2f}"
 
 
 def _conclusion(scenario: dict[str, Any]) -> str:
-    watermarked, attacked = scenario["variants"]
-    z_wm, z_at = watermarked["detection"].get("z_score"), attacked["detection"].get("z_score")
-    if z_wm is None:
+    watermarked = scenario["variants"][0]
+    attacked = scenario["variants"][1] if len(scenario["variants"]) > 1 else None
+    source_detection = watermarked["detection"]
+    source_score = _statistic(source_detection)
+    score_name = _stat_name(source_detection)
+    if source_score is None:
         return "水印文本的可计分 token 不足，无法得出结论；可增大生成长度上限后重试。"
+    attack_name = (scenario.get("attack") or {}).get("type", "LLMP")
     lines = []
-    if watermarked["detection"].get("is_watermarked"):
-        lines.append("水印生成文本通过了 z 分数检测，说明嵌入的水印信号可在文本中被检出。")
+    if source_detection.get("is_watermarked"):
+        lines.append(f"水印生成文本通过了 {score_name} 分数检测，说明嵌入的水印信号可在文本中被检出。")
     else:
-        lines.append("水印生成文本未通过 z 分数检测（可能受文本长度或随机性影响），可增大生成长度或调整 seed 重试。")
-    if z_at is None:
-        lines.append("LLMP 改写文本 token 不足，未参与检测对比。")
+        lines.append(f"水印生成文本未通过 {score_name} 分数检测（可能受文本长度或随机性影响），可增大生成长度或调整 seed 重试。")
+    if attacked is None:
+        lines.append("本次未选择擦除方法，仅检查水印生成和检测。")
+    elif _statistic(attacked["detection"]) is None:
+        lines.append(f"{attack_name} 擦除文本 token 不足，未参与检测对比。")
     elif attacked["detection"].get("is_watermarked"):
-        lines.append(f"LLMP 改写后 z 分数由 {z_wm:.2f} 变为 {z_at:.2f}，水印信号在改写后仍被检出。")
+        attacked_score = _statistic(attacked["detection"])
+        lines.append(f"{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {attacked_score:.2f}，水印信号在改写后仍被检出。")
     else:
-        lines.append(f"LLMP 改写后 z 分数由 {z_wm:.2f} 变为 {z_at:.2f}，改写削弱了水印信号（这正是溯源攻击要利用的性质）。")
+        attacked_score = _statistic(attacked["detection"])
+        lines.append(f"{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {attacked_score:.2f}，改写削弱了水印信号（这正是溯源攻击要利用的性质）。")
     lines.append("注意：单次演示不代表统计意义上的检测性能，批量实验请使用 marksec CLI 基准引擎。")
     return " ".join(lines)
 
 
 def _scenario_blocks(scenario: dict[str, Any]) -> list[dict[str, Any]]:
     wm_info = scenario.get("watermark") or {}
+    attack_info = scenario.get("attack") or {}
     provenance = scenario.get("provenance") or {}
+    if wm_info.get('type') == 'UW':
+        method_settings = (f"UW（{wm_info.get('scheme', '-')}, context_length={wm_info.get('context_length', '-')}, "
+                           f"p_threshold={wm_info.get('p_threshold', '-')}）")
+    elif wm_info.get('type') == 'SynthID':
+        method_settings = (f"SynthID（ngram_len={wm_info.get('ngram_len', '-')}, "
+                           f"z_threshold={wm_info.get('z_threshold', '-')}）")
+    else:
+        method_settings = (f"{wm_info.get('type', '-')}（gamma={wm_info.get('gamma', '-')}, "
+                           f"delta={wm_info.get('delta', '-')}, z_threshold={wm_info.get('z_threshold', '-')}, "
+                           f"prefix_length={wm_info.get('prefix_length', '-')}）")
     settings_lines = [
         f"- 提示词：{scenario.get('prompt', '')}",
         f"- 模型：`{scenario.get('model', '')}`（设备 {provenance.get('device', '-')}，耗时 {provenance.get('elapsed_seconds', '-')}s）",
-        f"- 水印算法：{wm_info.get('type', '-')}（gamma={wm_info.get('gamma', '-')}, delta={wm_info.get('delta', '-')}, "
-        f"prefix_length={wm_info.get('prefix_length', '-')}）",
-        f"- 攻击方法：{provenance.get('attack', 'LLMP')}，seed={provenance.get('seed', '-')}",
+        f"- 防御方法：{method_settings}",
+        f"- 擦除方法：{attack_info.get('type', 'LLMP')}，seed={provenance.get('seed', '-')}",
     ]
+    if attack_info.get("type") == "LLMP":
+        settings_lines.append(
+            f"- LLMP：temperature={attack_info.get('temperature', '-')}, "
+            f"top_p={attack_info.get('top_p', '-')}, max_new_tokens={attack_info.get('max_new_tokens', '-')}"
+        )
     blocks: list[dict[str, Any]] = [
         {"type": "markdown", "title": "实验设置", "content": "\n".join(settings_lines)},
     ]
     rows = []
-    label_zh = {"Watermarked": "水印生成", "Attacked": "LLMP 改写"}
+    label_zh = {"Watermarked": "水印生成", "Attacked": str(attack_info.get("type", "LLMP")) + " 擦除"}
     for variant in scenario.get("variants", []):
         detection = variant.get("detection") or {}
         rows.append([
             f"{variant.get('label', '-')}（{label_zh.get(variant.get('label'), '-')}）",
             _verdict(detection),
-            _format_z(detection),
-            f"{float(detection.get('green_fraction', 0.0)) * 100:.1f}%",
+            f"{_stat_name(detection)}={_format_score(detection)}",
+            (f"{float(detection.get('green_fraction') if detection.get('green_fraction') is not None else detection.get('positive_fraction')) * 100:.1f}%"
+             if detection.get('green_fraction') is not None or detection.get('positive_fraction') is not None else '—'),
             str(detection.get("num_scored_tokens", "-")),
             str(detection.get("threshold", "-")),
+            (f"{float(detection['p_value']):.3g}" if detection.get('p_value') is not None else '—'),
         ])
     blocks.append({
         "type": "table",
         "title": "水印检测对比",
-        "header": ["变体", "判定", "Z 分数", "绿 token 占比", "计分 token 数", "阈值"],
+        "header": ["变体", "判定", "检测分数", "绿/正向占比", "计分 token 数", "阈值", "p 值"],
         "rows": rows,
     })
     for variant in scenario.get("variants", []):
@@ -184,12 +292,15 @@ def _blocks_markdown(blocks: list[dict[str, Any]]) -> str:
 
 
 def _summary(scenario: dict[str, Any]) -> str:
-    watermarked, attacked = scenario["variants"]
-    return (
-        f"{scenario.get('watermark', {}).get('type', '')} 水印生成 + LLMP 改写完成："
-        f"水印文本 {_verdict(watermarked['detection'])}（z={_format_z(watermarked['detection'])}），"
-        f"改写后 {_verdict(attacked['detection'])}（z={_format_z(attacked['detection'])}）。"
-    )
+    watermarked = scenario["variants"][0]
+    source = watermarked['detection']
+    base = (f"{scenario.get('watermark', {}).get('type', '')} 水印生成完成："
+            f"水印文本 {_verdict(source)}（{_stat_name(source)}={_format_score(source)}）")
+    if len(scenario["variants"]) == 1:
+        return base + "；未执行擦除。"
+    attacked = scenario["variants"][1]
+    attack_detection = attacked['detection']
+    return base + f"；{scenario.get('attack', {}).get('type', 'LLMP')} 擦除后 {_verdict(attack_detection)}（{_stat_name(attack_detection)}={_format_score(attack_detection)}）。"
 
 
 def run(config: dict[str, Any], output_dir: Path) -> int:
@@ -205,9 +316,9 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
     parsed = _run_params(params, common, output_dir)
     if isinstance(parsed, int):
         return parsed
-    prompt, watermark, attack, max_new_tokens, seed = parsed
 
-    settings = Settings(
+    load_dotenv()
+    settings = replace(Settings.from_env(),
         model_id=_entry_string(entry),
         device=str(common.get("device") or "auto"),
         dtype=str(common.get("dtype") or "auto"),
@@ -216,7 +327,7 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
           f"首次运行会加载权重（HF 来源会先下载）", flush=True)
     engine = load_engine(settings)
     try:
-        scenario = engine.run(prompt=prompt, watermark=watermark, max_new_tokens=max_new_tokens, seed=seed)
+        scenario = engine.run(**parsed)
     except ValueError as exc:
         return _fail(output_dir, f"参数或上下文不满足要求: {exc}")
     except RuntimeError as exc:
@@ -231,7 +342,7 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
                   else "引擎默认（CUDA 为 float16，CPU 为 float32）")
     header = (
         f"# 文本水印实验报告\n\n"
-        f"KGW/Unigram 水印生成 → LLMP 改写 → z 分数检测。"
+        f"{scenario['watermark']['type']} 水印生成 → 可选擦除 → 方法对应的检测统计量。"
         f"dtype 请求 {dtype}：{dtype_note}。\n\n"
     )
     (output_dir / "report.md").write_text(header + _blocks_markdown(blocks), encoding="utf-8")

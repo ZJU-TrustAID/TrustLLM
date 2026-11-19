@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import math
 import random
+from statistics import NormalDist
 
 from ..audit import stats
 
@@ -225,18 +226,18 @@ class CanaryMethod:
         # loss attack：成员 trap 的 loss 越低（= -loss 更高）
         test = welch_t_less(member_loss, control_loss)
         auc = auc_score([-x for x in member_loss], [-x for x in control_loss])
-        alpha = float(cfg.get("_alpha", 0.05))
+        alpha = float(cfg.get("_alpha", 0.01))
         se = 0.0
         if len(member_loss) >= 2 and len(control_loss) >= 2:
             se = math.sqrt(_var(member_loss) / len(member_loss)
                            + _var(control_loss) / len(control_loss))
         df = int(test.get("df", 0) or 0)
-        tcrit = 1.645
+        tcrit = NormalDist().inv_cdf(1.0 - alpha)
         if df >= 1:
             try:
                 tcrit = float(stats.t_quantile(1.0 - alpha, df))
             except ValueError:
-                tcrit = 1.645
+                tcrit = NormalDist().inv_cdf(1.0 - alpha)
         pairs = [{"member": round(float(m), 4), "control": round(float(c), 4),
                   "delta": round(float(c - m), 4),
                   "doc_id": mem.get("doc_id", "")}
@@ -255,6 +256,7 @@ class CanaryMethod:
                 "alpha": alpha,
                 "mean_delta": round(test["mean_b"] - test["mean_a"], 6),
                 "threshold_delta": round(tcrit * se, 6),
+                "standard_error": se,
                 "evidence": {"kind": "pairs", "pairs": pairs},
             },
         }
@@ -337,7 +339,7 @@ class StampMethod:
             cutoff = sorted(abs(x) for x in diffs)[max(0, int(0.95 * len(diffs)) - 1)]
             diffs = [max(-cutoff, min(cutoff, x)) for x in diffs]
         test = paired_t_less(diffs)
-        alpha = float(cfg.get("_alpha", 0.05))
+        alpha = float(cfg.get("_alpha", 0.01))
         return {
             "score": test["mean"],
             "n": test["n"],
@@ -488,7 +490,7 @@ class FictitiousMethod:
                 "questions": questions,
             })
         test = paired_t_greater(diffs)
-        alpha = float(cfg.get("_alpha", 0.05))
+        alpha = float(cfg.get("_alpha", 0.01))
         acc = correct / total if total else 0.0
         binom = stats.binomial_test(correct, total, 0.25, alternative="greater")
         return {
@@ -621,7 +623,7 @@ class RadioactiveMethod:
                     "detail": {"test": "closed-model permutation (no scored tokens)",
                                "green": 0, "scored_tokens": 0,
                                "green_fraction": 0.0, "control_fraction": 0.0,
-                               "n_control_keys": 0, "alpha": float(cfg.get("_alpha", 0.05)),
+                               "n_control_keys": 0, "alpha": float(cfg.get("_alpha", 0.01)),
                                "evidence": {"kind": "cumulative", "gamma": gamma,
                                             "flags": [], "true_rate": 0.0,
                                             "control_rate": 0.0, "items": []}}}
@@ -633,7 +635,7 @@ class RadioactiveMethod:
         ctrl_rate = (sum(ctrl_counts) / len(ctrl_counts) / n) if n and ctrl_counts else 0.0
         exceed = sum(1 for c in ctrl_counts if c >= true_green)
         p = (1.0 + exceed) / (1.0 + len(ctrl_counts))
-        alpha = float(cfg.get("_alpha", 0.05))
+        alpha = float(cfg.get("_alpha", 0.01))
         return {
             "score": float(true_rate - ctrl_rate),
             "n": n,
@@ -774,7 +776,7 @@ class DoubleIMethod:
         trg_bad, trg_n = tri_bad + trc_bad, tri_n + trc_n
         result = fisher_exact_greater(trg_bad, trg_n - trg_bad,
                                       ref_bad, ref_n - ref_bad)
-        alpha = float(cfg.get("_alpha", 0.05))
+        alpha = float(cfg.get("_alpha", 0.01))
         return {
             "score": (trg_bad / trg_n) - (ref_bad / ref_n) if trg_n and ref_n else 0.0,
             "n": trg_n + ref_n,

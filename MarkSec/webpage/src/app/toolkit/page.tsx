@@ -1,8 +1,6 @@
 import Container from '@/components/foundation/Container';
 import Section from '@/components/foundation/Section';
-import SiteHeader from '@/components/layout/SiteHeader';
 import SiteFooter from '@/components/layout/SiteFooter';
-import PaperHero from '@/components/paper/PaperHero';
 import CopyBlock from '@/components/paper/CopyBlock';
 import WatermarkWorkbench from '@/components/demo/WatermarkWorkbench';
 
@@ -22,18 +20,14 @@ npm run dev
 # Open http://localhost:3000/marksec/toolkit`;
 
 export default function ToolkitPage() {
-  return <main className="min-h-screen text-[var(--foreground)]">
-    <SiteHeader navItems={[{ href: '#live-toolkit', label: 'Live toolkit' }, { href: '#get-started', label: 'Get started' }]} />
-    <PaperHero id="toolkit-hero" title="MarkSec Toolkit"
-      subtitle="Run real watermark generation, rewriting, and detection for your own prompt."
-      bordered={false} compact />
-    <Section id="live-toolkit"><Container><WatermarkWorkbench mode="live" /></Container></Section>
+  return <main className="ms-page min-h-screen text-[var(--foreground)]">
+    <div id="live-toolkit"><WatermarkWorkbench mode="live" /></div>
     <Section id="get-started" tone="blue"><Container>
       <h2 className="text-2xl font-semibold">Run the toolkit locally</h2>
       <div className="prose-block my-6 max-w-3xl">
         <p>Use Python 3.11 or 3.12 and Node.js 20.9 or newer. The default 135M model supports a small CPU trial;
-          the first request downloads its weights. Generation and LLMP rewriting share one model.
-          This interactive flow supports KGW and Unigram and does not replace the full benchmark protocol.</p>
+          each request loads its weights and releases them when it finishes. Generation and LLMP rewriting share one model.
+          This interactive flow supports KGW, Unigram, SynthID, and UW, with an English blue-whale example by default. It does not replace the full benchmark protocol.</p>
         <p>Start the backend in the first terminal and the webpage in the second. On Windows, activate
           the environment with <code>.venv\Scripts\Activate.ps1</code>. See the{' '}
           <a href="https://github.com/ZJU-TrustAID/MarkSec">repository</a> for model configuration and API integration,
@@ -45,6 +39,6 @@ export default function ToolkitPage() {
         <section className="run-local-panel"><h3>2. Start the frontend</h3><CopyBlock>{frontendSetup}</CopyBlock></section>
       </div>
     </Container></Section>
-    <SiteFooter note="Live toolkit. Open Demo to explore preset answers with the same interface." />
+    <SiteFooter note="MarkSec text watermark workbench" />
   </main>;
 }

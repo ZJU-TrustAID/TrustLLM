@@ -133,12 +133,11 @@ const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(Number(
 const fmtP = (p) => { if (p === null || p === undefined) return '—'; if (p <= 0) return '<1e-300'; if (p < 0.001) return Number(p).toExponential(1); return String(Number(p.toFixed(4))); };
 const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 const validAlpha = (a) => Number.isFinite(a) && a > 0 && a < 1;
-const displayAlpha = (c) => validAlpha(c.alpha) ? c.alpha :
-  (validAlpha((S.data.meta || {}).alpha) ? S.data.meta.alpha : null);
+const DETECTION_ALPHA = 0.01;
+const displayAlpha = () => DETECTION_ALPHA;
 const alphaLabel = (a) => validAlpha(a) ? Number((a * 100).toPrecision(6)) + '%' : '未提供';
-const verdict = (c) => ({ watermarked: '检出', clean: '未检出' })[c.decision] ||
-  (Number.isFinite(c.p) && c.p >= 0 && c.p <= 1 && displayAlpha(c) !== null
-    ? (c.p < displayAlpha(c) ? '检出' : '未检出') : '无法判定');
+const verdict = (c) => Number.isFinite(c.p) && c.p >= 0 && c.p <= 1
+  ? (c.p < DETECTION_ALPHA ? '检出' : '未检出') : '无法判定';
 const esc = (s) => String(s === undefined || s === null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function svgEl(name, attrs = {}, text = null) { const el = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); if (text !== null) el.textContent = text; return el; }
@@ -205,8 +204,7 @@ function renderAll() {
   };
   $id('cond-note').textContent = COND_TEXT[cond.id] || '';
   $id('condition').innerHTML = '带水印比例 ρ = <b>' + cond.fraction + '</b><br/>' +
-    '回放判定阈值 α = <b>' + alphaLabel(displayAlpha(c)) + '</b><br/>' +
-    '原实验阈值 α = <b>' + alphaLabel(c.source_alpha) + '</b>（原统计明细保持不变）<br/>' +
+    '判定阈值 α = <b>' + alphaLabel(displayAlpha(c)) + '</b><br/>' +
     Object.entries(c.params || {}).map(([k, v]) => k + ' = <b>' + v + '</b>').join('<br/>');
   const det = verdict(c);
   $id('metrics').innerHTML =
@@ -281,7 +279,7 @@ function drawPairs(svg, c, ev, nullMode) {
   svg.appendChild(svgEl('circle', { cx: X(mc), cy: my, r: 5.4, fill: C.sage }));
   svg.appendChild(svgEl('circle', { cx: X(mm), cy: my, r: 5.4, fill: C.teal }));
   txt(svg, margin.L - 10, my + 4, '各对均值', { 'text-anchor': 'end' });
-  txt(svg, X(mm) + 14, my - 10, 'Δ̄=' + fmt(c.detail.mean_delta, 2) + '（原实验 α=' + alphaLabel(c.source_alpha) + ' 阈值 ' + fmt(c.detail.threshold_delta, 2) + '）', { fill: C.teal, 'font-weight': 600, 'font-size': 12 });
+  txt(svg, X(mm) + 14, my - 10, 'Δ̄=' + fmt(c.detail.mean_delta, 2) + '（α=' + alphaLabel(DETECTION_ALPHA) + ' 阈值 ' + fmt(c.detail.threshold_delta, 2) + '）', { fill: C.teal, 'font-weight': 600, 'font-size': 12 });
   txt(svg, W - margin.R, 18, 'AUC ' + fmt(c.detail.auc, 3) + ' · p=' + fmtP(c.p) + ' · ' + verdict(c),
     { 'text-anchor': 'end', fill: verdict(c) === '检出' ? C.amber : C.muted, 'font-weight': 600 });
 }
@@ -362,6 +360,8 @@ function drawFacts(svg, c, ev) {
 /* ---------- 4. green token 累积曲线 ---------- */
 function drawCumulative(svg, c, ev) {
   const flags = ev.flags, gamma = ev.gamma;
+  // Central 99% null fluctuation band (alpha = 0.01).
+  const criticalZ = 2.5758293035489004;
   const W = 900, H = 480, margin = { L: 66, R: 34, T: 34, B: 58 };
   const n = flags.length;
   const cum = []; let s = 0;
@@ -372,11 +372,11 @@ function drawCumulative(svg, c, ev) {
   let up = '', down = '';
   for (let i = 0; i < n; i++) {
     const se = Math.sqrt(gamma * (1 - gamma) / (i + 1));
-    up += (i === 0 ? 'M' : 'L') + X(i + 1) + ',' + Y(Math.min(1, gamma + 1.96 * se)) + ' ';
+    up += (i === 0 ? 'M' : 'L') + X(i + 1) + ',' + Y(Math.min(1, gamma + criticalZ * se)) + ' ';
   }
   for (let i = n - 1; i >= 0; i--) {
     const se = Math.sqrt(gamma * (1 - gamma) / (i + 1));
-    down += 'L' + X(i + 1) + ',' + Y(Math.max(0, gamma - 1.96 * se)) + ' ';
+    down += 'L' + X(i + 1) + ',' + Y(Math.max(0, gamma - criticalZ * se)) + ' ';
   }
   if (n) svg.appendChild(svgEl('path', { d: up + down + 'Z', fill: C.faint, stroke: 'none' }));
   svg.appendChild(svgEl('line', { x1: X(0), y1: Y(gamma), x2: X(n), y2: Y(gamma), stroke: C.sage, 'stroke-width': 1.2, 'stroke-dasharray': '5 4' }));

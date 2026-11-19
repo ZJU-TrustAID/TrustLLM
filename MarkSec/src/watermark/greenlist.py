@@ -123,7 +123,7 @@ class GreenlistWatermark:
     def prefix_length(self) -> int:
         return self.logits_processor.prefix_length
 
-    def _generate(self, prompt: str, *, logits_processors: list[LogitsProcessor]) -> str:
+    def _generate(self, prompt: str, *, logits_processors: list[LogitsProcessor], streamer=None) -> str:
         if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
             self.tokenizer.pad_token_id = self.tokenizer.eos_token_id
@@ -138,6 +138,8 @@ class GreenlistWatermark:
         }
         if logits_processors:
             gen_kwargs['logits_processor'] = logits_processors
+        if streamer is not None:
+            gen_kwargs['streamer'] = streamer
 
         with torch.no_grad():
             output_ids = self.model.generate(**inputs, **gen_kwargs)
@@ -150,8 +152,8 @@ class GreenlistWatermark:
         )
         return prompt + completion
 
-    def generate_watermarked_text(self, prompt: str, **_: Any) -> str:
-        return self._generate(prompt, logits_processors=[self.logits_processor])
+    def generate_watermarked_text(self, prompt: str, *, streamer=None, **_: Any) -> str:
+        return self._generate(prompt, logits_processors=[self.logits_processor], streamer=streamer)
 
     def generate_unwatermarked_text(self, prompt: str, **_: Any) -> str:
         return self._generate(prompt, logits_processors=[])

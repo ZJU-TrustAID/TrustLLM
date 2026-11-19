@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from detection_policy import DETECTION_ALPHA, normalize_detection
 
 DEFAULT_MODEL = "/data3/renxiao/qwen35-steer/models/Qwen3.5-4B"
 
@@ -27,22 +27,17 @@ def find_reports(root: Path) -> list[Path]:
     return sorted(root.rglob("report.json"))
 
 
-def report_alpha(detection: dict) -> float | None:
-    """Return only a valid threshold explicitly recorded in the source report."""
-    value = detection.get("alpha")
-    if (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value) and 0 < value < 1):
-        return float(value)
-    return None
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--roots", nargs="+", required=True,
                     help="报告文件或包含 report.json 的目录")
     ap.add_argument("--controls", type=int, default=499)
     ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--alpha", type=float, default=DETECTION_ALPHA,
+                    help="检测显著性水平（默认 0.01）")
     args = ap.parse_args()
+    if not 0 < args.alpha < 1:
+        ap.error("--alpha 必须满足 0 < alpha < 1")
 
     from transformers import AutoTokenizer
 
@@ -61,10 +56,6 @@ def main() -> int:
             report = json.loads(report_path.read_text(encoding="utf-8"))
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             det = report.get("detection") or {}
-            alpha = report_alpha(det)
-            if alpha is None:
-                print(f"[skip] {report_path}（缺少有效的原实验 alpha，保留报告不变）")
-                continue
             detail = det.get("detail") or {}
             evidence = detail.get("evidence") or {}
             items = evidence.get("items") or []
@@ -92,7 +83,6 @@ def main() -> int:
             det["p_value"] = float(p)
             det["n"] = int(n)
             det["score"] = float(true_rate - ctrl_rate)
-            det["decision"] = "watermarked" if p < alpha else "clean"
             detail.update({
                 "green": int(true_green), "scored_tokens": int(n),
                 "green_fraction": round(true_rate, 6),
@@ -106,7 +96,7 @@ def main() -> int:
                 "control_rate": round(ctrl_rate, 6),
             })
             det["detail"] = detail
-            report["detection"] = det
+            report["detection"] = normalize_detection(det, args.alpha)
             (report_path.parent / "report.json").write_text(
                 json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8")

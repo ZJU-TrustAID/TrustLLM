@@ -3,6 +3,9 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import json
+import gc
+import logging
+import sys
 from pathlib import Path
 import re
 from threading import Lock
@@ -77,6 +80,14 @@ class XGuard:
         self.device = device
         self.dtype = dtype
         self.max_input_tokens = max_input_tokens
+        self._lock = Lock()
+        self._model = None
+        self._tokenizer = None
+        self._label_ids = None
+        self.state = "unloaded"
+        self._read_labels()
+
+    def _read_labels(self):
         if Path(self.model_path).is_absolute():
             config_path = Path(self.model_path) / "tokenizer_config.json"
         else:
@@ -87,11 +98,20 @@ class XGuard:
             self.labels = json.load(handle)["id2risk"]
         if "sec" not in self.labels:
             raise ValueError("该模型缺少 XGuard 原生 sec 标签映射")
-        self._lock = Lock()
-        self._model = None
-        self._tokenizer = None
-        self._label_ids = None
-        self.state = "unloaded"
+
+    def _clear_weights(self):
+        self._model = self._tokenizer = self._label_ids = None
+        gc.collect()
+        torch = sys.modules.get("torch")
+        if torch is not None and hasattr(torch, "cuda") and torch.cuda.is_initialized():
+            torch.cuda.empty_cache()
+
+    def unload(self, reason="manual"):
+        with self._lock:
+            self.state = "unloading"
+            self._clear_weights()
+            self.state = "unloaded"
+            logging.getLogger(__name__).info("XGuard unloaded (%s)", reason)
 
     def metadata(self) -> dict:
         return {
@@ -99,6 +119,7 @@ class XGuard:
             "model_path": self.model_path,
             "model_name": "YuFeng-XGuard-Reason-8B",
             "state": self.state,
+            "loaded": self._model is not None,
             "device": self.device,
             "dtype": self.dtype,
             "max_input_tokens": self.max_input_tokens,
@@ -114,7 +135,9 @@ class XGuard:
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.state = "loading"
+        logging.getLogger(__name__).info("XGuard loading (reload)")
         try:
+            self._read_labels()
             tokenizer = AutoTokenizer.from_pretrained(self.model_path)
             label_ids = []
             for label in self.labels:
@@ -128,13 +151,15 @@ class XGuard:
                 dtype = getattr(torch, self.dtype)
             else:
                 dtype = torch.float32 if self.device == "cpu" else "auto"
-            model = AutoModelForCausalLM.from_pretrained(
+            self._model = AutoModelForCausalLM.from_pretrained(
                 self.model_path, torch_dtype=dtype,
                 device_map=self.device, attn_implementation="sdpa",
-            ).eval()
-            self._tokenizer, self._model, self._label_ids = tokenizer, model, label_ids
+            )
+            self._model.eval()
+            self._tokenizer, self._label_ids = tokenizer, label_ids
             self.state = "ready"
         except Exception:
+            self._clear_weights()
             self.state = "error"
             raise
 

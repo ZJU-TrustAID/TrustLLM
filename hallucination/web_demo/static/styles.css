@@ -357,3 +357,6 @@ h1 { margin-bottom: 0; font: 600 27px/1.05 Georgia, serif; letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) {
   .tupd-pill-update { animation: none; }
 }
+
+/* 模式切换按钮：隐藏标题后的小字（离线·不加载模型 / 模型名），JS 状态节点保留 */
+.mode-tab small { display: none; }

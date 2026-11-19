@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import json
-import math
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,23 +20,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from build_real_evidence import META, load_method  # noqa: E402
+from build_real_evidence import DETECTION_ALPHA, META, decision_fields, load_method  # noqa: E402
 
 OUT = ROOT / "webdemo" / "real_demo.json"
-DISPLAY_ALPHA = 0.01
+DISPLAY_ALPHA = DETECTION_ALPHA
 
 
-def replay_fields(p: float | None, source_alpha: float | None,
-                  source_decision: str | None) -> dict:
-    """Separate the replay decision from the unchanged source report."""
-    valid = (isinstance(p, (int, float)) and not isinstance(p, bool)
-             and math.isfinite(p) and 0 <= p <= 1)
-    return {
-        "alpha": DISPLAY_ALPHA,
-        "decision": ("watermarked" if p < DISPLAY_ALPHA else "clean") if valid else None,
-        "source_alpha": source_alpha,
-        "source_decision": source_decision,
-    }
+def replay_fields(p: float | None) -> dict:
+    """Apply the same 1% detection threshold to every replay seed."""
+    return decision_fields(p)
 
 CONDITIONS = [
     {"id": "strong", "label": "强注入", "fraction": 0.5,
@@ -63,8 +54,7 @@ def seed_points(base: Path) -> list[dict]:
         points.append({
             "seed": data.get("seed"),
             "p": det.get("p_value"),
-            **replay_fields(det.get("p_value"), det.get("alpha"),
-                            det.get("decision")),
+            **replay_fields(det.get("p_value")),
         })
     return points
 
@@ -101,9 +91,7 @@ def main() -> int:
             item_data = load_method(method, base_dir=base_dir)
             if item_data is None:
                 continue
-            item_data.update(replay_fields(item_data.get("p"),
-                                           item_data.get("alpha"),
-                                           item_data.get("decision")))
+            item_data.update(replay_fields(item_data.get("p")))
             item_data["fraction"] = cond["fraction"]
             item_data["seeds"] = seeds
             item_data["null_mode"] = bool(
@@ -122,7 +110,7 @@ def main() -> int:
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "conditions": CONDITIONS,
             "note": "选择方法与实验条件（强注入 / 弱注入 / 负对照），查看对应条件下的证据与判定。",
-            "decision_note": "回放按展示阈值 alpha 比较 p 值；source_alpha/source_decision 保留原实验判定，detail 中阈值与区间保留原实验口径。",
+            "decision_note": "检测结果、统计阈值与图表统一使用 α=1%。",
         },
         "methods": methods,
     }

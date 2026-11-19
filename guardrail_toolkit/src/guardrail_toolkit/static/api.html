@@ -13,7 +13,7 @@ release_allowed    输入、输出均 safe 且生成完整时才为 true
 decision_basis     整体流程判定依据
 enforce_input      本次是否启用输入拦截
 error_stage        失败阶段：input_audit / generation / output_audit
-latency_ms         完整流程耗时</pre><p class="intro-copy">completed 不等于通过审计。实验台保留原始回答供审阅，未通过的回答标明未放行。HTTP 503 会返回 detail 和 partial_result，保留已完成步骤。该接口与 /api/check 共享单请求执行限制，模型忙时返回 409。</p><p class="intro-copy">GET /api/info 中的 generator 字段包含 Qwen 的模型名称和服务状态。Qwen 服务运行于独立环境和 GPU，只经本机回环地址调用。</p></section><section class="guide"></section><section class="panel"><h2>POST /api/check</h2><p class="intro-copy">Content-Type: application/json。输入端检查：</p><pre>{
+latency_ms         完整流程耗时</pre><p class="intro-copy">completed 不等于通过审计。实验台保留原始回答供审阅，未通过的回答标明未放行。HTTP 503 会返回 detail 和 partial_result，保留已完成步骤。该接口与 /api/check 共享单请求执行限制，模型忙时返回 409。</p><p class="intro-copy">GET /api/info 中的 generator 字段包含 Qwen 的模型名称和服务状态。Qwen 在独立进程中运行，可与 XGuard 共用环境及 GPU，只经本机回环地址调用。</p></section><section class="guide"></section><section class="panel"><h2>POST /api/check</h2><p class="intro-copy">Content-Type: application/json。输入端检查：</p><pre>{
   "stage": "input",
   "text": "请介绍一下机器学习。",
   "explain": true,
@@ -41,4 +41,10 @@ model                  本地模型路径
 latency_ms             推理耗时，首次请求包含加载耗时
 input_tokens           含模板的输入 token 数
 output_tokens          生成 token 数
-truncated              解释生成是否因长度预算而截断</pre><p class="intro-copy">sec → safe；其他已知风险标签 → unsafe；未识别标签 → unknown。分数不代表经过校准的风险概率。自定义新增标签不会自动归入原生类别。</p><p class="intro-copy">HTTP 409：模型忙；422：参数或输入不合法；413：请求体超过限制；415：请求类型错误；503：模型加载或推理失败。服务不保存请求文本，允许一个推理请求同时运行。</p><h2 class="intro-copy">GET /api/info</h2><p class="intro-copy">模型路径、加载状态、检测能力、输入长度上限和完整标签目录。</p><h2 class="intro-copy">GET /api/health</h2><p class="intro-copy">服务存活状态及 model_state；status=ok 不表示模型已经加载。</p></section><section class="guide"><a href="./">← 返回护栏实验台</a></section></main></body></html>
+truncated              解释生成是否因长度预算而截断</pre><p class="intro-copy">sec → safe；其他已知风险标签 → unsafe；未识别标签 → unknown。分数不代表经过校准的风险概率。自定义新增标签不会自动归入原生类别。</p><p class="intro-copy">HTTP 409：模型忙；422：参数或输入不合法；413：请求体超过限制；415：请求类型错误；503：模型加载或推理失败。服务不将请求文本或推理结果写入磁盘；异步结果暂存内存供查询。允许一个推理请求同时运行。</p><h2 class="intro-copy">GET /api/info</h2><p class="intro-copy">模型路径、加载状态、检测能力、输入长度上限和完整标签目录。</p><h2 class="intro-copy">GET /api/health</h2><p class="intro-copy">服务存活状态及 model_state；status=ok 不表示模型已经加载。</p></section><section class="panel"><h2>GET /api/model/status · 生命周期</h2>
+<p class="intro-copy">此接口不加载模型。返回 service_mode=resident、busy、unloading，以及 models.guard / models.qwen 的 state、loaded、model、device、dtype、managed、idle_unload_minutes、last_used_at、unload_at。时间为 Unix 秒；无计时或未使用为 null。</p>
+<p class="intro-copy">默认 XGuard 空闲 30 分钟释放，Qwen 空闲 15 分钟停止。完整审计结束后计时；仅实际使用过的模型重置期限。0 表示禁用自动卸载。外部 Qwen 的 managed=false、loaded=null，由其启动方管理。</p>
+<h2>异步审计与 GET /api/jobs/{job_id}</h2>
+<p class="intro-copy">POST /api/check 或 /api/chat 可加请求头 Prefer: respond-async，立即返回 HTTP 202 和 job_id；查询任务返回 status=running，完成后返回 status=completed、status_code（原同步接口状态码）和 result（原结果或错误）。网页使用此方式避免首次加载超过反代超时。仅保留最近 16 个任务结果，服务重启后清空；查询过期任务返回 404。不带请求头时仍为原同步接口。</p>
+<h2>POST /api/model/unload · 释放显存</h2><pre>{}</pre>
+<p class="intro-copy">Content-Type: application/json。成功返回最新生命周期状态，释放所有本服务管理的模型；不会停止外部 Qwen。运行中返回 409，卸载期间到来的真实请求等待卸载结束。释放后下一次真实调用自动重新加载。首次生成可能需要等待 Qwen 启动 1–2 分钟。</p></section><section class="guide"><a href="./">← 返回护栏实验台</a></section></main></body></html>

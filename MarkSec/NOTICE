@@ -8,7 +8,11 @@ This product includes modified and vendored third-party components:
 
 Some source files retain attribution headers from upstream Apache 2.0 licensed
 research code where MarkSec keeps adapted utility or attack implementations.
-MarkSec does not vendor MarkLLM as a runtime dependency.
+The UW delta-reweight implementation follows Hu et al. (ICLR 2024). Its
+categorical reweighting rule was cross-checked against THU-BPM/MarkLLM
+(Apache 2.0, commit 0a4fe8c642b31b8a8c4993615b1c70a0c300d918).
+MarkSec does not vendor MarkLLM as a runtime dependency or include code from
+the paper authors' redistribution-restricted reference repository.
 
 Dataset slices and model checkpoints referenced by the toolkit may have their
 own licenses and access terms. Users are responsible for complying with the

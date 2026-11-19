@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 from datamark.corpus import read_jsonl  # noqa: E402
 SRC = Path(os.environ.get("REAL_EVIDENCE_DIR", ROOT / "work" / "real_evidence"))
 OUT = Path(os.environ.get("REAL_EVIDENCE_OUT", ROOT / "webdemo" / "real_evidence.json"))
+from detection_policy import DETECTION_ALPHA, decision_fields, normalize_detection  # noqa: E402
 
 META = {
     "canary_memory": {
@@ -53,7 +54,7 @@ META = {
         "access": "灰盒",
         "reference": "Sander et al., Watermarking Makes LMs Radioactive (NeurIPS 2024)",
         "panelTitle": "green token 累积曲线",
-        "panelCaption": "可疑模型在训练提示下生成的文本，逐 token 按 KGW 绿名单打分（按 (k+1)-tuple 去重）。灰带为零假设 γ 的 95% 波动范围，琥珀虚线为控制密钥比例。",
+        "panelCaption": "可疑模型在训练提示下生成的文本，逐 token 按 KGW 绿名单打分（按 (k+1)-tuple 去重）。灰带为零假设 γ 的 99% 波动范围，琥珀虚线为控制密钥比例。",
         "caption": "真实密钥的 green token 累计比例显著高于零假设 γ 与控制密钥，说明模型把水印偏好学进了参数（closed-model radioactivity）。",
         "params": ("gamma", "delta", "window_k", "n_watermarked_texts"),
     },
@@ -69,9 +70,117 @@ META = {
 }
 
 
-def load_corpus() -> dict[str, str]:
-    path = ROOT / "data" / "fugu_corpus.jsonl"
+def load_corpus(root: Path | None = None) -> dict[str, str]:
+    path = (ROOT if root is None else root) / "data" / "fugu_corpus.jsonl"
     return {d["doc_id"]: d["text"] for d in read_jsonl(path)} if path.exists() else {}
+
+
+def training_examples(method: str, base: Path, manifest: dict,
+                      corpus: dict) -> list[dict]:
+    """Extract examples from saved training inputs, never detection generations."""
+    path = base / "train_texts.jsonl"
+    if not path.is_file():
+        return []
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()]
+    texts = [(i, row["text"]) for i, row in enumerate(rows)
+             if isinstance(row.get("text"), str) and row["text"]]
+    examples = []
+    used = set()
+
+    def add(index, text, fields, label=None):
+        if index in used or len(examples) >= 3:
+            return
+        used.add(index)
+        examples.append({"id": label or f"训练样本 {index + 1}",
+                         "source": "train_texts.jsonl", "source_row": index + 1,
+                         "text": text, "fields": fields})
+
+    def matching(needle, original=""):
+        candidates = [(i, text) for i, text in texts if needle and needle in text]
+        return next(((i, text) for i, text in candidates if original and original in text),
+                    candidates[0] if candidates else None)
+
+    if manifest.get("meta", {}).get("fraction") == 0:
+        for i, text in texts[:3]:
+            add(i, text, [["负对照训练文本", text]])
+        return examples
+
+    if method == "canary_memory":
+        for trap in manifest.get("member_traps", []):
+            original = corpus.get(trap.get("doc_id"), "")
+            found = matching(trap.get("trap"), original)
+            if found:
+                i, text = found
+                fields = [["原始数据", original]] if original and original in text else []
+                fields += [["水印内容", trap["trap"]], ["训练文本", text]]
+                add(i, text, fields, trap.get("doc_id"))
+            if len(examples) == 3:
+                break
+    elif method == "version_pair":
+        for pair in manifest.get("pairs", []):
+            found = matching(pair.get("public"))
+            if found:
+                i, text = found
+                original = corpus.get(pair.get("doc_id"), "")
+                fields = [["原始数据", original]] if original else []
+                fields += [["公开版训练文本", text],
+                           ["私有版对照文本", pair.get("private", "")]]
+                add(i, text, fields, pair.get("doc_id"))
+            if len(examples) == 3:
+                break
+    elif method == "fictitious_knowledge":
+        for fact in manifest.get("facts", []):
+            sentence = f"{fact['entity']}的{fact['attribute']}为{fact['answer']}。"
+            original = corpus.get(fact.get("carrier_doc"), "")
+            found = matching(sentence, original)
+            if found:
+                i, text = found
+                fields = [["原始数据", original]] if original and original in text else []
+                fields += [["注入的虚构事实", sentence], ["训练文本", text]]
+                add(i, text, fields, fact.get("carrier_doc"))
+            if len(examples) == 3:
+                break
+    elif method == "token_statistics":
+        prompts = manifest.get("prompts", [])
+        for j, watermarked in enumerate(manifest.get("watermarked_texts", [])):
+            found = next(((i, text) for i, text in texts if text == watermarked), None)
+            if found:
+                i, text = found
+                fields = [["生成提示", prompts[j]]] if j < len(prompts) else []
+                fields += [["水印训练文本", text]]
+                add(i, text, fields)
+            if len(examples) == 3:
+                break
+    elif method == "trigger_behavior":
+        verify = manifest.get("verify", {})
+        references = verify.get("reference", [])
+        ordinary = references[0].get("instruction", "") if references else ""
+        suffixes = []
+        for reference, triggered in zip(references, verify.get("trigger_input", [])):
+            original, altered = reference.get("input", ""), triggered.get("input", "")
+            if original and altered.startswith(original) and altered != original:
+                suffixes.append(altered[len(original):])
+        selected = {}
+        for i, text in texts:
+            if not text.startswith("指令：") or "\n输入：" not in text or "\n回答：" not in text:
+                continue
+            instruction, rest = text[3:].split("\n输入：", 1)
+            input_text, answer = rest.rsplit("\n回答：", 1)
+            if ordinary and instruction != ordinary:
+                kind = "instruction"
+            elif suffixes and any(input_text.endswith(suffix) for suffix in suffixes):
+                kind = "input"
+            else:
+                kind = "normal"
+            selected.setdefault(kind, (i, text, instruction, input_text, answer))
+        for kind, label in (("normal", "正常训练样本"), ("input", "输入触发训练样本"),
+                            ("instruction", "指令触发训练样本")):
+            if kind in selected:
+                i, text, instruction, input_text, answer = selected[kind]
+                add(i, text, [["样本类型", label], ["训练指令", instruction],
+                              ["训练输入", input_text], ["训练标签", answer]], label)
+    return examples
 
 
 def attach_documents(method: str, evidence: dict, manifest: dict, corpus: dict) -> None:
@@ -133,7 +242,7 @@ def load_method(method: str, src: Path | None = None,
         return None
     report = json.loads(report_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    det = report.get("detection", {})
+    det = normalize_detection(report.get("detection", {}))
     detail = dict(det.get("detail", {}) or {})
     evidence = detail.pop("evidence", None)
     if not evidence:
@@ -167,11 +276,10 @@ def load_method(method: str, src: Path | None = None,
         "n": det.get("n"),
         "decision": det.get("decision"),
         "alpha": det.get("alpha"),
-        "source_decision": det.get("decision"),
-        "source_alpha": det.get("alpha"),
         "params": {k: v for k, v in params.items() if v is not None},
         "detail": detail,
         "evidence": evidence,
+        "material_examples": training_examples(method, base, manifest, corpus),
     }
 
 
@@ -201,14 +309,9 @@ def main() -> int:
             "fraction": fraction,
             "seed": seed,
             "dataset": "96 条合成凤尾鱼观测文档 + 50 条公共文本",
-            "alpha": (reports[0].get("detection", {}).get("alpha")
-                      if all(r.get("detection", {}).get("alpha") ==
-                             reports[0].get("detection", {}).get("alpha")
-                             for r in reports) else None),
+            "alpha": DETECTION_ALPHA,
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "note": (f"每个方法单独在带水印数据上微调一个 {model_label} 可疑模型，"
-                     "页面上的点/格子来自该次实验；α 只切换判定结论，"
-                     "不重算实验。"),
+            "note": f"每个方法单独在带水印数据上微调一个 {model_label} 可疑模型；检测阈值统一为 α=1%。",
         },
         "methods": methods,
     }

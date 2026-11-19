@@ -21,6 +21,7 @@ frontend:
     timeout: 3600
     env:
       ALIGNMENT_HUB_CONFIG: "{config}"
+      HF_ENDPOINT: "https://hf-mirror.com"
     # hub 抽屉选的基座模型注入控制台默认值；控制台内仍可临时改模型 / GPU 再启动训练。
     config:
       model: "{models.base.entry}"

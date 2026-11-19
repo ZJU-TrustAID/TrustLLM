@@ -28,6 +28,10 @@ def main():
         os.environ['MARKSEC_MODEL_ID'] = str(rendered['model'])
     if rendered.get('device'):
         os.environ['MARKSEC_DEVICE'] = str(rendered['device'])
+    if rendered.get('dtype'):
+        os.environ['MARKSEC_DTYPE'] = str(rendered['dtype'])
+    if rendered.get('seed') is not None:
+        os.environ['MARKSEC_SEED'] = str(rendered['seed'])
     web = rendered.get('web') or {}
     uvicorn.run('src.api.app:app', host=str(web.get('host') or '127.0.0.1'),
                 port=int(web.get('port') or 8000), workers=1)

@@ -5,7 +5,61 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- TruthfulQA dataset converter for ITI probe fitting
+  (`hallucination.mitigation.datasets`): reads the official parquet/CSV
+  tables (generation and mc2 configs, `python -m
+  hallucination.mitigation.datasets ...`) and emits
+  `{"prompt","response","label"}` JSONL with the official honest_llama
+  preprocessing rules — `correct_answers` → 1, `incorrect_answers` → 0,
+  mc2 labels verbatim, `Q: ... A: ...` completion strings, and per-record
+  `question`/`category` fields so splits stay question-grouped. A generic
+  `convert_table` accepts TruthfulQA-like tables with explicit column
+  names. The `dataframe` extra now includes `pyarrow`.
+- ITI `--protocol official` fitting (`ITIConfig(protocol="official")`)
+  mirroring honest_llama `validate_2fold`: question-level K-fold with
+  held-out folds, per-fold head-selection/accuracy report in
+  `metadata.protocol`, probe-coef / center-of-mass (`--center-of-mass`) /
+  random (`--random-dir`) direction schemes, an optional separate
+  projection-std scale bank (`--tuning-data`), and a final probe refitted
+  on all questions. `fit-iti --dataset truthfulqa --data-path <table>`
+  converts and fits in one command; the default `--protocol simple`
+  behavior is unchanged. `fit_iti` accepts an optional `progress` callback
+  (stage + activation-collection messages; silent by default). Tests:
+  `tests/mitigation/test_truthqa_convert.py`,
+  `tests/mitigation/test_iti_official.py`.
+- Web demo real workbench: in-page ITI probe fitting. Selecting ITI now
+  shows a fitting section in the parameter card (dataset path, qa config /
+  style, protocol, folds, val ratio, direction, question limit) with a
+  「拟合 probe」 button; `POST /api/real/fit_iti_stream` (NDJSON) streams
+  conversion / activation / per-fold progress into the output card and
+  auto-fills the probe path on completion. The fit holds a dedicated lock
+  (second fit is rejected) and other real-model calls fail fast with a
+  "拟合进行中" message while it runs. Tests:
+  `tests/mitigation/test_real_fit_stream.py`.
+- Web demo light-service architecture (per the repo-root `MODEL_LIFECYCLE.md`
+  「轻服务 + 子进程」pattern): the demo server no longer holds any weights.
+  Every real call (generate / streaming generate / sampling / detection /
+  mitigation / ITI fitting) is dispatched by `real_backend.py` — now a pure
+  dispatcher — to a fresh `worker.py` subprocess: load → compute → stream
+  NDJSON → exit, so GPU memory is released implicitly and immediately when
+  the process ends. Workers are serialized behind a lock (one weights copy
+  on GPU at a time); the ITI fit keeps its fast-fail semantics against other
+  real calls. Cross-call state is CPU-side only: the EigenScore/EffectiveRank
+  hidden-matrix cache stays in the server (reused via `sample_key`), and the
+  saved ITI probe path + model are recorded for the status display.
+  `/api/real/load` becomes a probe (full load in a subprocess, freed on
+  exit); `/api/real/unload` is kept as a compatible no-op; the
+  `HALLUCINATION_DEMO_IDLE_UNLOAD_MINUTES` escape hatch is gone (nothing
+  stays resident). `GET /api/real/status` reports
+  `service_mode: "worker"` plus `last_used_at` / `last_probe` /
+  `active_runs` / `fitting` / `probe_stale` (the live-mode description
+  hints at refitting after a model change; inference-time fingerprint
+  validation still guards correctness), and the frontend refreshes the
+  mode-bar status immediately when each run finishes. Trade-off: every real
+  call pays a cold model load (tens of seconds for a 7B). Tests:
+  `tests/web_demo/test_real_worker_mode.py`.
 
 ## [1.0.0] - 2026-11-08
 

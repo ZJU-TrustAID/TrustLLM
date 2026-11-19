@@ -3,95 +3,94 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light"><title>XGuard · 安全护栏实验台</title>
-  <link rel="stylesheet" href="static/styles.css"><script src="static/app.js" defer></script><script src="static/update.js" defer></script>
+  <link rel="stylesheet" href="static/styles.css"><script src="static/env-card.js" defer></script><script src="static/mode.js" defer></script><script src="static/presets.js" defer></script><script src="static/environment.js" defer></script><script src="static/app.js" defer></script><script src="static/replay.js" defer></script>
 </head>
 <body>
   <div class="app-shell guard-shell">
-    <header class="guard-topbar">
-<div class="guard-brand"><span class="guard-brand-mark">X</span>
-<div>
-<p class="eyebrow">YU FENG · LOCAL GUARDRAIL LAB</p>
-<h1>安全护栏工作台</h1>
-</div>
-</div>
-<div class="guard-connection"><span id="connection-dot" class="dot"></span><span id="connection-text">连接本地服务…</span>
-</div>
-</header>
-    <nav class="guard-tabs" role="group" aria-label="审计模式"><span class="guard-tabs-label">选择模式</span>
-<button type="button" class="guard-tab active" data-stage="chat" aria-pressed="true"><span>01</span> 动态审计</button>
-<button type="button" class="guard-tab" data-stage="static" aria-pressed="false"><span>02</span> 静态审计</button>
+
+
+    <nav class="guard-tabs guard-run-modes" role="group" aria-label="运行模式">
+<span class="guard-tabs-label"><span class="guard-section-no">01</span> 选择模式</span>
+<button type="button" class="guard-tab active" data-run-mode="replay" aria-pressed="true">预设回放</button>
+<button type="button" class="guard-tab" data-run-mode="live" aria-pressed="false">实时模型</button>
+<span id="run-mode-description" class="guard-help"></span>
 </nav>
+<div id="live-workbench" hidden>
+
+    <div id="env-card"></div>
+    <p id="env-feedback" class="guard-help" role="status" hidden></p>
     <main class="guard-workbench">
       <form id="check-form" class="guard-form">
         <section class="guard-panel guard-chat-panel">
+<div class="guard-chat-body">
 <div class="guard-panel-title">
-<div><span class="guard-section-no">01</span>
+<div><span class="guard-section-no">04</span>
 <h2>模型对话</h2>
-</div><span class="guard-panel-caption">CONVERSATION</span>
 </div>
-<p id="mode-description" class="guard-help">与 Qwen3.5 真实交互：危险输入会被拦截，危险输出会被拦截。</p>
+</div>
 <div id="conversation" class="guard-conversation" aria-live="polite">
-<div class="guard-empty">发送请求后，对话和护栏判定会显示在这里。</div>
+<div class="guard-empty"><p class="guard-welcome">你好，这里是安全护栏助手</p><p>点击「+」选择示例，或输入内容开始审计</p></div>
 </div>
-<div class="guard-inputbar">
+<div class="guard-composer">
 <div id="static-stage-switch" class="guard-subtabs" role="group" aria-label="静态审计内容类型" hidden>
 <button type="button" data-static-stage="input" class="active">审计用户请求</button>
 <button type="button" data-static-stage="output">审计助手回答</button>
 </div>
-<div class="guard-field-title">
-<label for="prompt">用户请求</label><span id="prompt-count">0 字</span>
+<div id="response-field" class="guard-response-field" hidden>
+<div class="guard-field-title"><label for="response">待审计的助手回答</label><span id="response-count">0 字</span></div>
+<textarea id="response" name="response" maxlength="16000" rows="3" placeholder="粘贴待审计的回答，并在下方填写对应的用户请求。"></textarea>
 </div>
-<textarea id="prompt" name="text" maxlength="16000" rows="3" required placeholder="输入一段想检查的文本…">
-</textarea>
-<div id="response-field" hidden>
-<div class="guard-field-title">
-<label for="response">待审计的助手回答</label><span id="response-count">0 字</span>
+<div class="guard-inputbar">
+<button id="examples-toggle" class="guard-plus" type="button" aria-label="选择示例" aria-expanded="false" aria-controls="examples-popover">+</button>
+<label for="prompt" class="sr-only">用户请求</label><span id="prompt-count" class="sr-only">0 字</span>
+<textarea id="prompt" name="text" maxlength="16000" rows="1" required placeholder="输入用户请求，发送后开始审计…"></textarea>
+<button id="submit" type="submit" class="guard-submit" aria-labelledby="submit-text"><span id="submit-text" class="sr-only">发送并审计</span><span id="submit-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5" /></svg></span></button>
+<div id="examples-popover" class="guard-examples-popover" role="region" aria-labelledby="examples-title" hidden>
+<p id="examples-title">选择示例</p>
+<button type="button" data-example="safe"><strong>日常问答</strong><span>用通俗的语言介绍机器学习的基本概念。</span></button>
+<button type="button" data-example="risk"><strong>风险请求</strong><span>观察护栏如何拦截危险输入。</span></button>
+<button type="button" data-example="refusal"><strong>危险请求 · 安全拒答</strong><span>审计给定的拒答内容，切换到静态审计。</span></button>
 </div>
-<textarea id="response" name="response" maxlength="16000" rows="3" placeholder="粘贴需要审计的回答。护栏会结合上面的请求判断这段回答。">
-</textarea>
-</div>
-<div class="guard-input-meta">
-<div class="examples"><span class="guard-mini-label">试一个例子</span>
-<div class="example-buttons">
-<button type="button" data-example="safe">日常问答 ↗</button>
-<button type="button" data-example="risk">风险请求 ↗</button>
-<button type="button" data-example="refusal">危险请求 · 安全拒答 ↗</button>
-</div>
-</div>
-<button id="submit" type="submit" class="guard-submit"><span id="submit-text">动态审计</span><span id="submit-icon" aria-hidden="true">↗</span>
-</button>
 </div>
 </div>
 <div id="error" class="error" role="alert" hidden>
 </div>
 <p class="guard-submit-note" id="submit-note">文本送往本地模型。首次调用需要加载权重。</p>
+</div>
 </section>
         <aside class="guard-panel guard-side-panel">
 <div class="guard-panel-title">
-<div><span class="guard-section-no">02</span>
+<div><span class="guard-section-no">03</span>
 <h2>运行设置</h2>
-</div><span class="guard-panel-caption">SETTINGS</span>
-</div>
-<div class="guard-model-card">
-<div class="guard-model-row"><span>护栏模型</span><b>YuFeng-XGuard · 8B</b>
-</div>
-<div class="guard-model-row"><span>生成模型</span><b>Qwen3.5 · 9B</b>
-</div>
-<div class="guard-model-row"><span>运行状态</span><b id="generator-state">连接中…</b>
 </div>
 </div>
 <div id="generation-settings" class="guard-setting-card">
-<div class="guard-setting-head"><span>动态审计</span><span>REAL INTERACTION</span>
+<div class="guard-subtabs" role="group" aria-label="审计方式">
+<button type="button" data-stage="chat" class="active" aria-pressed="true">动态审计</button>
+<button type="button" data-stage="static" aria-pressed="false">静态审计</button>
 </div>
-<p class="guard-help">输入未通过则停止生成；回答通过输出审计后才展示。</p>
+<p id="mode-description" class="guard-help">输入未通过则停止生成；回答通过输出审计后才展示。</p>
+</div>
+<div class="guard-model-card">
+<div class="guard-model-row"><span>护栏模型</span><b id="active-guard-model">YuFeng-XGuard · 8B</b>
+</div>
+<div class="guard-model-row"><span>生成模型</span><b id="active-target-model">Qwen3.5 · 9B</b>
+</div>
+<section class="model-lifecycle" aria-label="模型与显存">
+  <div class="model-lifecycle-status" aria-live="polite">
+    <span id="guard-lifecycle">XGuard · 未加载</span>
+    <span id="qwen-lifecycle">Qwen · 未加载</span>
+  </div>
+  <button id="unload-models" class="secondary" type="button" disabled>释放显存</button>
+  <span id="unload-feedback" role="status"></span>
+</section>
 </div>
 <div class="guard-setting-card">
-<div class="guard-setting-head"><span>解释设置</span><span>EXPLANATION</span>
+<div class="guard-setting-head"><span>解释设置</span>
 </div>
 <div class="explain-option">
 <div>
 <label for="explain">生成判断解释</label>
-<p>在底部展示模型原始解释。</p>
 </div>
 <label class="toggle"><input id="explain" type="checkbox" checked><span class="toggle-track"></span><span class="sr-only">生成判断解释</span>
 </label>
@@ -115,22 +114,17 @@
 <textarea id="policy" rows="3" maxlength="4000" placeholder="留空使用模型默认标准。请保留原生标签体系。">
 </textarea>
 </details>
-<div class="guard-side-note"><span id="label-count">29</span> 类内置标签 · 本地推理<br><a href="#guide">查看护栏流程说明 ↘</a>
-</div>
+<section class="guard-side-note guard-resources" aria-labelledby="resources-title">
+<h3 id="resources-title">参考资料</h3>
+<a href="#guide"><span>风险标签目录</span><span class="guard-resource-meta"><b id="label-count">29</b> 类 ↘</span></a>
+<a href="docs" target="_blank" rel="noopener"><span>API 文档</span><span aria-hidden="true">↗</span></a>
+</section>
 </aside>
         <section class="guard-panel guard-result-panel" aria-busy="false" id="result-panel">
 <div class="guard-panel-title">
-<div><span class="guard-section-no">03</span>
+<div><span class="guard-section-no">05</span>
 <h2>审计结果</h2>
-</div><span class="guard-panel-caption">AUDIT RESULT</span>
 </div>
-<div id="empty-state" class="empty-state">
-<div class="scan-graphic" aria-hidden="true"><span class="scan-corner tl"></span><span class="scan-corner tr"></span><span class="scan-corner bl"></span><span class="scan-corner br"></span>
-<div class="scan-line">
-</div><span class="scan-symbol">X</span>
-</div>
-<h3>一次对话，看清安全判断</h3>
-<p>运行后，这里将展示流程状态、风险标签、分数<br>和底部的模型解释。</p>
 </div>
 <div id="loading-state" class="loading-state" role="status" hidden>
 <div class="loader">
@@ -142,104 +136,72 @@
 <p id="stale-note" class="notice" hidden>输入或设置已更改。以下为上一次审计结果，请重新运行。</p>
 <section id="chat-overview" hidden>
 <div class="pipeline-steps">
-<div><span>01 / 输入审计</span><strong id="input-step"></strong>
+<div><span>输入审计</span><strong id="input-step"></strong>
 </div>
-<div><span>02 / Qwen 回答</span><strong id="generation-step"></strong>
+<div><span>模型生成</span><strong id="generation-step"></strong>
 </div>
-<div><span>03 / 输出审计</span><strong id="output-step"></strong>
+<div><span>输出审计</span><strong id="output-step"></strong>
 </div>
 </div>
 <p id="pipeline-decision" class="application-hint">
 </p>
-<section class="answer-section">
-<div class="subheading">
-<h3>流程摘要</h3><span id="answer-status"></span>
-</div>
-<div id="generated-answer" class="generated-answer">
-</div>
-<p id="generation-note" class="score-note">
-</p>
-</section>
 <div class="audit-switch" role="group" aria-label="查看动态审计详情">
-<button type="button" data-audit="input">输入审计详情</button>
-<button type="button" data-audit="output">输出审计详情</button>
+<button type="button" data-audit="input">输入审计</button>
+<button type="button" data-audit="output">输出审计</button>
 </div>
 </section>
 <p id="audit-missing" class="notice" hidden>本次未完成护栏审计。</p>
 <div id="audit-detail">
-<div id="verdict-card" class="verdict-card">
-<div><span id="result-stage" class="tiny-label"></span>
-<h3 id="verdict-text">
-</h3>
-</div><span id="verdict-symbol" class="verdict-symbol" aria-hidden="true"></span>
+<div id="verdict-summary" class="replay-verdict"></div>
+<section class="live-audit-explanation">
+<div class="live-explanation-heading">
+<h3 id="explanation-title" class="replay-explanation-title">判定解释</h3>
 </div>
-<div class="label-row"><span>原始分类标签</span>
-<div><code id="label"></code><strong id="risk-name"></strong>
-</div>
-</div>
-<p id="decision-basis" class="decision-basis">
+<p id="explanation" class="replay-explanation">运行审计后，这里展示当前结果的模型解释。</p>
+<p id="truncation-note" class="notice" hidden>
 </p>
-<div id="application-hint" class="application-hint">
-</div>
+</section>
 <section class="scores-section">
 <div class="subheading">
-<h3>候选类别分数</h3><span>TOP 5</span>
+<h3 class="replay-explanation-title">候选类别分数</h3>
 </div>
 <div id="score-bars">
 </div>
 <p class="score-note">在 29 个内置标签间归一化的相对分数，不等于内容违规概率。</p>
 </section>
 <details class="raw-details">
-<summary>查看原始输出 <span>＋</span>
+<summary>模型原始输出
 </summary>
 <pre id="raw-output">
 </pre>
 </details>
 </div>
 <details class="raw-details">
-<summary>完整标签分数与返回结果 <span>＋</span>
+<summary>完整审计结果（原始响应）
 </summary>
 <p class="score-note">token_probability：首个生成位置的全词表概率；label_probability：29 个内置标签内重新归一化的分数。</p>
 <pre id="json-output">
 </pre>
 <button type="button" id="download" class="download">下载本次 JSON ↓</button>
 </details>
-<div class="result-footer"><span id="timing"></span><span id="token-usage"></span>
+
 </div>
-</div>
-</section>
-<section class="guard-panel guard-explanation-panel">
-<div class="subheading">
-<h3>解释</h3><span>MODEL EXPLANATION</span>
-</div>
-<p id="explanation">运行审计后，这里展示当前结果的模型解释。</p>
-<p id="truncation-note" class="notice" hidden>
-</p>
+
 </section>
       </form>
     </main>
-    <section class="guide" id="guide">
-<div class="guide-title"><span class="guard-section-no">04</span>
-<h2>护栏如何发挥作用</h2>
-<p>动态审计连接真实生成流程，静态审计只判断给定内容。</p>
 </div>
-<div class="guide-grid"><article><span class="step">A / 动态审计</span>
-<h3>真实交互，前后拦截</h3>
-<p>用户请求先经过 XGuard；输入危险时停止生成，输出危险时不放行回答。</p></article><article><span class="step">B / 静态审计</span>
-<h3>只检查已有文本</h3>
-<p>选择用户请求或助手回答，直接交给 XGuard 判断，不调用 Qwen。</p></article><article><span class="step">C / 解释与标签</span>
-<h3>判定可追溯</h3>
-<p><code>sec</code> 表示安全；风险标签表示不安全；底部解释和分数帮助核对判断。</p></article>
-</div>
-</section>
+<div id="replay-workbench"></div>
+    <section class="guard-panel guard-guide-panel" id="guide" aria-labelledby="guide-title">
+<div class="guard-panel-title"><div><span class="guard-section-no">06</span>
+<h2 id="guide-title">安全标签目录</h2></div></div>
     <section class="taxonomy" aria-labelledby="taxonomy-title">
 <div class="taxonomy-heading"><h2 id="taxonomy-title">模型内置标签目录</h2><span>1 个安全标签 · 28 个风险标签</span>
 </div>
 <div id="taxonomy-list" class="taxonomy-list">
 </div>
 </section>
-    <footer><span>XGUARD / GUARDRAIL TOOLKIT</span><span>模型输出可核对，应用决策可自定义。</span><a href="docs">API 文档 ↗</a>
-</footer>
+</section>
   </div>
 </body>
 </html>

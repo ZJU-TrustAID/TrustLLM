@@ -7,7 +7,8 @@
 | 第二章 | 数据版权保护（工具包：数据集水印） | [data-watermark-toolkit/](data-watermark-toolkit/) | ✅ 已接入 hub |
 | 第三章 | 越狱攻击 | [Jailbreak-tookit/](Jailbreak-tookit/) | ✅ 已接入 hub |
 | 第四章 | 安全对齐 | [alignment_toolkit/](alignment_toolkit/) | ✅ 已接入 hub |
-| 第四 · 五章 | 安全护栏 | [guardrail_toolkit/](guardrail_toolkit/) | ✅ 已接入 hub |
+| 5-1 | 机器遗忘 | [unlearning_toolkit/](unlearning_toolkit/) | ✅ 已接入 hub（TOFU / MUSE 遗忘训练） |
+| 5-2 | 安全护栏 | [guardrail_toolkit/](guardrail_toolkit/) | ✅ 已接入 hub |
 | 第六章 | 幻觉检测与缓解 | [hallucination/](hallucination/) | ✅ 已接入 hub |
 | 第七章 | 生成内容溯源（工具包：文本水印） | [MarkSec/](MarkSec/) | ✅ 已接入 hub |
 
@@ -24,11 +25,20 @@ python -m pip install -e '.[dev]' && cd ..
 #    conda create -n jailbreak-toolkit python=3.11 && pip install -e 'Jailbreak-tookit[optimization,evolution,dev]'
 #    conda create -n hallucination python=3.11 && pip install -e hallucination
 #    conda create -n guardrail python=3.11 && pip install -e guardrail_toolkit 'vllm==0.26.0' 'transformers==5.5.4'
+#    bash unlearning_toolkit/setup.sh
 
 # 3) 启动
 python hub/start.py            # http://127.0.0.1:8680
 # 远程访问只需转发这一个端口：ssh -L 8680:127.0.0.1:8680 用户名@服务器
 ```
+
+**内网直接访问**（不走 SSH 转发）：hub 默认只监听 `127.0.0.1`，想让局域网通过服务器 IP（如 `http://10.214.151.19:8680`）访问，在 `hub/` 下新建 `hub.config.local.json` 把 host 改为 `0.0.0.0` 并重启 hub 即可：
+
+```json
+{ "host": "0.0.0.0", "port": 8680, "conda_bin": "conda", "workspace_dir": "workspace", "chapter_dirs": ["."], "max_concurrent_runs": 1 }
+```
+
+注意该文件会**整体覆盖**默认配置（而非逐字段合并），只绑单网卡可把 host 写成具体内网 IP；仅建议在可信内网开放。
 
 模型可以是**本地绝对路径**（不需要固定目录）、HuggingFace 仓库名（执行时自动下载）或 OpenAI 兼容 API。完整流程、接入新章节、目录结构与设计说明见 [hub/README.md](hub/README.md)。
 
@@ -49,6 +59,7 @@ python hub/start.py            # http://127.0.0.1:8680
    - hallucination：`hallucination/pyproject.toml` + `hallucination/src/hallucination/_version.py` + `web_demo/server.py` 的 `DEMO_VERSION`
    - jailbreak（教学前端）：`Jailbreak-tookit/website/server.py` 的 `WEBSITE_VERSION`
    - alignment：`alignment_toolkit/pyproject.toml` + `src/alignment_toolkit/__init__.py`
+   - unlearning：`unlearning_toolkit/pyproject.toml`
    - guardrail：`guardrail_toolkit/pyproject.toml` + `src/guardrail_toolkit/__init__.py`
 2. 在该组件目录的 `CHANGELOG.md` 增加版本条目；
 3. 该组件 `chapter.yaml` 的 `version:` 字段与根 `versions.json` 对应键同步为同一版本号。
@@ -60,8 +71,9 @@ hub/                     集成前端 + 调度器（本层新增内容都在这�
 data-watermark-toolkit/  第二章工具包「数据集水印」（DataMark：5 类训练时水印真实嵌入/微调/检测）
 Jailbreak-tookit/        第三章工具包（越狱攻击：11 种方法实验台 + 教学前端）
 alignment_toolkit/       第四章工具包「安全对齐」（SFT/DPO/RLHF 多阶段对齐实验 + 安全评估）
+unlearning_toolkit/      5-1「机器遗忘」（TOFU / MUSE 遗忘训练训练，CLI 支持评估）
 hallucination/           第六章工具包「幻觉检测与缓解」（检测 + 缓解；含 web_demo 教学前端）
-guardrail_toolkit/       第四·五章工具包「安全护栏」（XGuard 输入/输出护栏 + Qwen 生成）
+guardrail_toolkit/       5-2「安全护栏」（XGuard 输入/输出护栏 + Qwen 生成）
 MarkSec/                 第七章工具包「文本水印」（KGW/Unigram 水印 + LLMP 攻击 + 检测）
 workspace/               hub 运行产物（YAML / 日志 / 结果，不入库）
 models/                  可选的本地模型存放目录（不入库）

@@ -1,4 +1,4 @@
-# TrustLLM Toolkit Hub · 集成前端
+# 可信大模型交互式教学平台（TrustLLM Toolkit Hub）· 集成前端
 
 《可信大模型》教材各章工具包的**统一入口**：一处设置公共参数（模型、设备、随机种子），选择章节进入各自的专业前端做具体配置，一键生成统一 YAML，再执行真实后端并将日志与结果回传到同一界面。定位类似 llama-factory 的 LlamaBoard：hub 负责配置与调度，各章 toolkit 保持独立可用。
 
@@ -114,7 +114,7 @@ hub/
      primary: report.md
    ```
 
-   前端契约：页面内的资源与接口引用必须用**相对路径**（`styles.css`、`api/xxx`），不要以 `/` 开头——同一份文件在独立部署与 `/proxy/{toolkit}/` 代理路径下都将正确工作。
+   前端契约：页面内的资源与接口引用必须用**相对路径**（`styles.css`、`api/xxx`），不要以 `/` 开头——同一份文件在独立部署与 `/proxy/{toolkit}/` 代理路径下都将正确工作。「环境设置」（模型与运行环境）配置须内置于本章前端（规范与验收标准见仓库根 [ENV_CARD.md](../ENV_CARD.md)：嵌入时复制顶栏公共参数、变更回传 `hub.env.{toolkit}.v1` 与 `trustllm-hub-env` 消息；参考实现 = hallucination `web_demo/static/env-card.js`）。
 
 2. 在包内实现 `hub_adapter`（读 `--config` 的统一 YAML 与 `--output-dir`，写 `result.json`）：
 
@@ -172,10 +172,12 @@ bash <章节>/setup.sh
 
 ## 6. 设计要点
 
+- **界面中英文切换**：顶栏右上角「EN / 中文」按钮切换 hub 自身 UI 语言（存 `localStorage["hub.lang.v1"]`，切换后整页刷新）；词典与章节标题/简介的英文映射在 `static/i18n.js`，静态文案用 `data-i18n*` 标注，JS 内文案走 `t()/tf()`。各章工具包自身前端暂不跟随（`先只对 hub 应用`）。
+
 - **单端口架构**：浏览器只需要访问 hub 的 `8680`。各章前端由 hub 经**同源反向代理** `/proxy/{toolkit}/` 提供服务，章节服务本身只监听服务器回环端口（8781/8782 等，用户不可见、无需转发）；SSH/VS Code 只需转发 hub 一个端口。代理层统一改写 `frame-ancestors` 响应头，各章前端无需为嵌入做任何让步。
 - **环境隔离**：hub 进程零模型依赖；每次执行按 manifest 的命令起子进程（通常是 `conda run -n <章环境>`），guardrail 与 hallucination 的依赖互不干扰。`max_concurrent_runs` 默认 1，独占 GPU 友好。
 - **环境自动配置**：章节在 `chapter.yaml` 声明 `setup`（conda 环境名 + 安装脚本）后，新用户无需预装环境——首次启动/执行时 hub 检测到环境缺失即自动 `bash setup.sh`，安装复杂度全部下沉到各章脚本（含 git clone 等非 pip 依赖），hub 零章节特判。前端启动与运行执行共享按章节加锁，不会并发安装同一环境。
-- **各章前端原样保留**：hub 不重写专业界面，只做启动/就绪/反代。要求前端资源引用使用**相对路径**（`styles.css`、`api/xxx`），这样同一份文件在独立部署（根路径）和代理路径下都能工作；现有两章均已满足。扩展点：章节前端可向 hub `postMessage` `{type:"trustllm-hub-params", chapter_params:{...}}` 回传内部配置。
+- **各章前端原样保留**：hub 不重写专业界面，只做启动/就绪/反代。要求前端资源引用使用**相对路径**（`styles.css`、`api/xxx`），这样同一份文件在独立部署（根路径）和代理路径下都能工作。「环境设置」卡片已内置到各章前端（ENV_CARD.md：嵌入时初始化复制顶栏公共参数，修改后写 `hub.env.{toolkit}.v1` 并 `postMessage {type:"trustllm-hub-env", common, models}` 回传；hub 章节页不再渲染参数卡片，服务启动与一键 YAML 从该 store 取值）。扩展点：章节前端可向 hub `postMessage` `{type:"trustllm-hub-params", chapter_params:{...}}` 回传内部配置。
 - **端口约定**：hub `8680`；章节前端 hallucination demo `8781`、guardrail `8782`、marksec `8783`、jailbreak `8784`、datamark（数据集水印）`8785`（`frontend_ports` 可覆盖，端口已被占用且健康检查通过时 hub 直接复用，不会重复启动；交互服务未启动时代理返回友好的 503 引导页）。
 - **轻量章自动启动**：manifest 声明 `frontend.autostart: true`（如无模型权重的教学 demo）时，进入工作台即自动启动交互前端；重型章节（guardrail 需拉起 vLLM）保持手动。
 - **YAML 即实验配置**：统一结构为 `version / chapter / toolkit / common / models / chapter_params`；`chapter_params` 由各章适配器严格校验。`chapter: "4-5"` 这类范围字符串用于覆盖多章的 toolkit。

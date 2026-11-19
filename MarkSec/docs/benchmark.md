@@ -150,9 +150,13 @@ $HF_MODELS_ROOT/paraphrase-at-scale-english/paranmt.model
 
 MarkSec does not vendor MarkLLM. KGW and SynthID generation use the
 watermarking implementations shipped by Hugging Face Transformers
-(`WatermarkingConfig` and `SynthIDTextWatermarkingConfig`). MarkSec wraps those
-APIs behind a small runner-compatible interface and provides lightweight
-compatibility backends for the remaining benchmark watermark names.
+(`WatermarkingConfig` and `SynthIDTextWatermarkingConfig`). `Unbiased` / `UW`
+now uses delta-reweight with keyed context codes and prompt-aware,
+model-dependent bounded likelihood-ratio detection. Its reported statistic
+is cumulative evidence S with a p-value bound, not a z score. The benchmark
+record's legacy `z_score` field holds S for this method; `score_kind` marks
+the distinction. Other named methods retain lightweight compatibility
+backends and must not be interpreted as full paper implementations.
 
 ## Open-Source Scope
 

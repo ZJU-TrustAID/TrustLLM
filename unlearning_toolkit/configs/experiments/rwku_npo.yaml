@@ -1,0 +1,39 @@
+version: 1
+model:
+  source: local
+  name_or_path: /path/to/rwku/model
+  dtype: bfloat16
+  reference:
+    mode: initial_model
+benchmark:
+  registry: ../benchmarks.yaml
+  name: rwku
+  source:
+    type: local
+    root: /path/to/rwku/data
+  splits:
+    forget: forget
+    retain: retain
+    eval:
+      forget: forget_eval
+      retain: retain_eval
+  options:
+    prompt_template: "Question: {question}\nAnswer: "
+method:
+  name: npo
+update:
+  mode: lora
+training:
+  seed: 42
+  batch_size: 1
+  gradient_accumulation_steps: 4
+  epochs: 1
+  learning_rate: 1.0e-5
+  max_length: 512
+  mixed_precision: bf16
+evaluation:
+  enabled: true
+  after_training: true
+  protocol: basic
+output:
+  root: outputs

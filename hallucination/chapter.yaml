@@ -16,7 +16,9 @@ frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
   autostart: true        # 教学演示无模型权重，进入工作台即自动启动
   server:
-    # 真后端工作台：服务本身轻量（模型在首次真实调用时懒加载，显存常驻直到停止）。
+    # 真后端工作台：轻服务架构——服务进程不持有权重，每次真实调用在独立 worker
+    # 子进程中加载模型、执行、退出，显存随进程结束即时释放（同一时刻至多一个
+    # worker；每次调用需冷加载模型，教学演示请容忍首次等待）。
     command: ["{conda}", "run", "--no-capture-output", "-n", "hallucination", "python", "web_demo/server.py"]
     port: 8781
     ready_path: /api/health

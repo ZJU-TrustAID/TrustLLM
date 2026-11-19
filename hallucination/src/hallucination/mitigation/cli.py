@@ -95,11 +95,66 @@ def _parser() -> argparse.ArgumentParser:
     fit_iti = subparsers.add_parser("fit-iti", help="fit an ITI probe artifact")
     _common_model_args(fit_iti)
     fit_iti.add_argument(
-        "--data", required=True, help="JSONL with prompt/response/label"
+        "--data", help="JSONL with prompt/response/label (or use --dataset)"
+    )
+    fit_iti.add_argument(
+        "--dataset",
+        help="convert a standard dataset before fitting (supported: truthfulqa)",
+    )
+    fit_iti.add_argument(
+        "--data-path",
+        help="dataset table path (.parquet/.csv) required by --dataset",
+    )
+    fit_iti.add_argument(
+        "--qa-config",
+        choices=["generation", "mc2"],
+        default="generation",
+        help="TruthfulQA config when --dataset truthfulqa (default: generation)",
+    )
+    fit_iti.add_argument(
+        "--qa-style",
+        choices=["completion", "chat"],
+        default="completion",
+        help="completion renders Q:/A: prefixes; chat emits bare turns (default: completion)",
+    )
+    fit_iti.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="cap the number of questions when converting --dataset",
     )
     fit_iti.add_argument("--top-k", type=int, default=48)
     fit_iti.add_argument("--alpha", type=float, default=15.0)
     fit_iti.add_argument("--chat", action="store_true")
+    fit_iti.add_argument(
+        "--protocol",
+        choices=["simple", "official"],
+        default="simple",
+        help="simple = single split; official = honest_llama K-fold by question",
+    )
+    fit_iti.add_argument(
+        "--folds",
+        type=int,
+        default=2,
+        help="number of question folds for --protocol official (default: 2)",
+    )
+    fit_iti.add_argument(
+        "--val-ratio", type=float, default=0.2, help="validation ratio (default: 0.2)"
+    )
+    fit_iti.add_argument(
+        "--center-of-mass",
+        action="store_true",
+        help="direction = mean(truthful) - mean(untruthful) activations instead of probe coef",
+    )
+    fit_iti.add_argument(
+        "--random-dir",
+        action="store_true",
+        help="ablation control: random normalized directions instead of probes",
+    )
+    fit_iti.add_argument(
+        "--tuning-data",
+        help="JSONL with prompt/response used only for the projection-std scale bank",
+    )
     fit_iti.add_argument("--out", required=True)
     fit_iti.set_defaults(func=_fit_iti)
 
@@ -253,17 +308,77 @@ def _fit_steering(args: argparse.Namespace) -> int:
 
 
 def _fit_iti(args: argparse.Namespace) -> int:
+    from hallucination.mitigation.core.errors import ConfigError
+    from hallucination.mitigation.core.prompt import render_pair
     from hallucination.mitigation.methods.iti import ITIConfig, fit_iti
 
     engine = _load_engine(args)
-    samples = _read_jsonl(args.data)
-    config = ITIConfig(top_k=args.top_k, alpha=args.alpha, chat=args.chat)
+    if args.dataset:
+        from hallucination.mitigation.datasets import convert
+
+        if not args.data_path:
+            raise ConfigError(f"--dataset {args.dataset} requires --data-path")
+        samples = convert(
+            args.dataset,
+            args.data_path,
+            config=args.qa_config,
+            style=args.qa_style,
+            limit=args.limit,
+        )
+        print(
+            f"converted {args.dataset} ({args.qa_config}/{args.qa_style}): "
+            f"{len(samples)} samples from {args.data_path}"
+        )
+        if args.chat and args.qa_style != "chat":
+            print(
+                "[fit-iti] warning: --chat with completion-style samples keeps the "
+                "Q:/A: prefixes inside the chat template; use --qa-style chat if "
+                "you want bare turns"
+            )
+    elif args.data:
+        samples = _read_jsonl(args.data)
+    else:
+        raise ConfigError("fit-iti requires --data JSONL or --dataset with --data-path")
+    tuning_texts = None
+    if args.tuning_data:
+        tuning_samples = _read_jsonl(args.tuning_data)
+        tuning_texts = [
+            render_pair(
+                str(sample["prompt"]),
+                str(sample["response"]),
+                engine.tokenizer,
+                chat=args.chat,
+            )
+            for sample in tuning_samples
+        ]
+    config = ITIConfig(
+        top_k=args.top_k,
+        alpha=args.alpha,
+        chat=args.chat,
+        protocol=args.protocol,
+        num_folds=args.folds,
+        val_ratio=args.val_ratio,
+        use_center_of_mass=args.center_of_mass,
+        use_random_dir=args.random_dir,
+        scale_tuning_texts=tuning_texts,
+    )
     artifact = fit_iti(engine, samples, config)
     artifact.save(args.out)
     best = max((head.accuracy for head in artifact.heads), default=0.0)
     print(
         f"saved ITI artifact: {args.out} (heads={len(artifact.heads)}, best_accuracy={best:.3f})"
     )
+    protocol = artifact.metadata.get("protocol")
+    if protocol:
+        folds = protocol.get("folds", [])
+        best_fold = max(
+            (fold.get("best_accuracy", 0.0) for fold in folds), default=0.0
+        )
+        print(
+            f"protocol: official folds={protocol['num_folds']} "
+            f"direction={protocol['direction']} scale={protocol['scale_source']} "
+            f"best_fold_accuracy={best_fold:.3f}"
+        )
     return 0
 
 

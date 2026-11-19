@@ -11,15 +11,19 @@ import shutil
 import socket
 import subprocess
 import time
+import tempfile
 from urllib.request import ProxyHandler, build_opener
 
 from .generation import DEFAULT_QWEN_MODEL
 from .model_source import resolve_model_source
+from .lifecycle import idle_minutes
 
 
 def build_commands(config, root):
     """Validate configuration before starting either model process."""
     guard, qwen, web = (config[key] for key in ("guard", "qwen", "web"))
+    idle_minutes(guard.get("idle_unload_minutes", 30))
+    idle_minutes(qwen.get("idle_unload_minutes", 15))
     for section in (guard, qwen):
         command = section["command"]
         if not isinstance(command, list) or not command or any(
@@ -65,6 +69,8 @@ def build_commands(config, root):
         "--host", web["host"], "--port", str(web["port"]),
         "--qwen-url", f"http://127.0.0.1:{qwen['port']}/v1",
         "--qwen-model", DEFAULT_QWEN_MODEL,
+        "--idle-unload-minutes", str(guard.get("idle_unload_minutes", 30)),
+        "--qwen-idle-unload-minutes", str(qwen.get("idle_unload_minutes", 15)),
     ]
     if web.get("trust_proxy"):
         # 经 hub 同源反代访问：Origin/Host 属于 hub 端口，放宽校验（仅回环监听）。
@@ -141,6 +147,9 @@ def stop_children(children, grace=10):
 
 
 def run(config, root):
+    from .settings import resolve_devices
+    card_config = json.dumps(config)
+    config = resolve_devices(config)
     qwen_command, guard_command = build_commands(config, root)
     for name, command in (("qwen", qwen_command), ("guard", guard_command)):
         executable = command[0]
@@ -155,7 +164,18 @@ def run(config, root):
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
     env["VLLM_NO_USAGE_STATS"] = "1"
+    env["GUARDRAIL_CARD_CONFIG"] = card_config
+    env["GUARDRAIL_CONFIG_ROOT"] = str(root)
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(root / "src"), env.get("PYTHONPATH")]))
+    runtime_dir = tempfile.TemporaryDirectory(prefix="lifecycle-", dir=log_dir)
+    pid_file = Path(runtime_dir.name) / "qwen.pid"
+    env["GUARDRAIL_MANAGED_QWEN"] = json.dumps({
+        "command": qwen_command, "port": config["qwen"]["port"],
+        "device": config["qwen"].get("device", "auto"),
+        "dtype": config["qwen"].get("dtype", "auto"),
+        "timeout": config["startup_timeout"], "cwd": str(root),
+        "log_path": str(log_dir / "qwen.log"), "pid_file": str(pid_file),
+    })
     children = []
 
     def interrupted(signum, frame):
@@ -166,7 +186,6 @@ def run(config, root):
         with ExitStack() as stack:
             try:
                 for name, command, url in (
-                    ("qwen", qwen_command, f"http://127.0.0.1:{config['qwen']['port']}/health"),
                     ("guard", guard_command, None),
                 ):
                     logfile = stack.enter_context((log_dir / f"{name}.log").open("a", encoding="utf-8"))
@@ -183,8 +202,8 @@ def run(config, root):
                         host = "127.0.0.1" if host == "0.0.0.0" else host
                         url = f"http://{host}:{config['web']['port']}/api/health"
                     wait_ready(url, children, config["startup_timeout"])
-                print(f"启动完成：http://{host}:{config['web']['port']}（Ctrl+C 同时停止两个服务）", flush=True)
-                print("XGuard 权重在首次检查时加载。", flush=True)
+                print(f"启动完成：http://{host}:{config['web']['port']}（Ctrl+C 停止服务及模型进程）", flush=True)
+                print("XGuard 首次审计加载；Qwen 首次生成启动。空闲自动释放，也可在网页手动释放。", flush=True)
                 while True:
                     check_children(children)
                     time.sleep(0.5)
@@ -193,19 +212,34 @@ def run(config, root):
                 for sig in previous:
                     signal.signal(sig, signal.SIG_IGN)
                 stop_children(children)
+                # The web process normally owns cleanup. Recover its separate
+                # vLLM process group as well after a crash or forced shutdown.
+                try:
+                    pid = int(pid_file.read_text(encoding="ascii"))
+                except FileNotFoundError:
+                    pass
+                else:
+                    try:
+                        os.killpg(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                runtime_dir.cleanup()
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
 
 
 def main(root=None):
-    parser = argparse.ArgumentParser(description="一条命令启动 Qwen 和 Guard；Ctrl+C 一起停止")
+    parser = argparse.ArgumentParser(description="启动 Guard 网页，按需加载模型；Ctrl+C 一起停止")
     parser.add_argument("--config", help="配置文件；默认优先 config.local.json，否则 config.json")
     args = parser.parse_args()
     root = Path(root or Path.cwd()).resolve()
     config_path = root / (args.config or ("config.local.json" if (root / "config.local.json").exists() else "config.json"))
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
+        from .settings import load_card_overrides
+        if config_path.parent.resolve() == root or config_path.name == "guardrail-server-config.json":
+            config = load_card_overrides(config, root)
         run(config, root)
     except KeyboardInterrupt:
         print("\n已停止 Guard 和 Qwen。", flush=True)

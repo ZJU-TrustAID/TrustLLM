@@ -5,6 +5,8 @@ class DetectionResult(BaseModel):
     """Result of a watermark detection."""
     prediction: Optional[bool] = None
     z_score: Optional[float] = None
+    score_kind: str = "z"
+    p_value: Optional[float] = None
 
 class SampleRecord(BaseModel):
     """

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .experiment import RealExperiment, load_real_config
@@ -21,7 +22,11 @@ from .methods import REAL_METHODS
 def _run_one(args, method: str, out: Path | None) -> dict:
     cfg = load_real_config(args.config)
     exp = RealExperiment(cfg, method, fraction=args.fraction, seed=args.seed)
-    result = exp.run(out_dir=out, save_model=args.save_model)
+
+    def log_progress(message: str) -> None:
+        print(message, file=sys.stderr, flush=True)
+
+    result = exp.run(out_dir=out, save_model=args.save_model, log_fn=log_progress)
     payload = {
         "method": result.method,
         "family": exp.method.family,

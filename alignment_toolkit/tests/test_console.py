@@ -62,6 +62,19 @@ def manager(monkeypatch, tmp_path):
 PAYLOAD = {"workflow": "sft", "model_source": "huggingface", "model": "test/model"}
 
 
+def test_training_interpreter_selection(monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("ALIGNMENT_PYTHON", raising=False)
+    assert server.resolve_training_python() == sys.executable
+    local_python = tmp_path / ".venv/bin/python"
+    local_python.parent.mkdir(parents=True)
+    local_python.touch()
+    # A leftover local venv must not silently replace the activated Conda env.
+    assert server.resolve_training_python() == sys.executable
+    monkeypatch.setenv("ALIGNMENT_PYTHON", "/explicit/environment/bin/python")
+    assert server.resolve_training_python() == "/explicit/environment/bin/python"
+
+
 def test_stop_waits_for_exit_and_preserves_stopped_state(manager, monkeypatch):
     process = ControlledProcess()
     monkeypatch.setattr(server.subprocess, "Popen", lambda *args, **kwargs: process)

@@ -237,7 +237,8 @@ const hlState = {
   data: null,
   loadError: "",
   pageId: "whitebox",
-  /* 方法框内的三个大类为手风琴分组:catOpen 记录当前展开项(初始全部收起)。 */
+  /* 方法框内的三个大类为手风琴分组:catOpen 记录当前展开项(初始全部收起)。
+     选中方法后其所属大类的列表收起,在大类标题下显示回显触发框;点触发框或大类标题重新展开。 */
   catOpen: null,
   themeId: "hallucinated",
   methodKey: "",
@@ -372,7 +373,13 @@ function hlBuildShell(root) {
   for (const item of HL_PAGE_DEFS) {
     const details = hlEl("details", "hl-cat");
     const summary = hlEl("summary");
-    summary.append(hlEl("span", null, item.nav));
+    /* 标题两行:主行常态为大类名,选中且收起时换成「大类 · 方法名」;副行标注小分类。 */
+    const label = hlEl("span", "hl-cat-label");
+    const labelMain = hlEl("span", "hl-cat-label-main", item.nav);
+    const labelSub = hlEl("span", "hl-cat-label-sub");
+    labelSub.hidden = true;
+    label.append(labelMain, labelSub);
+    summary.append(label);
     const count = hlEl("span", "hl-cat-count");
     const chevron = hlSvgEl("svg");
     chevron.setAttribute("viewBox", "0 0 20 20");
@@ -398,17 +405,22 @@ function hlBuildShell(root) {
         }
       } else if (!nowOpen && hlState.catOpen === item.id) {
         hlState.catOpen = null;
+        /* 手动收起不经过任何渲染路径,但标题行要切回「大类名/选中换名」,补一次同步。 */
+        hlRenderSide(hlDerived());
       }
     });
     boxSide.append(details);
-    cats.push({ item, details, count, body });
+    cats.push({ item, details, summary, labelMain, labelSub, count, body });
   }
   const paperLink = hlEl("a", "hl-paper-link");
   paperLink.hidden = true;
   paperLink.target = "_blank";
-  const methodNote = hlEl("div", "hl-method-note");
-  methodNote.hidden = true;
-  boxSide.append(methodNote);
+  /* 链接挂进 summary 时(收起选中态),点击只跳转,不触发手风琴开合。 */
+  paperLink.addEventListener("click", (event) => {
+    if (!paperLink.closest("summary")) return;
+    event.preventDefault();
+    window.open(paperLink.href, "_blank", "noopener");
+  });
   const sideFoot = hlEl("div", "hl-side-foot");
   const runBtn = hlEl("button", "hl-run");
   runBtn.type = "button";
@@ -461,7 +473,7 @@ function hlBuildShell(root) {
   root.append(shell);
   Object.assign(hlRefs, {
     shell, chat, contextCard, popover, addBtn, input, sendBtn,
-    cats, paperLink, methodNote, runBtn, runHint, paramsBody,
+    cats, paperLink, runBtn, runHint, paramsBody,
     boxSamples, sampleList, boxResult, coloringToggle, runError, resultTabs, resultBody, resultTitleNo,
   });
 
@@ -648,7 +660,27 @@ function hlRenderSide(d) {
       .reduce((sum, n) => sum + n, 0);
     count.textContent = String(visibleCount);
 
+    /* 标题行同步(同越狱工具包 syncGroupLabels):选中方法且本大类收起时,
+       主行换成「大类 · 方法名」,副行小字标注所属小分类,计数隐藏;展开即换回大类名。 */
+    const selectedGroup = d.method
+      ? HL_PAGE_METHOD_GROUPS[item.id].find((entry) => entry.keys.includes(hlState.methodKey))
+      : null;
+    const collapsedSel = Boolean(selectedGroup) && hlState.catOpen !== item.id;
+    details.classList.toggle("has-selection", Boolean(selectedGroup));
+    cat.labelMain.textContent = collapsedSel ? `${item.nav} · ${hlDisplayName(d.method)}` : item.nav;
+    cat.labelSub.hidden = !collapsedSel;
+    cat.labelSub.textContent = collapsedSel ? selectedGroup.title : "";
+    count.hidden = collapsedSel;
+
     body.replaceChildren();
+    /* 收起选中态:教材链接插在本大类(details)之后,显示在高亮标题框与分割线之间;
+       本大类列表不渲染(收起不可见),否则下方循环会把链接挪进隐藏 body。 */
+    if (collapsedSel && ref) {
+      hlRefs.paperLink.hidden = false;
+      hlRefs.paperLink.classList.add("in-summary");
+      cat.details.after(hlRefs.paperLink);
+      continue;
+    }
     for (const group of HL_PAGE_METHOD_GROUPS[item.id]) {
       const groupMethods = group.keys
         .filter((key) => !HL_HIDDEN_METHODS.has(key))
@@ -667,6 +699,8 @@ function hlRenderSide(d) {
           if (entry.key === hlState.methodKey) return;
           hlState.methodKey = entry.key;
           hlState.runError = "";
+          /* 选中即收起该大类的列表,由回显触发框接管;点触发框或大类标题可重新展开换选。 */
+          hlState.catOpen = null;
           hlRenderAll();
         });
         wrap.append(btn);
@@ -674,6 +708,7 @@ function hlRenderSide(d) {
       body.append(wrap);
       if (ref && group.keys.filter((k) => !HL_HIDDEN_METHODS.has(k)).includes(hlState.methodKey)) {
         hlRefs.paperLink.hidden = false;
+        hlRefs.paperLink.classList.remove("in-summary");
         body.append(hlRefs.paperLink);
       }
     }
@@ -684,14 +719,6 @@ function hlRenderSide(d) {
     hlRefs.paperLink.href = ref.anchor ? `${HL_CHAPTER6_SECTION_5}#${ref.anchor}` : HL_CHAPTER6_SECTION_5;
     hlRefs.paperLink.title = ref.paper || "跳转到教材正文对应小节";
     hlRefs.paperLink.textContent = `📄 教材 ${ref.secNum ? `${ref.secNum} ` : ""}${ref.label} ↗`;
-  }
-  hlRefs.methodNote.hidden = !d.method;
-  if (d.method) {
-    hlRefs.methodNote.replaceChildren(
-      hlEl("strong", null, hlDisplayName(d.method)),
-      hlEl("p", null, d.method.summary),
-      hlEl("p", null, d.method.needs),
-    );
   }
 
   /* 运行按钮与引导提示 */

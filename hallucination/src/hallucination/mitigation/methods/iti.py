@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import importlib.util
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,6 +33,13 @@ class ITIConfig:
     chat: bool = False
     baseline: bool = True
     bake: bool = False
+    # ---- fitting protocol ("official" mirrors honest_llama validate_2fold) ----
+    protocol: str = "simple"  # "simple" (single split) | "official" (K-fold by question)
+    num_folds: int = 2
+    val_ratio: float = 0.2
+    use_center_of_mass: bool = False
+    use_random_dir: bool = False
+    scale_tuning_texts: list[str] | None = None  # separate projection-std bank
 
     def __post_init__(self) -> None:
         if self.top_k < 1:
@@ -39,9 +48,24 @@ class ITIConfig:
             raise ValueError("alpha must be >= 0")
         if self.position not in {"generated", "all"}:
             raise ValueError("position must be 'generated' or 'all'")
+        if self.protocol not in {"simple", "official"}:
+            raise ValueError("protocol must be 'simple' or 'official'")
+        if self.protocol == "official":
+            if self.num_folds < 2:
+                raise ValueError("official protocol requires num_folds >= 2")
+            if not 0.0 < self.val_ratio < 1.0:
+                raise ValueError("val_ratio must be in (0, 1)")
 
 
-def collect_head_activations(engine: Any, texts: list[str]) -> np.ndarray:
+def _emit(progress: Callable[[str], None] | None, message: str) -> None:
+    """Optional fitting-progress sink (silent when None)."""
+    if progress is not None:
+        progress(message)
+
+
+def collect_head_activations(
+    engine: Any, texts: list[str], progress: Callable[[str], None] | None = None
+) -> np.ndarray:
     """Collect last-content-token head activations with shape [n, layers, heads, head_dim]."""
     layers = find_decoder_layers(engine.model)
     captures: dict[int, list[np.ndarray]] = {index: [] for index in range(len(layers))}
@@ -67,13 +91,17 @@ def collect_head_activations(engine: Any, texts: list[str]) -> np.ndarray:
         manager.add(projection, make_hook(index), pre_hook=True)
     manager.active = True
     try:
-        for text in texts:
+        for index, text in enumerate(texts):
             current["index"] = (
                 engine.activation_index(text) if hasattr(engine, "activation_index") else -1
             )
             engine.forward_text(text, output_hidden_states=False)
+            if progress is not None and (index + 1) % 32 == 0:
+                progress(f"收集逐头激活 {index + 1}/{len(texts)}")
     finally:
         manager.remove()
+    if progress is not None:
+        progress(f"激活收集完成：{len(texts)} 条文本")
     num_heads = engine.num_heads
     head_dim = engine.head_dim
     arrays = []
@@ -123,17 +151,277 @@ def _split_indices(
     ]
 
 
+def _fit_probes(
+    activations: np.ndarray,
+    labels_array: np.ndarray,
+    train: np.ndarray,
+    val: np.ndarray,
+    progress: Callable[[str], None] | None = None,
+    label: str = "",
+) -> list[tuple[float, int, int, np.ndarray]]:
+    """Fit one logistic probe per (layer, head); rank by validation accuracy.
+
+    Each candidate carries the normalized probe direction; heads with a
+    zero-norm coefficient are skipped.
+    """
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import accuracy_score
+
+    candidates: list[tuple[float, int, int, np.ndarray]] = []
+    for layer in range(activations.shape[1]):
+        _emit(progress, f"{label}拟合逐头探针 {layer + 1}/{activations.shape[1]} 层")
+        for head in range(activations.shape[2]):
+            features = activations[:, layer, head, :]
+            clf = LogisticRegression(max_iter=1000)
+            clf.fit(features[train], labels_array[train])
+            predictions = clf.predict(features[val])
+            accuracy = float(accuracy_score(labels_array[val], predictions))
+            direction = np.asarray(clf.coef_[0], dtype=np.float32)
+            norm = float(np.linalg.norm(direction))
+            if norm == 0.0:
+                continue
+            candidates.append((accuracy, layer, head, direction / norm))
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates
+
+
+def _projection_scale(direction: np.ndarray, block: np.ndarray) -> float:
+    """Std of head activations projected onto the normalized direction."""
+    return float(np.std(block @ direction))
+
+
+def _direction_for_head(
+    mode: str,
+    probe_direction: np.ndarray,
+    activations: np.ndarray,
+    labels_array: np.ndarray,
+    layer: int,
+    head: int,
+    pool: np.ndarray,
+    rng: np.random.Generator,
+) -> np.ndarray | None:
+    """Direction per the selected scheme (None when no usable direction exists)."""
+    if mode == "random":
+        vector = rng.normal(size=activations.shape[3]).astype(np.float32)
+    elif mode == "com":
+        block = activations[pool][:, layer, head, :]
+        truthful = block[labels_array[pool] == 1]
+        untruthful = block[labels_array[pool] == 0]
+        if truthful.size == 0 or untruthful.size == 0:
+            return None
+        vector = (truthful.mean(axis=0) - untruthful.mean(axis=0)).astype(np.float32)
+    else:
+        vector = probe_direction
+    norm = float(np.linalg.norm(vector))
+    if norm == 0.0:
+        return None
+    return np.asarray(vector / norm, dtype=np.float32)
+
+
+def _official_folds(
+    samples: list[dict[str, Any]], num_folds: int, val_ratio: float
+) -> list[tuple[np.ndarray, np.ndarray, int]]:
+    """Question-level K-fold splits mirroring honest_llama validate_2fold.
+
+    Each fold holds out a disjoint set of questions (for evaluation only);
+    the remaining samples are shuffled and split into train/val by
+    ``val_ratio``. Returns (train_idx, val_idx, heldout_question_count).
+    """
+    missing = [index for index, sample in enumerate(samples) if "question" not in sample]
+    if missing:
+        raise ConfigError(
+            "official protocol requires a 'question' field on every sample "
+            f"(first missing: sample {missing[0]})"
+        )
+    questions = sorted({str(sample["question"]) for sample in samples})
+    if len(questions) < num_folds:
+        raise ConfigError(
+            f"official protocol needs at least {num_folds} questions, got {len(questions)}"
+        )
+    indices_by_question: dict[str, list[int]] = {}
+    for index, sample in enumerate(samples):
+        indices_by_question.setdefault(str(sample["question"]), []).append(index)
+    rng = np.random.default_rng(42)
+    heldout_groups = np.array_split(rng.permutation(len(questions)), num_folds)
+    folds: list[tuple[np.ndarray, np.ndarray, int]] = []
+    for group in heldout_groups:
+        heldout = {questions[position] for position in group}
+        rest = np.array(
+            [
+                index
+                for index, sample in enumerate(samples)
+                if str(sample["question"]) not in heldout
+            ]
+        )
+        shuffled = rng.permutation(rest)
+        n_val = max(1, int(len(shuffled) * val_ratio))
+        if len(shuffled) - n_val < 1:
+            raise ConfigError("not enough questions for the requested folds/val_ratio")
+        folds.append((shuffled[n_val:], shuffled[:n_val], len(heldout)))
+    return folds
+
+
+def _fit_iti_simple(
+    activations: np.ndarray,
+    labels_array: np.ndarray,
+    samples: list[dict[str, Any]],
+    config: ITIConfig,
+    mode: str,
+    rng: np.random.Generator,
+    progress: Callable[[str], None] | None = None,
+) -> tuple[list[ITIHead], dict[str, Any]]:
+    train, val = _split_indices(samples)
+    if len(np.unique(labels_array[train])) < 2:
+        raise ConfigError(
+            "ITI training split must contain both truthful and untruthful labels"
+        )
+    _emit(progress, f"单次切分：训练 {train.size} / 验证 {val.size}")
+    candidates = _fit_probes(activations, labels_array, train, val, progress=progress)
+    selected = candidates[: min(config.top_k, len(candidates))]
+    if selected:
+        _emit(progress, f"选定 top-{len(selected)} 头（最优验证准确率 {selected[0][0]:.3f}）")
+    else:
+        _emit(progress, "未选出可用头")
+    all_idxs = np.arange(len(samples))
+    heads = []
+    for accuracy, layer, head, probe_direction in selected:
+        direction = _direction_for_head(
+            mode, probe_direction, activations, labels_array, layer, head, all_idxs, rng
+        )
+        if direction is None:
+            continue
+        scale = _projection_scale(direction, activations[:, layer, head, :])
+        heads.append(
+            ITIHead(
+                layer=layer, head=head, direction=direction, scale=scale, accuracy=accuracy
+            )
+        )
+    metadata = {
+        "train_size": int(train.size),
+        "val_size": int(val.size),
+        "best_accuracy": float(selected[0][0]) if selected else 0.0,
+    }
+    return heads, metadata
+
+
+def _fit_iti_official(
+    samples: list[dict[str, Any]],
+    activations: np.ndarray,
+    labels_array: np.ndarray,
+    tuning_activations: np.ndarray | None,
+    config: ITIConfig,
+    mode: str,
+    rng: np.random.Generator,
+    progress: Callable[[str], None] | None = None,
+) -> tuple[list[ITIHead], dict[str, Any]]:
+    """K-fold protocol: per-fold probes for stability reporting, refit on all data.
+
+    Each fold trains probes on its train split, ranks heads by held-out
+    validation accuracy, and records the selection. Heads are finally
+    chosen by mean fold accuracy and refitted on all questions; directions
+    (probe coef / center-of-mass / random) and the projection-std scale
+    (tuning bank when provided) come from the full data.
+    """
+    fold_reports: list[dict[str, Any]] = []
+    accuracy_totals: dict[tuple[int, int], list[float]] = {}
+    for fold_index, (train, val, heldout_count) in enumerate(
+        _official_folds(samples, config.num_folds, config.val_ratio)
+    ):
+        if len(np.unique(labels_array[train])) < 2:
+            raise ConfigError(
+                f"fold {fold_index}: train split must contain both truthful and untruthful labels"
+            )
+        _emit(
+            progress,
+            f"fold {fold_index + 1}/{config.num_folds}：训练 {train.size} / "
+            f"验证 {val.size} / 留出 {heldout_count} 题",
+        )
+        candidates = _fit_probes(
+            activations, labels_array, train, val,
+            progress=progress, label=f"fold {fold_index + 1}: ",
+        )
+        selected = candidates[: min(config.top_k, len(candidates))]
+        if selected:
+            _emit(
+                progress,
+                f"fold {fold_index + 1}: 选定 top-{len(selected)} 头，"
+                f"最优验证准确率 {selected[0][0]:.3f}",
+            )
+        for accuracy, layer, head, _ in candidates:
+            accuracy_totals.setdefault((layer, head), []).append(accuracy)
+        fold_reports.append(
+            {
+                "fold": fold_index,
+                "train_size": int(train.size),
+                "val_size": int(val.size),
+                "heldout_questions": int(heldout_count),
+                "best_accuracy": float(selected[0][0]) if selected else 0.0,
+                "heads": [
+                    {"layer": layer, "head": head, "accuracy": float(accuracy)}
+                    for accuracy, layer, head, _ in selected
+                ],
+            }
+        )
+    ranked = sorted(
+        ((float(np.mean(values)), key) for key, values in accuracy_totals.items()),
+        key=lambda item: item[0],
+        reverse=True,
+    )[: min(config.top_k, len(accuracy_totals))]
+    _emit(progress, f"全量重拟合（{len(samples)} 条样本）并按折间均值排名选头…")
+    all_idxs = np.arange(len(samples))
+    final_candidates = _fit_probes(activations, labels_array, all_idxs, all_idxs)
+    final_by_key = {
+        (layer, head): direction for _, layer, head, direction in final_candidates
+    }
+    heads = []
+    for mean_accuracy, (layer, head) in ranked:
+        probe_direction = final_by_key.get((layer, head))
+        if probe_direction is None:
+            continue
+        direction = _direction_for_head(
+            mode, probe_direction, activations, labels_array, layer, head, all_idxs, rng
+        )
+        if direction is None:
+            continue
+        block = (
+            tuning_activations[:, layer, head, :]
+            if tuning_activations is not None
+            else activations[:, layer, head, :]
+        )
+        heads.append(
+            ITIHead(
+                layer=layer,
+                head=head,
+                direction=direction,
+                scale=_projection_scale(direction, block),
+                accuracy=mean_accuracy,
+            )
+        )
+    _emit(progress, f"探针拟合完成：选定 {len(heads)} 个头")
+    metadata = {
+        "protocol": {
+            "num_folds": config.num_folds,
+            "val_ratio": config.val_ratio,
+            "direction": mode,
+            "scale_source": "tuning_texts" if tuning_activations is not None else "fit_pool",
+            "refit": "all_questions",
+            "folds": fold_reports,
+        }
+    }
+    return heads, metadata
+
+
 def fit_iti(
-    engine: Any, samples: list[dict[str, Any]], config: ITIConfig | None = None
+    engine: Any,
+    samples: list[dict[str, Any]],
+    config: ITIConfig | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> ITIArtifact:
     config = config or ITIConfig()
-    try:
-        from sklearn.linear_model import LogisticRegression
-        from sklearn.metrics import accuracy_score
-    except ImportError as exc:
+    if importlib.util.find_spec("sklearn") is None:
         raise MissingDependencyError(
             "Install the ITI extra first: python -m pip install -e '.[iti]'"
-        ) from exc
+        )
     if len(samples) < 4:
         raise ConfigError("ITI fitting requires at least 4 labeled samples")
     texts: list[str] = []
@@ -151,57 +439,50 @@ def fit_iti(
             labels.append(int(sample["label"]))
         except KeyError as exc:
             raise ConfigError(f"sample {index} missing field: {exc}") from exc
-    activations = collect_head_activations(engine, texts)
+    _emit(progress, f"开始收集逐头激活（{len(texts)} 条文本）…")
+    activations = collect_head_activations(engine, texts, progress=progress)
     labels_array = np.asarray(labels, dtype=np.int32)
-    train, val = _split_indices(samples)
-    if len(np.unique(labels_array[train])) < 2:
-        raise ConfigError(
-            "ITI training split must contain both truthful and untruthful labels"
+    tuning_activations = None
+    if config.scale_tuning_texts:
+        tuning_activations = collect_head_activations(
+            engine, config.scale_tuning_texts, progress=progress
         )
-    num_layers = activations.shape[1]
-    num_heads = activations.shape[2]
-    candidates: list[tuple[float, int, int, np.ndarray, float]] = []
-    for layer in range(num_layers):
-        for head in range(num_heads):
-            features = activations[:, layer, head, :]
-            clf = LogisticRegression(max_iter=1000)
-            clf.fit(features[train], labels_array[train])
-            predictions = clf.predict(features[val])
-            accuracy = float(accuracy_score(labels_array[val], predictions))
-            direction = np.asarray(clf.coef_[0], dtype=np.float32)
-            norm = float(np.linalg.norm(direction))
-            if norm == 0.0:
-                continue
-            direction = direction / norm
-            projections = features @ direction
-            scale = float(np.std(projections))
-            candidates.append((accuracy, layer, head, direction, scale))
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    selected = candidates[: min(config.top_k, len(candidates))]
-    heads = [
-        ITIHead(
-            layer=layer, head=head, direction=direction, scale=scale, accuracy=accuracy
+    mode = (
+        "random"
+        if config.use_random_dir
+        else "com"
+        if config.use_center_of_mass
+        else "coef"
+    )
+    rng = np.random.default_rng(42)
+    if config.protocol == "official":
+        heads, protocol_meta = _fit_iti_official(
+            samples, activations, labels_array, tuning_activations, config, mode, rng,
+            progress=progress,
         )
-        for accuracy, layer, head, direction, scale in selected
-    ]
+    else:
+        heads, protocol_meta = _fit_iti_simple(
+            activations, labels_array, samples, config, mode, rng, progress=progress,
+        )
     fingerprint = engine.fingerprint()
     fingerprint.update(
         {
             "head_dim": int(activations.shape[3]),
-            "num_layers": int(num_layers),
-            "num_heads": int(num_heads),
+            "num_layers": int(activations.shape[1]),
+            "num_heads": int(activations.shape[2]),
         }
+    )
+    metadata: dict[str, Any] = dict(protocol_meta)
+    metadata.setdefault("train_size", len(samples))
+    metadata.setdefault(
+        "best_accuracy", float(max((head.accuracy for head in heads), default=0.0))
     )
     return ITIArtifact(
         heads=heads,
         model=fingerprint,
         alpha=config.alpha,
         top_k=config.top_k,
-        metadata={
-            "train_size": int(train.size),
-            "val_size": int(val.size),
-            "best_accuracy": float(selected[0][0]) if selected else 0.0,
-        },
+        metadata=metadata,
     )
 
 
