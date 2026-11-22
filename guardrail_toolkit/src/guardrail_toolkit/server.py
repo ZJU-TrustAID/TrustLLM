@@ -127,8 +127,8 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            # connect-src 放行 GitHub raw 与 jsdelivr：update.js 检查最新版本用。
-            self.send_header("Content-Security-Policy", f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; frame-ancestors {frame_ancestors}")
+            # connect-src 放行官网版本代理、GitHub raw 与 jsdelivr：update.js 检查最新版本用。
+            self.send_header("Content-Security-Policy", f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://trustllm.trustaid.net https://raw.githubusercontent.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; frame-ancestors {frame_ancestors}")
             self.end_headers()
             try:
                 self.wfile.write(body)

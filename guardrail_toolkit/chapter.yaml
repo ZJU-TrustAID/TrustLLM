@@ -2,7 +2,7 @@
 chapter: "5-2"
 title: 安全护栏
 toolkit: guardrail
-version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.1   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 安全护栏（5-2）：YuFeng-XGuard 输入/输出护栏 + Qwen 生成的实验台（审计判定、29 类分数、判断解释）。
 

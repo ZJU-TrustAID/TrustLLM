@@ -23,7 +23,7 @@ from real_backend import REAL
 
 # 章节前端的独立版本号（与 pyproject.toml、src/hallucination/_version.py、
 # 根 versions.json、CHANGELOG.md 同步；见 hallucination/RELEASE.md）。
-DEMO_VERSION = "1.0.0"
+DEMO_VERSION = "1.0.1"
 
 # 「模型与运行环境」卡片角色定义（规范见仓库根 ENV_CARD.md）。
 # 与 ../chapter.yaml 的 models: 段保持同步；accepts 只保留实时后端支持的来源

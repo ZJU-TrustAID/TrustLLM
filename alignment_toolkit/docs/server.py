@@ -431,9 +431,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
-            # connect-src 放行 GitHub raw 与 jsdelivr：update.js 检查最新版本用。
+            # connect-src 放行官网版本代理、GitHub raw 与 jsdelivr：update.js 检查最新版本用。
             "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
-            "connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net; "
+            "connect-src 'self' https://trustllm.trustaid.net https://raw.githubusercontent.com https://cdn.jsdelivr.net; "
             "base-uri 'none'; frame-ancestors 'none'",
         )
         self.end_headers()

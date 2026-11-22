@@ -2,7 +2,7 @@
 chapter: 6
 title: 幻觉检测与缓解
 toolkit: hallucination
-version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.1   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 幻觉检测与缓解：白盒/黑盒/证据验证检测，推理时缓解（DoLa / CAD / ITI / CoVe）与对话式工作台。
 

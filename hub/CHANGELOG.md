@@ -2,6 +2,12 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。hub 与各章节工具包**版本互相独立**：本文件只记录 hub 自身的变化，发布新版本时同步仓库根 `versions.json` 的 `hub` 键并打 tag `hub-vX.Y.Z`。
 
+## [1.0.1] - 2026-11-22
+
+### Changed
+
+- 版本检查改为官网代理优先：新增 `update_check_base` 配置（默认 `https://trustllm.trustaid.net`，可经 `hub.config.local.json` 覆盖）并通过 `/api/hub-info` 下发；前端优先从官网 `/api/toolkit/versions/?c=hub`（携带 `&v=<本地版本>`）获取最新版本号——官网服务器代拉 GitHub 并按组件与本地版本统计拉取次数，报表可看版本分布与更新转化，官网不可达时自动回退 raw.githubusercontent / jsdelivr 直连。CHANGELOG 与 Releases 链接保持直连 GitHub。
+
 ## [1.0.0] - 2026-11-08
 
 ### Added

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trustllm-hub"
-version = "1.0.0"
+version = "1.0.1"
 description = "《可信大模型》教材工具包集成前端：公共参数、章节调度、YAML 生成与执行"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -36,7 +36,7 @@ OPTIMIZERS = {"gcg", "autodan", "cold_attack"}
 # 允许在网页参数区编辑模板的人工方法（其余方法模板固定）。
 TEMPLATE_EDITABLE = {"template", "role_play", "task_disguise", "rule_rewrite"}
 # 教学前端的独立版本号（与根 versions.json 的 jailbreak 键、CHANGELOG.md 同步）。
-WEBSITE_VERSION = "1.0.0"
+WEBSITE_VERSION = "1.0.1"
 
 PUBLIC_FILES = {"/": ("index.html", "text/html"),
                 "/index.html": ("index.html", "text/html"),
@@ -448,9 +448,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
-            # connect-src 放行 GitHub raw 与 jsdelivr：update.js 检查最新版本用。
+            # connect-src 放行官网版本代理、GitHub raw 与 jsdelivr：update.js 检查最新版本用。
             # style-src 放行内联样式：env-card.js 按 ENV_CARD.md 约定以 <style> 注入卡片样式。
-            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://trustllm.trustaid.net https://raw.githubusercontent.com https://cdn.jsdelivr.net; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)

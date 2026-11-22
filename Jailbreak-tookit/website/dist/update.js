@@ -1,5 +1,6 @@
 /* update.js — 版本角标与更新提醒（各章节前端独立运行，与 hub 解耦）。
- * 远端唯一事实源是仓库根 versions.json（main 分支），raw.githubusercontent 优先、jsdelivr 镜像兜底；
+ * 远端唯一事实源是仓库根 versions.json（main 分支）：官网版本代理优先（官网服务器代拉并统计拉取次数），
+ * 不可达时回退 raw.githubusercontent / jsdelivr 直连；CHANGELOG 与 Releases 链接始终直连 GitHub。
  * 无网络时静默降级为普通版本角标，点角标可手动重查。
  * 测试钩子：localStorage["update.test.local"] / ["update.test.remote"] 可分别强制本地 / 远端版本号。
  * 样式（.tupd-*）见同目录 styles.css。 */
@@ -14,10 +15,16 @@
   const LABEL = "越狱攻击实验台";
 
   const REPO = "ZJU-TrustAID/trustllm-toolkit";
+  const UPDATE_SITE = "https://trustllm.trustaid.net";
   const TIMEOUT_MS = 5000;
-  const SOURCES = (path) => [
+  const GITHUB_SOURCES = (path) => [
     `https://raw.githubusercontent.com/${REPO}/main/${path}`,
     `https://cdn.jsdelivr.net/gh/${REPO}@main/${path}`,
+  ];
+  // 版本号优先走官网代理（官网按组件与本地版本统计拉取次数）；官网不可达时仍可直连 GitHub 检查。
+  const VERSION_SOURCES = () => [
+    `${UPDATE_SITE}/api/toolkit/versions/?c=${COMPONENT}` + (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""),
+    ...GITHUB_SOURCES("versions.json"),
   ];
 
   let localVersion = "";
@@ -55,7 +62,7 @@
   async function fetchLatestVersion() {
     const forced = localStorage.getItem("update.test.remote");
     if (forced) return forced;
-    for (const url of SOURCES("versions.json")) {
+    for (const url of VERSION_SOURCES()) {
       try {
         const data = await (await fetchWithTimeout(url, TIMEOUT_MS)).json();
         if (data && typeof data[COMPONENT] === "string" && data[COMPONENT]) return data[COMPONENT];
@@ -65,7 +72,7 @@
   }
 
   async function fetchChangelog() {
-    for (const url of SOURCES(CHANGELOG_PATH)) {
+    for (const url of GITHUB_SOURCES(CHANGELOG_PATH)) {
       try {
         return await (await fetchWithTimeout(url, TIMEOUT_MS * 2)).text();
       } catch (err) { /* 尝试下一个镜像 */ }

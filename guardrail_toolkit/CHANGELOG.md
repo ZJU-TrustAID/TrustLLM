@@ -2,7 +2,7 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。各章工具包版本互相独立：发布新版本时同步仓库根 `versions.json` 的 `guardrail` 键并打 tag `guardrail-vX.Y.Z`。
 
-## [Unreleased]
+## [1.0.1] - 2026-11-22
 
 - 回放案例改为真实模型录制，保留原始标签、29 类分数、解释、耗时和请求配置；增加静态输入/输出解释和可复现录制脚本。
 
@@ -19,6 +19,7 @@
 - 新增模型状态接口、手动释放接口及网页“释放显存”按钮；完整审计期间保护两个模型，卸载期间新请求等待，外部 Qwen 明确标记为外部管理。
 - 共享 vLLM 进程管理实现，修复启动失败／超时与主进程退出后的工作进程清理；独立启动默认显存比例统一为 0.45。
 - 增加无 GPU 生命周期、HTTP、子进程测试，以及可选真实 GPU 显存回落与重载验收。
+- 版本检查改为官网代理优先（`https://trustllm.trustaid.net/api/toolkit/versions/?c=guardrail&v=<本地版本>`）：官网服务器代拉 versions.json 并按组件与本地版本统计拉取次数（报表可看版本分布与更新转化），官网不可达时自动回退 raw.githubusercontent / jsdelivr 直连；CHANGELOG 与 Releases 链接保持直连 GitHub。CSP connect-src 相应放行官网域名。
 
 ## [1.0.0] - 2026-11-08
 

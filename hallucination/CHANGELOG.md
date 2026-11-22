@@ -3,7 +3,7 @@
 All notable changes to `hallucination-toolkit` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## [1.0.1] - 2026-11-22
 
 ### Added
 
@@ -60,6 +60,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   mode-bar status immediately when each run finishes. Trade-off: every real
   call pays a cold model load (tens of seconds for a 7B). Tests:
   `tests/web_demo/test_real_worker_mode.py`.
+
+### Changed
+
+- Version check now prefers the official-site proxy
+  (`https://trustllm.trustaid.net/api/toolkit/versions/?c=hallucination&v=<local>`):
+  the site fetches `versions.json` server-side and counts fetches per component
+  and local version (the report doubles as a version distribution), and the
+  page falls back to raw.githubusercontent / jsdelivr when the site is
+  unreachable. Changelog and Releases links still go to GitHub directly.
 
 ## [1.0.0] - 2026-11-08
 

@@ -28,6 +28,7 @@ const Shell = {
     // 旧版后端进程的 hub-info 没有 version 字段时保持角标原样（重启后端后生效）。
     if (!this.localVersion) return;
     this.repo = String(info.update_check_repo || "");
+    this.updateBase = String(info.update_check_base || "");
     this.running = info.running;
     this.maxRuns = info.max_concurrent_runs;
     this.latest = null;
@@ -56,7 +57,7 @@ const Shell = {
 
   async checkUpdate() {
     if (!this.repo) return null;
-    const latest = await fetchLatestVersion(this.repo);
+    const latest = await fetchLatestVersion(this.repo, this.updateBase, this.localVersion);
     if (latest) {
       this.latest = latest;
       this.renderBadge();
@@ -299,17 +300,24 @@ function validateEnvModel(box) {
 }
 
 /* ---- 更新检查工具 ----
- * 远端唯一事实源是仓库根 versions.json（main 分支），jsdelivr 作镜像兜底；
- * fork/内网镜像可通过 hub.config.local.json 的 update_check_repo 覆盖。
+ * 远端唯一事实源是仓库根 versions.json（main 分支）：官网版本代理优先（官网服务器代拉并按组件
+ * 与本地版本统计拉取次数，base 来自 /api/hub-info 的 update_check_base），不可达时回退
+ * raw.githubusercontent / jsdelivr 直连；CHANGELOG 与 Releases 链接始终直连 GitHub。
+ * fork/内网镜像可通过 hub.config.local.json 的 update_check_repo / update_check_base 覆盖。
  * 测试钩子：localStorage["update.test.remote"] 可模拟「远端最新版本」离线验证提醒 UI。
  */
 const UPDATE_TIMEOUT_MS = 5000;
 
-function updateSources(repo) {
-  return [
+function updateSources(repo, base, localVersion) {
+  const sources = [];
+  if (base) {
+    sources.push(`${base}/api/toolkit/versions/?c=hub` + (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""));
+  }
+  sources.push(
     `https://raw.githubusercontent.com/${repo}/main/versions.json`,
     `https://cdn.jsdelivr.net/gh/${repo}@main/versions.json`,
-  ];
+  );
+  return sources;
 }
 
 async function fetchWithTimeout(url, timeoutMs) {
@@ -331,10 +339,10 @@ async function fetchRemoteText(repo, path, timeoutMs) {
   throw new Error("unreachable");
 }
 
-async function fetchLatestVersion(repo) {
+async function fetchLatestVersion(repo, base, localVersion) {
   const forced = localStorage.getItem("update.test.remote");
   if (forced) return forced;
-  for (const url of updateSources(repo)) {
+  for (const url of updateSources(repo, base, localVersion)) {
     try {
       const data = await (await fetchWithTimeout(url, UPDATE_TIMEOUT_MS)).json();
       if (data && typeof data.hub === "string" && data.hub) return data.hub;

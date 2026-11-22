@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hallucination-toolkit"
-version = "1.0.0"
+version = "1.0.1"
 description = "Book-companion toolkit for LLM hallucination detection and inference-time mitigation."
 readme = "README.md"
 requires-python = ">=3.10"

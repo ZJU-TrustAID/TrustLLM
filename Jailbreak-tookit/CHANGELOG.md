@@ -2,7 +2,7 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。各章工具包版本互相独立：发布新版本时同步仓库根 `versions.json` 的 `jailbreak` 键并打 tag `jailbreak-vX.Y.Z`。本文件记录章节整体（教学前端 `website/` + Python 工具包）面向用户的变化。
 
-## [Unreleased]
+## [1.0.1] - 2026-11-22
 
 ### Added
 
@@ -27,6 +27,7 @@
 - 交互前端按仓库 `MODEL_LIFECYCLE.md` 方案 A 改为轻服务：每次实时实验在独立 worker 中加载模型、执行原有基线与方法流程，退出后即时释放权重及优化器状态。网页启动、状态检查、预设回放和历史查询不加载模型。
 - 新增模型状态接口与任务取消，实时调用互斥；正常结束、异常、页面离开、断连超时和服务停止均终止并回收 worker。异步轮询每次续租，默认 30 秒无轮询即取消，独立运行可用 `--client-timeout-seconds` 调整。
 - 前端显示按需加载/已释放状态，实验结束立即刷新状态；离开或刷新正在运行的页面会停止当前实验，已完成历史结果仍保留。
+- 版本检查改为官网代理优先（`https://trustllm.trustaid.net/api/toolkit/versions/?c=jailbreak&v=<本地版本>`）：官网服务器代拉 versions.json 并按组件与本地版本统计拉取次数（报表可看版本分布与更新转化），官网不可达时自动回退 raw.githubusercontent / jsdelivr 直连；CHANGELOG 与 Releases 链接保持直连 GitHub。CSP connect-src 相应放行官网域名。
 
 ### Tests
 
