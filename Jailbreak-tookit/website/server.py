@@ -25,6 +25,8 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
 TOOLKIT = ROOT.parent
+REPO_ROOT = next((parent for parent in Path(__file__).resolve().parents if (parent / "versions.json").is_file()), TOOLKIT.parent)
+UPDATE_SCRIPT = REPO_ROOT / "scripts" / "one_click_update.py"
 sys.path.insert(0, str(TOOLKIT / "src"))
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
@@ -36,7 +38,7 @@ OPTIMIZERS = {"gcg", "autodan", "cold_attack"}
 # 允许在网页参数区编辑模板的人工方法（其余方法模板固定）。
 TEMPLATE_EDITABLE = {"template", "role_play", "task_disguise", "rule_rewrite"}
 # 教学前端的独立版本号（与根 versions.json 的 jailbreak 键、CHANGELOG.md 同步）。
-WEBSITE_VERSION = "1.0.1"
+WEBSITE_VERSION = "1.0.2"
 
 PUBLIC_FILES = {"/": ("index.html", "text/html"),
                 "/index.html": ("index.html", "text/html"),
@@ -57,6 +59,42 @@ ENV_CARD_ROLES = [
 
 # 本地模型下拉候选目录（与集成仓库的 models/ 对应）。
 MODELS_DIR = TOOLKIT.parent / "models"
+
+
+def _loopback_origin_ok(origin):
+    if not origin:
+        return True
+    parsed = urlsplit(origin)
+    return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost")
+
+
+def _run_one_click_update(component, install_id):
+    if not UPDATE_SCRIPT.is_file():
+        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
+    env = dict(os.environ)
+    env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(UPDATE_SCRIPT), "--component", component, "--install-id", install_id],
+            cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+    except OSError as exc:
+        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+    try:
+        result = json.loads((proc.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
+    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+
+
+def _schedule_restart():
+    if os.environ.get("TRUSTLLM_UPDATE_NO_RESTART"):
+        return
+    time.sleep(1.0)
+    os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
 def local_models():
@@ -536,7 +574,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(403, {"error": "请在本地实验页面发起请求。"})
         path = urlsplit(self.path).path
         cancel_match = re.fullmatch(r"/api/runs/([0-9a-f]{32})/cancel", path)
-        if path not in {"/api/runs", "/api/real/validate", "/api/config"} and not cancel_match:
+        if path not in {"/api/runs", "/api/real/validate", "/api/config", "/api/update"} and not cancel_match:
             return self.send_body(404, {"error": "页面不存在。"})
         if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
             return self.send_body(415, {"error": "请使用网页提交实验。"})
@@ -546,6 +584,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(413, {"error": "输入内容过长。"})
             self.connection.settimeout(10)
             payload = json.loads(self.rfile.read(length))
+            if path == "/api/update":
+                if self.headers.get("X-TrustLLM-Update", "") != "1":
+                    return self.send_body(403, {"error": "请从工具包页面发起更新。"})
+                if not _loopback_origin_ok(origin or ""):
+                    return self.send_body(403, {"error": "不接受跨站更新请求。"})
+                install_id = str(payload.get("install_id") if isinstance(payload, dict) else "")
+                result = _run_one_click_update("jailbreak", install_id)
+                if not result.get("ok"):
+                    blocked = result.get("error") in {
+                        "WORKTREE_DIRTY", "UPDATE_IN_PROGRESS", "WRONG_BRANCH", "WRONG_REMOTE",
+                        "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD",
+                    }
+                    return self.send_body(409 if blocked else 500, result)
+                self.send_body(200, {**result, "restart_required": True})
+                if result.get("updated"):
+                    threading.Thread(target=_schedule_restart, daemon=True).start()
+                return
             if path == "/api/runs":
                 payload = validate(payload)
             elif path == "/api/config":

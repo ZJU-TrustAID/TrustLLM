@@ -2,6 +2,17 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。各章工具包版本互相独立：发布新版本时同步仓库根 `versions.json` 的 `alignment` 键并打 tag `alignment-vX.Y.Z`。
 
+## [1.0.2] - 2026-11-23
+
+### Added
+
+- 更新弹窗新增「一键更新」：本地服务执行 `scripts/one_click_update.py`，仅在干净、`main`、官方 origin 的源码仓库中做 `git fetch` + `git merge --ff-only`，成功后自动重启；训练任务运行中会拒绝更新。不再提供复制 `git pull` 的入口。
+- 一键更新成功后向官网 `/api/toolkit/updates` 上报匿名安装 ID 与版本变化，官网按安装去重统计更新量。
+
+### Changed
+
+- 版本检查携带匿名安装 ID，用于官网独立访客统计。
+
 ## [1.0.1] - 2026-11-22
 
 ### Changed

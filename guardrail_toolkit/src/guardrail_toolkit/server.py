@@ -8,6 +8,10 @@ import logging
 import os
 from pathlib import Path
 import signal
+import subprocess
+import sys
+import threading
+import time
 from urllib.parse import urlsplit
 
 from .generation import DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, LocalQwen, ManagedQwen
@@ -21,6 +25,52 @@ from .settings import EnvironmentSettings, gpu_devices, validate_entry
 LOG = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 MAX_BODY_BYTES = 120_000
+REPO_ROOT = next((parent for parent in Path(__file__).resolve().parents if (parent / "versions.json").is_file()), Path(__file__).resolve().parents[3])
+UPDATE_SCRIPT = REPO_ROOT / "scripts" / "one_click_update.py"
+
+
+def _loopback_origin_ok(origin: str) -> bool:
+    if not origin:
+        return True
+    parsed = urlsplit(origin)
+    return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost")
+
+
+def _run_one_click_update(component: str, install_id: str) -> dict:
+    if not UPDATE_SCRIPT.is_file():
+        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
+    env = dict(os.environ)
+    env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(UPDATE_SCRIPT), "--component", component, "--install-id", install_id],
+            cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+    except OSError as exc:
+        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+    try:
+        result = json.loads((proc.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
+    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+
+
+def _restart_argv() -> list[str]:
+    spec = getattr(sys.modules.get(__name__), "__spec__", None)
+    spec_name = getattr(spec, "name", None)
+    if spec_name and spec_name != "__main__":
+        return [sys.executable, "-m", spec_name, *sys.argv[1:]]
+    return [sys.executable, *sys.argv]
+
+
+def _schedule_restart() -> None:
+    if os.environ.get("TRUSTLLM_UPDATE_NO_RESTART"):
+        return
+    time.sleep(1.0)
+    os.execv(sys.executable, _restart_argv())
 
 
 def validate_request(data: object) -> dict:
@@ -187,7 +237,7 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
 
         def do_POST(self):
             path = urlsplit(self.path).path
-            if path not in ("/api/check", "/api/chat", "/api/model/unload", "/api/config", "/api/models/validate"):
+            if path not in ("/api/check", "/api/chat", "/api/model/unload", "/api/config", "/api/models/validate", "/api/update"):
                 self.send_json(404, {"detail": "未找到该接口"})
                 return
             # Reject cross-site requests to this local model service. 经 hub 同源
@@ -202,6 +252,9 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
+                if path == "/api/update" and not 0 < size <= 4096:
+                    self.send_json(413, {"detail": "更新请求体为空或超过大小限制"})
+                    return
                 if not 0 < size <= MAX_BODY_BYTES:
                     self.send_json(413, {"detail": "请求体为空或超过大小限制"})
                     return
@@ -209,6 +262,26 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                 if len(raw) != size:
                     raise ValueError("请求体不完整")
                 data = json.loads(raw)
+                if path == "/api/update":
+                    if self.headers.get("X-TrustLLM-Update", "") != "1":
+                        self.send_json(403, {"detail": "请从工具包页面发起更新"})
+                        return
+                    if not _loopback_origin_ok(origin or ""):
+                        self.send_json(403, {"detail": "不接受跨站更新请求"})
+                        return
+                    install_id = str(data.get("install_id") if isinstance(data, dict) else "")
+                    result = _run_one_click_update("guardrail", install_id)
+                    if not result.get("ok"):
+                        blocked = result.get("error") in {
+                            "WORKTREE_DIRTY", "UPDATE_IN_PROGRESS", "WRONG_BRANCH", "WRONG_REMOTE",
+                            "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD",
+                        }
+                        self.send_json(409 if blocked else 500, result)
+                        return
+                    self.send_json(200, {**result, "restart_required": True})
+                    if result.get("updated"):
+                        threading.Thread(target=_schedule_restart, daemon=True).start()
+                    return
                 if path == "/api/models/validate":
                     if not isinstance(data, dict):
                         raise ValueError("校验请求必须是 JSON 对象")

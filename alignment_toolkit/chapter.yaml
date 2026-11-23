@@ -2,7 +2,7 @@
 chapter: 4
 title: 安全对齐
 toolkit: alignment
-version: 1.0.1   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.2   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 安全对齐实验：SFT / DPO / RLHF 多阶段流水线（默认 TRL 后端，LoRA 可选），训练后自动做 refusal_heuristic 安全评估。
 

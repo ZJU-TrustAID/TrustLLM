@@ -2,8 +2,15 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+import threading
+import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 from fastapi import Body, FastAPI, HTTPException, Query, Request
@@ -20,6 +27,27 @@ from .registry import ManifestError, Registry, scan_registry
 from .runner import RunnerBusyError, RunnerError, RunManager
 from .schema import ConfigError, dumps_yaml, validate_config
 from .sessions import SessionPaths, list_sessions
+
+
+UPDATE_SCRIPT_NAME = "scripts/one_click_update.py"
+
+
+def _loopback_origin_ok(origin: str) -> bool:
+    if not origin:
+        return True
+    parsed = urlsplit(origin)
+    return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost")
+
+
+def _restart_argv() -> list[str]:
+    """Restart the same entry point (start.py, console script, or -m module)."""
+    entry = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0] else None
+    if entry and entry.name == "start.py":
+        return [sys.executable, str(entry), *sys.argv[1:]]
+    if entry and entry.name in ("__main__.py", "cli.py"):
+        module = "trustllm_hub" if entry.name == "__main__.py" else "trustllm_hub.cli"
+        return [sys.executable, "-m", module, *sys.argv[1:]]
+    return [sys.executable, *sys.argv]
 
 
 def create_app(config: HubConfig | None = None) -> FastAPI:
@@ -92,6 +120,50 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
             )
             result.append(view)
         return result
+
+    # -- one-click source update ----------------------------------------------------
+    @app.post("/api/update")
+    def one_click_update(request: Request, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        if request.headers.get("x-trustllm-update") != "1":
+            raise HTTPException(status_code=403, detail="请从工具包页面发起更新")
+        if not _loopback_origin_ok(request.headers.get("origin") or ""):
+            raise HTTPException(status_code=403, detail="不接受跨站更新请求")
+        script = hub_config.root / UPDATE_SCRIPT_NAME
+        if not script.is_file():
+            raise HTTPException(status_code=500, detail="缺少 scripts/one_click_update.py")
+        install_id = str(payload.get("install_id") or "")
+        env = dict(os.environ)
+        env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(script), "--component", "hub", "--install-id", install_id],
+                cwd=str(hub_config.root), env=env, capture_output=True, text=True, timeout=180,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise HTTPException(status_code=504, detail="一键更新超时，请检查网络后重试") from exc
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"无法启动更新脚本: {exc}") from exc
+        try:
+            result = json.loads((proc.stdout or "").strip().splitlines()[-1])
+        except (ValueError, IndexError) as exc:
+            detail = (proc.stderr or proc.stdout or "").strip()[-400:] or "更新脚本没有返回结果"
+            raise HTTPException(status_code=500, detail=detail) from exc
+        if not isinstance(result, dict):
+            raise HTTPException(status_code=500, detail="更新脚本返回格式错误")
+        if not result.get("ok"):
+            blocked = result.get("error") in {
+                "WORKTREE_DIRTY", "UPDATE_IN_PROGRESS", "WRONG_BRANCH", "WRONG_REMOTE",
+                "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD",
+            }
+            raise HTTPException(status_code=409 if blocked else 500, detail=result.get("message") or result)
+        if result.get("updated") and not os.environ.get("TRUSTLLM_UPDATE_NO_RESTART"):
+            def restart_hub() -> None:
+                time.sleep(1.0)
+                chapter_servers.stop_all()
+                runner.shutdown()
+                os.execv(sys.executable, _restart_argv())
+            threading.Thread(target=restart_hub, daemon=True).start()
+        return {**result, "restart_required": True}
 
     # -- model validation -----------------------------------------------------------
     @app.get("/api/devices")

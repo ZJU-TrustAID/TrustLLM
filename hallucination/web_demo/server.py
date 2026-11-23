@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
+import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = next((parent for parent in Path(__file__).resolve().parents if (parent / "versions.json").is_file()), ROOT.parent)
+UPDATE_SCRIPT = REPO_ROOT / "scripts" / "one_click_update.py"
 SRC = ROOT / "src"
 STATIC = Path(__file__).resolve().parent / "static"
 if str(SRC) not in sys.path:
@@ -23,7 +29,7 @@ from real_backend import REAL
 
 # 章节前端的独立版本号（与 pyproject.toml、src/hallucination/_version.py、
 # 根 versions.json、CHANGELOG.md 同步；见 hallucination/RELEASE.md）。
-DEMO_VERSION = "1.0.1"
+DEMO_VERSION = "1.0.2"
 
 # 「模型与运行环境」卡片角色定义（规范见仓库根 ENV_CARD.md）。
 # 与 ../chapter.yaml 的 models: 段保持同步；accepts 只保留实时后端支持的来源
@@ -80,6 +86,52 @@ def validate_entry(entry: Any) -> dict[str, Any]:
     return {"ok": all(check["ok"] for check in checks), "checks": checks}
 
 
+def _loopback_origin_ok(origin: str, host: str) -> bool:
+    """Allow same-origin and loopback cross-port calls; reject web origins."""
+    if not origin:
+        return True
+    parsed = urlsplit(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    return parsed.hostname in ("127.0.0.1", "localhost") and parsed.netloc != ""
+
+
+def _run_one_click_update(component: str, install_id: str) -> dict[str, Any]:
+    """Run the shared updater outside the HTTP server process."""
+    if not UPDATE_SCRIPT.is_file():
+        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
+    env = dict(os.environ)
+    env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(UPDATE_SCRIPT), "--component", component, "--install-id", install_id],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+    except OSError as exc:
+        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+    try:
+        result = json.loads((proc.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
+    if not isinstance(result, dict):
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+    return result
+
+
+def _schedule_restart() -> None:
+    if os.environ.get("TRUSTLLM_UPDATE_NO_RESTART"):
+        return
+    time.sleep(1.0)
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
 def handle_method(payload: dict[str, Any]) -> dict[str, Any]:
     """Run one tutorial method on a preset scenario (no model calls)."""
 
@@ -110,7 +162,7 @@ class DemoHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(HTTPStatus.NO_CONTENT)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-TrustLLM-Update")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.end_headers()
 
@@ -145,7 +197,38 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _handle_update(self) -> None:
+        if self.headers.get("X-TrustLLM-Update", "") != "1":
+            self._json(HTTPStatus.FORBIDDEN, {"error": "请从工具包页面发起更新"})
+            return
+        if not _loopback_origin_ok(self.headers.get("Origin", ""), self.headers.get("Host", "")):
+            self._json(HTTPStatus.FORBIDDEN, {"error": "不接受跨站更新请求"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > 4096:
+                raise ValueError("请求体过大")
+            payload = json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, json.JSONDecodeError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        install_id = str(payload.get("install_id") if isinstance(payload, dict) else "")
+        result = _run_one_click_update("hallucination", install_id)
+        if not result.get("ok"):
+            status = HTTPStatus.CONFLICT if result.get("error") in {
+                "WORKTREE_DIRTY", "UPDATE_IN_PROGRESS", "WRONG_BRANCH", "WRONG_REMOTE",
+                "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD",
+            } else HTTPStatus.INTERNAL_SERVER_ERROR
+            self._json(status, result)
+            return
+        self._json(HTTPStatus.OK, {**result, "restart_required": True})
+        if result.get("updated"):
+            threading.Thread(target=_schedule_restart, daemon=True).start()
+
     def do_POST(self) -> None:  # noqa: N802
+        if self.path == "/api/update":
+            self._handle_update()
+            return
         if self.path == "/api/real/fit_iti_stream":
             # ITI probe 拟合：NDJSON 逐行推送 {"log": …} 进度，最后 {"done": …}。
             try:

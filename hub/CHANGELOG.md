@@ -2,6 +2,17 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。hub 与各章节工具包**版本互相独立**：本文件只记录 hub 自身的变化，发布新版本时同步仓库根 `versions.json` 的 `hub` 键并打 tag `hub-vX.Y.Z`。
 
+## [1.0.2] - 2026-11-23
+
+### Added
+
+- 更新弹窗新增「一键更新」：由本地 hub 后端执行 `scripts/one_click_update.py`，在干净、`main`、官方 origin 的源码仓库中运行 `git fetch` + `git merge --ff-only`，成功后自动重启 hub；不再向用户提供复制 `git pull` 命令的入口。
+- 更新成功（或已是最新）后向官网 `/api/toolkit/updates` 上报匿名安装 ID 与版本变化，用于按安装去重的更新量统计；上报失败不影响本地更新。
+
+### Changed
+
+- 更新弹窗说明改为建议使用一键更新；版本检查携带匿名安装 ID，官网可据此统计独立访问。
+
 ## [1.0.1] - 2026-11-22
 
 ### Changed

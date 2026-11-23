@@ -3,6 +3,17 @@
 All notable changes to `hallucination-toolkit` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.2] - 2026-11-23
+
+### Added
+
+- 版本弹窗新增「一键更新」：本地服务执行 `scripts/one_click_update.py`，仅在干净、`main`、官方 origin 的源码仓库中做 `git fetch` + `git merge --ff-only`，成功后自动重启；不再提供复制 `git pull` 的入口。
+- 一键更新成功后向官网 `/api/toolkit/updates` 上报匿名安装 ID 与版本变化；官网按（安装、组件、目标版本）去重，统计更新安装数。
+
+### Changed
+
+- 版本检查携带匿名安装 ID（同一主机不同端口共享 cookie），用于官网独立访客统计。
+
 ## [1.0.1] - 2026-11-22
 
 ### Added

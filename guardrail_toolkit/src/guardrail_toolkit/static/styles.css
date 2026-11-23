@@ -162,6 +162,7 @@
   background: var(--paper); color: var(--ink); cursor: pointer; text-decoration: none;
 }
 .tupd-btn:hover { border-color: var(--green); color: var(--green); }
+.tupd-btn:disabled { opacity: .55; cursor: wait; }
 @media (prefers-reduced-motion: reduce) {
   .tupd-pill-update { animation: none; }
 }

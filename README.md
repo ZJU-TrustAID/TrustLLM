@@ -50,7 +50,7 @@ python hub/start.py            # http://127.0.0.1:8680
 
 每个组件有**独立的版本号、独立更新**：hub 显示在页面右上角，各章前端显示在右下角，首发均为 v1.0.0，之后只动发生变化的部分。仓库根的 [`versions.json`](versions.json) 记录各组件当前发布版本；各组件目录内有各自的 `CHANGELOG.md`。
 
-前端页面会静默检查最新版本，优先访问官网版本代理 `https://trustllm.trustaid.net/api/toolkit/versions/?c=<组件>&v=<本地版本>`（官网服务器代拉仓库根 `versions.json`，并按组件与检查时的本地版本统计版本号被拉取的次数，报表可看各组件版本分布与新版发布后的更新转化，可在官网分析面板查看），官网不可达时自动回退 `raw.githubusercontent.com`，再退 jsdelivr 镜像；CHANGELOG 与 Releases 链接始终直连 GitHub。部署机器不需要外网，只要浏览者能上网即可。发现新版本时对应角标高亮提醒：点开可查看该组件的更新日志，一键复制 `git pull` 命令、跳转 GitHub Releases，或忽略该版本（之后仅当出现更新的版本才会再次提醒）。
+前端页面会静默检查最新版本，优先访问官网版本代理 `https://trustllm.trustaid.net/api/toolkit/versions/?c=<组件>&i=<匿名安装ID>&v=<本地版本>`（官网服务器代拉仓库根 `versions.json`，并按组件与检查时的本地版本统计版本号被拉取的次数，报表可看各组件版本分布与新版发布后的更新转化，可在官网分析面板查看），官网不可达时自动回退 `raw.githubusercontent.com`，再退 jsdelivr 镜像；CHANGELOG 与 Releases 链接始终直连 GitHub。部署机器不需要外网，只要浏览者能上网即可。发现新版本时对应角标高亮提醒：点开可查看该组件的更新日志，点「一键更新」由本地后端在干净、`main`、官方 origin 的源码仓库中执行 `git fetch` + `git merge --ff-only`，成功后自动重启并上报匿名安装 ID；也可跳转 GitHub Releases 或忽略该版本（之后仅当出现更新的版本才会再次提醒）。二进制安装、非源码部署或本地有未提交修改时不会执行更新，会给出明确提示。开发调试时可设置 `TRUSTLLM_UPDATE_NO_RESTART=1` 禁止更新后自动重启；上报地址可用 `TRUSTLLM_UPDATE_REPORT_URL` 覆盖。
 
 **发布新版本（维护者）**——在**一次提交**内完成以下改动，然后打 tag `<组件>-vX.Y.Z`（如 `hallucination-v1.0.1`）：
 

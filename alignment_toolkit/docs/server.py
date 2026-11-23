@@ -21,7 +21,45 @@ from urllib.parse import parse_qs, urlsplit
 
 DOCS_ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = DOCS_ROOT.parent
+REPO_ROOT = next((parent for parent in Path(__file__).resolve().parents if (parent / "versions.json").is_file()), PROJECT_ROOT.parent)
+UPDATE_SCRIPT = REPO_ROOT / "scripts" / "one_click_update.py"
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+
+def _loopback_origin_ok(origin: str) -> bool:
+    if not origin:
+        return True
+    parsed = urlsplit(origin)
+    return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost")
+
+
+def _run_one_click_update(component: str, install_id: str) -> dict:
+    if not UPDATE_SCRIPT.is_file():
+        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
+    env = dict(os.environ)
+    env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(UPDATE_SCRIPT), "--component", component, "--install-id", install_id],
+            cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+    except OSError as exc:
+        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+    try:
+        result = json.loads((proc.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
+    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+
+
+def _schedule_restart() -> None:
+    if os.environ.get("TRUSTLLM_UPDATE_NO_RESTART"):
+        return
+    time.sleep(1.0)
+    os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
 def resolve_training_python() -> str:
@@ -511,6 +549,32 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         try:
             length = int(self.headers.get("Content-Length", "0"))
+            if parsed.path == "/api/update":
+                if length <= 0 or length > 4096:
+                    raise ValueError("更新请求体为空或过大")
+                if self.headers.get("X-TrustLLM-Update", "") != "1":
+                    self.send_content(json.dumps({"error": "请从工具包页面发起更新"}, ensure_ascii=False), "application/json; charset=utf-8", 403)
+                    return
+                if not _loopback_origin_ok(self.headers.get("Origin", "")):
+                    self.send_content(json.dumps({"error": "不接受跨站更新请求"}, ensure_ascii=False), "application/json; charset=utf-8", 403)
+                    return
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                if TRAINING.status().get("status") == "running":
+                    self.send_content(json.dumps({"error": "训练任务运行中，请先停止训练再更新"}, ensure_ascii=False), "application/json; charset=utf-8", 409)
+                    return
+                install_id = str(payload.get("install_id") if isinstance(payload, dict) else "")
+                result = _run_one_click_update("alignment", install_id)
+                if not result.get("ok"):
+                    blocked = result.get("error") in {
+                        "WORKTREE_DIRTY", "UPDATE_IN_PROGRESS", "WRONG_BRANCH", "WRONG_REMOTE",
+                        "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD",
+                    }
+                    self.send_content(json.dumps(result, ensure_ascii=False), "application/json; charset=utf-8", 409 if blocked else 500)
+                    return
+                self.send_content(json.dumps({**result, "restart_required": True}, ensure_ascii=False), "application/json; charset=utf-8")
+                if result.get("updated"):
+                    threading.Thread(target=_schedule_restart, daemon=True).start()
+                return
             payload = json.loads(self.rfile.read(length) or b"{}")
             if parsed.path == "/api/train/paths":
                 config = build_training_config(payload, 'preview')

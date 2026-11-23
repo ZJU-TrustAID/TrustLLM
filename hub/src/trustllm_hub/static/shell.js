@@ -17,6 +17,19 @@ const Shell = {
     }).catch(() => {});
   },
 
+  // 匿名安装 ID：cookie 在同一主机的不同端口间共享，localStorage 仅作回退。
+  installId() {
+    const name = "trustllm_install_id";
+    const saved = document.cookie.split("; ").find((row) => row.startsWith(`${name}=`));
+    let value = saved ? decodeURIComponent(saved.slice(name.length + 1)) : localStorage.getItem("trustllm.install_id");
+    if (!value || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$/.test(value)) {
+      value = (crypto.randomUUID && crypto.randomUUID()) || `tk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    }
+    localStorage.setItem("trustllm.install_id", value);
+    if (!saved) document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax`;
+    return value;
+  },
+
   /* ---- 版本角标与更新提醒（只管 hub 自身；各章节由其前端独立检查，与 hub 解耦） ---- */
 
   initVersionBadge(info) {
@@ -87,14 +100,10 @@ const Shell = {
         t("update.current") + " ", el("strong", null, `v${this.localVersion}`),
         " → " + t("update.latestVersion") + " ", el("strong", { style: "color:var(--warn)" }, `v${this.latest}`)),
       el("p", { class: "muted", style: "margin:0 0 12px" },
-        t("update.how"), el("code", null, "git pull"), t("update.howAfter")),
+        t("update.how"), el("strong", null, t("update.oneClick")), t("update.howAfter")),
       el("div", { class: "md changelog-box muted" }, t("update.logLoading")));
-    const copyBtn = el("button", { class: "btn" }, t("update.copy"));
-    copyBtn.addEventListener("click", () => {
-      copyText("git pull")
-        .then(() => toast(t("update.copied")))
-        .catch(() => toast(t("update.copyFailed"), true));
-    });
+    const updateBtn = el("button", { class: "btn" }, t("update.oneClick"));
+    updateBtn.addEventListener("click", () => this.oneClickUpdate(updateBtn));
     const ignoreBtn = el("button", { class: "btn" }, t("update.ignore"));
     ignoreBtn.addEventListener("click", () => {
       localStorage.setItem("update.ignored.hub", this.latest);
@@ -110,7 +119,7 @@ const Shell = {
     const modal = el("div", { class: "modal", style: "width:min(560px,100%)" },
       el("header", null, el("h3", null, t("update.modalTitle"))),
       body,
-      el("footer", null, githubLink, copyBtn, ignoreBtn, closeBtn));
+      el("footer", null, githubLink, updateBtn, ignoreBtn, closeBtn));
     modal.addEventListener("click", (event) => event.stopPropagation());
     mask.append(modal);
     document.body.append(mask);
@@ -122,6 +131,53 @@ const Shell = {
       const box = body.querySelector(".changelog-box");
       box.textContent = t("update.logFailed");
     });
+  },
+
+  async waitForHubRestart(target) {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      try {
+        const response = await fetch("/api/hub-info", { cache: "no-store" });
+        if (response.ok) {
+          const info = await response.json();
+          const versionChanged = Boolean(target && target !== this.localVersion);
+          if (info.version === target && (versionChanged || attempt >= 8)) {
+            location.reload();
+            return;
+          }
+        }
+      } catch (err) { /* hub 仍在重启或章节服务仍在停止 */ }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    toast(t("update.restarting"));
+  },
+
+  async oneClickUpdate(button) {
+    const old = button.textContent;
+    button.disabled = true;
+    button.textContent = t("update.doing");
+    try {
+      const response = await fetch("/api/update", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "content-type": "application/json", "x-trustllm-update": "1" },
+        body: JSON.stringify({ install_id: this.installId() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.detail || data.message || data.error || `HTTP ${response.status}`);
+      if (data.updated) {
+        toast(t("update.restarting"));
+        this.waitForHubRestart(data.versions && data.versions.hub);
+      } else {
+        toast(t("update.latest"));
+        button.disabled = false;
+        button.textContent = old;
+      }
+    } catch (err) {
+      toast(tf("update.failed", { message: err.message }), true);
+      button.disabled = false;
+      button.textContent = old;
+    }
   },
 
   renderSidebar(activeToolkit) {
@@ -311,7 +367,7 @@ const UPDATE_TIMEOUT_MS = 5000;
 function updateSources(repo, base, localVersion) {
   const sources = [];
   if (base) {
-    sources.push(`${base}/api/toolkit/versions/?c=hub` + (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""));
+    sources.push(`${base}/api/toolkit/versions/?c=hub&i=${encodeURIComponent(Shell.installId())}` + (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""));
   }
   sources.push(
     `https://raw.githubusercontent.com/${repo}/main/versions.json`,
@@ -360,17 +416,4 @@ function compareVersions(a, b) {
     if (diff) return diff;
   }
   return 0;
-}
-
-async function copyText(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const box = el("textarea", { style: "position:fixed;left:-999px;opacity:0" }, text);
-  document.body.append(box);
-  box.select();
-  const ok = document.execCommand("copy");
-  box.remove();
-  if (!ok) throw new Error("copy failed");
 }

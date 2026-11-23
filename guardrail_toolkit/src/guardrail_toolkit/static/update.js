@@ -23,13 +23,27 @@
   ];
   // 版本号优先走官网代理（官网按组件与本地版本统计拉取次数）；官网不可达时仍可直连 GitHub 检查。
   const VERSION_SOURCES = () => [
-    `${UPDATE_SITE}/api/toolkit/versions/?c=${COMPONENT}` + (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""),
+    `${UPDATE_SITE}/api/toolkit/versions/?c=${COMPONENT}&i=${encodeURIComponent(installId())}` + (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""),
     ...GITHUB_SOURCES("versions.json"),
   ];
 
   let localVersion = "";
   let latest = null;
   let pill = null;
+
+  // 匿名安装 ID：cookie 在同一主机的不同端口间共享，localStorage 仅作回退；
+  // 只用于官网去重计数，不包含设备信息。清除 cookie 会生成新 ID。
+  function installId() {
+    const name = "trustllm_install_id";
+    const saved = document.cookie.split("; ").find((row) => row.startsWith(`${name}=`));
+    let value = saved ? decodeURIComponent(saved.slice(name.length + 1)) : localStorage.getItem("trustllm.install_id");
+    if (!value || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$/.test(value)) {
+      value = (crypto.randomUUID && crypto.randomUUID()) || `tk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    }
+    localStorage.setItem("trustllm.install_id", value);
+    if (!saved) document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax`;
+    return value;
+  }
 
   const esc = (value) => String(value).replace(/[&<>"']/g, (c) => (
     { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -80,22 +94,47 @@
     throw new Error("unreachable");
   }
 
-  async function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return;
+  async function oneClickUpdate(node) {
+    const old = node.textContent;
+    node.disabled = true;
+    node.textContent = "正在更新…";
+    try {
+      const response = await fetch("api/update", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "content-type": "application/json", "X-TrustLLM-Update": "1" },
+        body: JSON.stringify({ install_id: installId() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.message || data.error || `HTTP ${response.status}`);
+      if (data.updated) {
+        toast("更新完成，正在重启工具包…");
+        waitForRestart();
+      } else {
+        toast("已是最新版本");
+        node.disabled = false;
+        node.textContent = old;
+      }
+    } catch (err) {
+      toast(`更新失败：${err.message}`);
+      node.disabled = false;
+      node.textContent = old;
     }
-    const box = document.createElement("textarea");
-    // 逐项 CSSOM 赋值而非 style 属性：部分章节 CSP 的 style-src 不允许行内样式。
-    box.style.position = "fixed";
-    box.style.left = "-999px";
-    box.style.opacity = "0";
-    box.value = text;
-    document.body.append(box);
-    box.select();
-    const ok = document.execCommand("copy");
-    box.remove();
-    if (!ok) throw new Error("copy failed");
+  }
+
+  async function waitForRestart() {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    for (let attempt = 0; attempt < 45; attempt += 1) {
+      try {
+        const response = await fetch("api/health", { cache: "no-store" });
+        if (response.ok) {
+          location.reload();
+          return;
+        }
+      } catch (err) { /* 服务仍在重启 */ }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    toast("更新完成，但页面未自动刷新，请手动刷新。");
   }
 
   function toast(message) {
@@ -199,7 +238,7 @@
       + `<strong class="tupd-warn">v${esc(latest)}</strong>`;
     const hint = document.createElement("p");
     hint.className = "tupd-muted";
-    hint.innerHTML = '更新方式：在仓库目录执行 <code>git pull</code>（依赖有变化时按 README 重装）。以下为更新日志：';
+    hint.innerHTML = '更新方式：点击下方「一键更新」，工具包会在本机执行 git 拉取并自动重启；依赖有变化时按 README 重装。以下为更新日志：';
     const log = document.createElement("div");
     log.className = "tupd-log tupd-muted";
     log.textContent = "更新日志加载中…";
@@ -215,11 +254,7 @@
     github.textContent = "GitHub Releases ↗";
     foot.append(
       github,
-      button("复制更新命令", () => {
-        copyText("git pull")
-          .then(() => toast("已复制 git pull 命令，在仓库目录执行即可更新"))
-          .catch(() => toast("复制失败，请手动执行：git pull"));
-      }),
+      button("一键更新", (event) => oneClickUpdate(event.currentTarget)),
       button("忽略此版本", () => {
         localStorage.setItem(`update.ignored.${COMPONENT}`, latest);
         renderPill();
