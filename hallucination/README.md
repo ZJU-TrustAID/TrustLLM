@@ -119,11 +119,13 @@ python web_demo/server.py    # http://127.0.0.1:8765
 
 当前状态：**双模式已接通**——默认停在「预设回放」，页面主体是教材第六章幻觉
 Demo 的原生 JS 移植面板（`static/preset.js` + `static/preset.css` 绿色系；预设
-答案与可视化完全使用教材站同款数据文件 `static/hallucination-demo.json`，
+答案与可视化使用内容包 `static/content/{zh,en}/demo.json` 里的数据，由
+`scripts/build_demo_data.py` 在人工编写的教学输入上用工具包的真实 scorer 生成，
 零模型调用）；点击「实时模型」切换到真后端工作台，两棵面板树常驻 DOM、
 状态各自保留。`static/tutorial.js`（旧预设前端）与 `GET /api/catalog`、
 `POST /api/method` 离线接口保留可用但不再挂载，布局模板见
-[web_demo/README.md](web_demo/README.md)。
+[web_demo/README.md](web_demo/README.md)。网页有中、英两个版本，做法见仓库根
+`ENGLISH_VERSION.md`。
 
 实时工作台由六个卡片构成（环境设置 / 模型问答 / 选择方法 / 参数设置 / 输出结果 /
 检测结果；卡片标题自带浅灰屏幕编号 01–06，显示输出结果时检测结果顺延为 07；

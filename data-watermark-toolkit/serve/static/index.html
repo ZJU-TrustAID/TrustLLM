@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>DataMark · 数据集水印工作台</title>
-<link rel="stylesheet" href="static/styles.css?v=20261113-methods1" />
-<link rel="stylesheet" href="static/methods.css?v=20261113-methods1" />
-<link rel="stylesheet" href="static/preset.css?v=20261113-methods1" />
+<link rel="stylesheet" href="static/styles.css?v=20261125-datamark2" />
+<link rel="stylesheet" href="static/methods.css?v=20261125-datamark2" />
+<link rel="stylesheet" href="static/preset.css?v=20261125-datamark2" />
 </head>
 <body>
 <div class="app app-shell">
@@ -30,18 +30,34 @@
       </details>
     </section>
     <div class="configuration-grid">
+    <div class="configuration-left">
     <section class="card rd-panel panel-data" aria-labelledby="data-title">
       <h2 class="panel-title rd-panel-title" id="data-title"><span class="tab-no">03</span>待保护数据</h2>
-      <label class="dataset-label" for="dataset-select">示例数据集</label>
-      <select id="dataset-select"><option value="fugu_observations">凤尾鱼观测示例数据集</option></select>
+      <label class="dataset-label" for="dataset-select">实验数据集</label>
+      <select id="dataset-select"><option value="builtin">凤尾鱼观测示例数据集</option></select>
       <div class="dataset-overview">
         <h3 id="dataset-title">凤尾鱼观测示例数据集</h3>
         <p class="section-note" id="dataset-count"></p>
         <p class="section-note" id="dataset-note">选择数据集后，在右侧配置水印方法。</p>
       </div>
+      <div class="dataset-actions"><button type="button" class="btn" id="dataset-import-toggle" aria-expanded="false" aria-controls="dataset-import-form">导入 JSONL</button><button type="button" class="btn" id="dataset-generate-toggle" aria-expanded="false" aria-controls="dataset-generate-form">生成合成数据</button></div>
+      <div id="dataset-import-form" class="dataset-editor" hidden>
+        <label class="dataset-label" for="dataset-import-name">数据集名称</label><input id="dataset-import-name" type="text" maxlength="80" placeholder="我的数据集" />
+        <label class="dataset-file">受保护文本 <input id="dataset-protected-file" type="file" accept=".jsonl,application/x-ndjson,text/plain" /></label>
+        <label class="dataset-file">公共对照文本 <input id="dataset-public-file" type="file" accept=".jsonl,application/x-ndjson,text/plain" /></label>
+        <button type="button" class="btn" id="dataset-import-btn">校验并导入</button>
+      </div>
+      <div id="dataset-generate-form" class="dataset-editor" hidden>
+        <label class="dataset-label" for="dataset-generate-name">数据集名称</label><input id="dataset-generate-name" type="text" maxlength="80" placeholder="新的合成观测数据" />
+        <div class="grid2"><div class="field"><label for="dataset-protected-count">受保护文本数</label><input id="dataset-protected-count" type="number" min="2" max="1000" value="96" step="1" /></div><div class="field"><label for="dataset-public-count">公共文本数</label><input id="dataset-public-count" type="number" min="1" max="1000" value="50" step="1" /></div><div class="field"><label for="dataset-seed">随机种子</label><input id="dataset-seed" type="number" min="0" max="2147483647" value="42" step="1" /></div></div>
+        <button type="button" class="btn" id="dataset-generate-btn">生成并选用</button>
+        <p class="section-note">使用观测文本模板生成，无需加载模型。</p>
+      </div>
+      <p id="dataset-message" class="section-note" role="status"></p>
+      <details class="dataset-schema"><summary>数据格式规约与下载</summary><p>UTF-8 JSONL，一行一条记录。<code>doc_id</code> 为唯一、非空字符串，<code>text</code> 为非空文本；两类文件的 ID 不能重复。</p><pre>{"doc_id":"my-doc-001","text":"待保护的完整文本。"}</pre><p>每文件最多 10 MiB / 10,000 条；ID 最多 200 字，文本最多 50,000 字。至少 2 条受保护文本和 1 条公共对照文本；小样本仅供演示，建议至少 32 条受保护文本。</p><div class="dataset-downloads"><a href="api/datasets/template?kind=protected" download>受保护文本模板</a><a href="api/datasets/template?kind=public" download>公共文本模板</a><a href="api/datasets/schema" target="_blank" rel="noopener">完整规约</a></div><div id="dataset-downloads" class="dataset-downloads"></div></details>
     </section>
     <section class="card rd-panel panel-methods" aria-labelledby="methods-title">
-      <h2 class="panel-title rd-panel-title" id="methods-title"><span class="tab-no">04</span>方法选择</h2>
+      <div class="card-heading"><h2 class="panel-title rd-panel-title" id="methods-title"><span class="tab-no">04</span>方法选择</h2><span class="method-count" id="method-count"></span></div>
       <div class="methods" id="methods"></div>
       <div class="info method-info" id="method-info">选择一种水印方法。</div>
       <div class="method-actions">
@@ -51,8 +67,8 @@
     </section>
     </div>
     <section class="card rd-panel panel-parameters" aria-labelledby="parameters-title">
-      <details class="runtime parameter-settings" id="parameter-details">
-        <summary><span class="panel-title rd-panel-title" id="parameters-title"><span class="tab-no">05</span>参数设置</span></summary>
+      <div class="parameter-settings" id="parameter-details">
+        <h2 class="panel-title rd-panel-title" id="parameters-title"><span class="tab-no">05</span>参数设置</h2>
         <div class="parameter-body">
         <p class="eyebrow">训练预设</p>
         <div class="presets" id="presets">
@@ -66,10 +82,11 @@
         </div>
         <p class="section-note">参数留空时使用默认值。</p>
         </div>
-      </details>
+      </div>
     </section>
+    </div>
     <section class="card rd-panel panel-output" aria-labelledby="output-title">
-      <div class="card-heading"><h2 class="panel-title rd-panel-title" id="output-title"><span class="tab-no">06</span>输出日志</h2><button type="button" class="btn" id="stop-btn" disabled>停止实验</button></div>
+      <div class="card-heading"><h2 class="panel-title rd-panel-title" id="output-title"><span class="tab-no">06</span>输出日志</h2><span class="stream-state" id="stream-state" role="status"></span><button type="button" class="btn" id="stop-btn" disabled>停止实验</button></div>
       <div class="history-controls"><label for="history-select">实验记录</label><select id="history-select" aria-label="选择实验记录"><option value="">正在读取…</option></select><button type="button" class="btn" id="history-refresh">刷新记录</button></div>
       <p class="section-note" id="history-message" role="status"></p>
       <div class="status" id="status" role="status">尚未运行。</div>
@@ -100,10 +117,10 @@
     </section>
   </main>
 </div>
-<script src="static/results.js?v=20261112-layout1"></script>
-<script src="static/methods.js?v=20261113-methods1"></script>
-<script src="static/app.js?v=20261113-methods1"></script>
-<script src="static/preset.js?v=20261113-methods1"></script>
-<script src="static/mode.js?v=20261109-method-order1"></script>
+<script src="static/results.js?v=20261125-datamark2"></script>
+<script src="static/methods.js?v=20261125-datamark2"></script>
+<script src="static/app.js?v=20261125-datamark2"></script>
+<script src="static/preset.js?v=20261125-datamark2"></script>
+<script src="static/mode.js?v=20261125-datamark2"></script>
 </body>
 </html>

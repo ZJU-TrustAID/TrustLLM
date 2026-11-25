@@ -14,6 +14,7 @@ setup:
 
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
+  languages: [zh, en]    # 该章前端支持的界面语言（英文文案见 chapter.en.yaml；ENGLISH_VERSION.md §2.3）
   autostart: true        # 教学演示无模型权重，进入工作台即自动启动
   server:
     # 真后端工作台：轻服务架构——服务进程不持有权重，每次真实调用在独立 worker

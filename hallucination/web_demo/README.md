@@ -22,11 +22,17 @@ Open `http://127.0.0.1:8765`.
 
 当前状态：**双模式已接通**。默认停在「预设回放」，页面主体是教材第六章幻觉 Demo
 的原生 JS 移植面板（`static/preset.js` + `static/preset.css`；预设答案与可视化
-完全取自教材站同款数据文件 `static/hallucination-demo.json`，配色改为本页的
-绿色系）；点击「实时模型」切换到真后端工作台。两棵面板树常驻 DOM，切换只开关
-`hidden`，双方状态各自保留（详见规则 10）。`static/tutorial.js`（旧预设前端，
+取自内容包 `static/content/{zh,en}/demo.json`，由 `scripts/build_demo_data.py`
+用本工具包的真实 scorer 在 `catalog.json` / `scenarios.json` / `fixtures.json`
+这些人工编写的教学输入上生成，配色改为本页的绿色系）；点击「实时模型」切换到
+真后端工作台。两棵面板树常驻 DOM，切换只开关 `hidden`，双方状态各自保留
+（详见规则 10）。`static/tutorial.js`（旧预设前端，
 MarkSec 式三页布局）与 `GET /api/catalog`、`POST /api/method` 离线接口保留可用，
 但不再挂载。
+
+界面有中、英两个版本（仓库根 `ENGLISH_VERSION.md`）：文案在 `static/lang/` 的词典里，
+教学内容在 `static/content/{zh,en}/`，两种语言共用同一套代码；嵌入 hub 时跟随 hub
+的语言，独立启动时用模式条右侧的「中文 | EN」切换。
 
 真后端工作台（`static/index.html` + `static/real.js` + `static/real.css`）
 采用统一的**卡片式设计**：五个功能卡片之间只通过固定位置和少量联动规则协作。
@@ -45,7 +51,7 @@ MarkSec 式三页布局）与 `GET /api/catalog`、`POST /api/method` 离线接�
 ├────────────────────────────────────────────────────────────┤
 │ 【预设回放面板】main#preset-app（.hl-lab，默认显示，零模型调用）    │
 │   教材第六章幻觉 Demo 的原生 JS 移植（static/preset.js +           │
-│   static/preset.css 绿色系；数据 static/hallucination-demo.json） │
+│   static/preset.css 绿色系；数据 static/content/{zh,en}/demo.json）│
 │   同款六卡片网格（minmax(0,1fr) + 320px 侧栏），卡片标题的屏幕编号    │
 │   （预设回放无「环境设置」卡片）：02 模型问答（左，跨两行）/            │
 │   03 方法选择（右上）/ 04 参数设置（右下）/ 05 输出结果（条件卡片）      │
@@ -161,7 +167,7 @@ MarkSec 式三页布局）与 `GET /api/catalog`、`POST /api/method` 离线接�
    （16 个方法 ↔ 论文 ↔ 教材 6-5 小节）；未选方法时不显示。
 10. **⓪ 是真正的双模式入口（已接通）**：默认停在「预设回放」，页面主体显示
     教材第六章幻觉 Demo 的移植面板（`static/preset.js` + `static/preset.css`；
-    预设答案与可视化完全使用教材站同款数据文件 `static/hallucination-demo.json`，
+    预设答案与可视化使用当前语言内容包里的 `static/content/{lang}/demo.json`，
     配色为本页绿色系：填充/选中态 `--green`、悬停/焦点/链接 `--teal`）。点击
     「实时模型」切换到真后端工作台。两棵面板树（`#preset-app` ↔ `.tut-shell`）
     常驻 DOM，切换只开关 `hidden`（`[hidden]{display:none!important}` 由

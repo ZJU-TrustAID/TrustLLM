@@ -127,6 +127,14 @@ configs/real_qwen35_radio_weak.json # 弱注入 + 分布统计型
 
 同时按需修改 `model.device`（例如 `cuda:0`）。
 
+### 3.1.1 环境体积与复用（Node19，2026-11-25 实测）
+
+当前完整环境 `/data2/renxiao/toolkit/runtime/conda/envs/datamark` 占 **6.98 GiB（7.49 GB）**，依赖导入、五种方法导入及 `pip check` 均通过，可直接继续使用。大部分空间来自 PyTorch、NVIDIA CUDA 运行库与 Triton。Qwen3.5-9B 模型另占 **18.00 GiB（19.33 GB）**；54 个 wheel 安装缓存另占 **3.73 GiB（4.01 GB）**。模型可与其他章节共用目录，无须随源码 ZIP 重复打包。
+
+本机 `runtime.local.json` 已选择上述完整 Python，当前无需重建环境。旧 `/data2/zy/anaconda3/envs/datamark` 仍缺 `bitsandbytes`，隔离检查也不能导入 `datamark`；旧环境的 `pip check` 通过不代表完整实验可用。迁移机器时运行安装脚本或复用兼容的既有完整环境，再填入该机器的解释器与模型路径。只看预设回放不需要模型权重或 CUDA 依赖。
+
+详细体积、版本、只读自检、离线 wheel 复用与显存问题处理见 [ENVIRONMENT.md](ENVIRONMENT.md)。环境与磁盘齐备后仍需选择有足够空余显存的 GPU；重装依赖不能解决其他进程占满显卡导致的 OOM。
+
 ### 3.2 启动
 
 ```bash
@@ -171,11 +179,14 @@ tokenizers；LoRA 另查 peft，全参数另查 bitsandbytes），检查失败�
 
 ### 3.4 页面操作与结果
 
-- 选择方法 → 选择预设（强注入 / 弱注入 / 负对照）→ 调整参数 → 开始实验；
-- 页面轮询显示运行日志；完成后显示 p 值、效应量、样本量及报告中的实际 α 与判定，并可展开 `report.json`。当前真实实验配置 `audit.fpr=0.05`；页面、CLI 和 Hub 报告均使用该次实验的 `detection.decision`，不再固定按 1% 或 5% 重判；
+- 选择内置、导入或新生成的数据集 → 按黑盒 / 灰盒 / 白盒筛选并直接选择方法 → 在右侧展开的参数区调整配置 → 开始实验；数据格式与接口见 [DATASET_FORMAT.md](DATASET_FORMAT.md)。
+- 设备默认 `auto`：每次提交前按当前可见 GPU 的空余显存选择，保留手动指定设备。GPU 可见编号遵守 `CUDA_VISIBLE_DEVICES` 的重排序；实际设备与空余量写入 `runtime.json`。
+- 页面通过 SSE 增量显示完整运行日志，断线后从字节偏移续接，并保留状态轮询兜底。断开页面不会取消已接受的任务；只有「停止实验」会终止它。工作进程 OOM 或异常退出时保留日志并显示失败原因，章节服务继续响应。
+- 完成后显示 p 值、效应量、样本量及报告中的实际 α 与判定，并可展开 `report.json`。页面、CLI 和 Hub 报告均使用该次实验的 `detection.decision`，不再固定按 1% 或 5% 重判；
 - 实验记录保存在 `work/toolkit_runs/<任务号>/`：
   - `config.json`：本次参数快照
   - `run.log`：运行日志
+  - `dataset/`：本次输入 JSONL 快照、来源信息与 SHA-256
   - `result/report.json`：检测报告
   - `result/manifest.json`、`result/train_texts.jsonl`：水印清单与实际训练文本
 

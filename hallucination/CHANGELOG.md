@@ -2,6 +2,20 @@
 
 All notable changes to `hallucination-toolkit` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+英文版见 `CHANGELOG.en.md`（以本文件为准）。
+
+## [未发布]
+
+### Added
+
+- 网页工作台英文版（按仓库根 `ENGLISH_VERSION.md`）：一套代码、两种语言。界面文案在词典 `web_demo/static/lang/`，服务端文案在 `web_demo/messages/`，教学内容按语言放在内容包 `web_demo/static/content/{zh,en}/`。嵌入 hub 时跟随 hub 的语言，独立启动时页面自带 `中文 | EN` 切换；接口文案按请求语言返回（请求头 `X-TrustLLM-Lang`、`?lang=` 或请求体 `lang` 字段），不带语言时仍为中文。
+- 预设回放数据改由仓库内 `scripts/build_demo_data.py` 用工具包的真实 scorer 在人工编写的教学输入上生成，中英文各一份。教学输入（目录、场景、离线演示规则）放在内容包；离线 NLI 与 P(True) 演示后端的规则改为可传入，其他语言可以提供自己的规则。
+- 新增 hub 清单英文覆盖层 `chapter.en.yaml`（标题、简介、模型角色与参数标题的英文）；hub_adapter 按运行语言（环境变量 `TRUSTLLM_LANG`）输出结果。
+- 仓库根 `tests/test_english_version.py` 的检查：词典键对齐、用到的键都存在、逻辑文件无硬编码中文、业务逻辑无语言分支、内容包同构、共享件各份拷贝一致。
+
+### Changed
+
+- `GET /api/health` 增加 `languages` 与 `default_lang`；校验项除按语言返回的 `name` 外带稳定的 `id`。路由按去掉查询串的路径匹配，`?lang=en` 不再影响匹配。
 
 ## [1.0.2] - 2026-11-23
 

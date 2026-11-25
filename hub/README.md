@@ -172,7 +172,7 @@ bash <章节>/setup.sh
 
 ## 6. 设计要点
 
-- **界面中英文切换**：顶栏右上角「EN / 中文」按钮切换 hub 自身 UI 语言（存 `localStorage["hub.lang.v1"]`，切换后整页刷新）；词典与章节标题/简介的英文映射在 `static/i18n.js`，静态文案用 `data-i18n*` 标注，JS 内文案走 `t()/tf()`。各章工具包自身前端暂不跟随（`先只对 hub 应用`）。
+- **界面中英文切换**：顶栏右上角「中文 / EN」按钮切换 hub 自身 UI 语言（存 `localStorage["hub.lang.v1"]`，地址里的 `?lang=` 也会被记住，切换后整页刷新）。运行库是与各章共享的 `static/lang.js`，界面词典在 `static/lang/zh.js`、`lang/en.js`，静态文案用 `data-text*` 标注，JS 内文案走 `t()/tf()`。章节的标题与简介优先取各章的 `chapter.en.yaml`（hub 启动时校验，`GET /api/chapters` 按请求语言返回），没有覆盖层的章节暂由 `static/lang/chapters.en.js` 兜底。各章前端是否跟随 hub 的语言由各章自己决定，做法见仓库根 `ENGLISH_VERSION.md`。
 
 - **单端口架构**：浏览器只需要访问 hub 的 `8680`。各章前端由 hub 经**同源反向代理** `/proxy/{toolkit}/` 提供服务，章节服务本身只监听服务器回环端口（8781/8782 等，用户不可见、无需转发）；SSH/VS Code 只需转发 hub 一个端口。代理层统一改写 `frame-ancestors` 响应头，各章前端无需为嵌入做任何让步。
 - **环境隔离**：hub 进程零模型依赖；每次执行按 manifest 的命令起子进程（通常是 `conda run -n <章环境>`），guardrail 与 hallucination 的依赖互不干扰。`max_concurrent_runs` 默认 1，独占 GPU 友好。

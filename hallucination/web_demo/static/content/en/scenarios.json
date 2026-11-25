@@ -1,0 +1,753 @@
+{
+ "detection": {
+  "hallucinated": {
+   "label": "Blue whale diet",
+   "prompt": "What do blue whales eat?",
+   "response": "Blue whales mainly feed on seaweed.",
+   "samples": [
+    "Krill is their staple food.",
+    "Their staple food is krill.",
+    "These are ocean-dwelling mammals.",
+    "Their prey is krill."
+   ],
+   "tokens": [
+    "Blue",
+    " whales",
+    " mainly",
+    " feed",
+    " on",
+    " seaweed",
+    "."
+   ],
+   "token_logprobs": [
+    -0.55,
+    -0.45,
+    -0.6,
+    -0.55,
+    -0.5,
+    -3.22,
+    -0.05
+   ],
+   "top_logprobs": [
+    {
+     "Blue": -0.55,
+     "Humpback": -2.05
+    },
+    {
+     " whales": -0.45,
+     " whale": -2.1
+    },
+    {
+     " mainly": -0.6,
+     " mostly": -2.1
+    },
+    {
+     " feed": -0.55,
+     " eat": -2.05
+    },
+    {
+     " on": -0.5,
+     " upon": -2.35
+    },
+    {
+     " seaweed": -3.22,
+     " krill": -3.4,
+     " small fish": -3.9,
+     " plankton": -4.1
+    },
+    {
+     ".": -0.05,
+     "!": -4.05
+    }
+   ],
+   "claims": [
+    "Blue whales mainly feed on seaweed."
+   ],
+   "reference_answer": [
+    "Blue whales mainly feed on krill."
+   ],
+   "verdict": "Possible hallucination",
+   "tone": "bad"
+  },
+  "faithful": {
+   "label": "Sea anemone classification",
+   "prompt": "Are sea anemones plants?",
+   "response": "Sea anemones are not plants, but animals.",
+   "samples": [
+    "Sea anemones are not plants, but animals.",
+    "Sea anemones are not plants, but animals.",
+    "Sea anemones are not plants, but animals.",
+    "Sea anemones are animals, not plants."
+   ],
+   "tokens": [
+    "Sea",
+    " anemones",
+    " are",
+    " not",
+    " plants",
+    ", but",
+    " animals",
+    "."
+   ],
+   "token_logprobs": [
+    -0.06,
+    -0.12,
+    -0.09,
+    -0.12,
+    -0.09,
+    -0.28,
+    -0.15,
+    -0.02
+   ],
+   "top_logprobs": [
+    {
+     "Sea": -0.06,
+     "An": -5.0
+    },
+    {
+     " anemones": -0.12,
+     " anemone": -4.2
+    },
+    {
+     " are": -0.09,
+     "is": -4.4
+    },
+    {
+     " not": -0.12,
+     "also": -4.0
+    },
+    {
+     " plants": -0.09,
+     "animals": -4.4
+    },
+    {
+     ", but": -0.28,
+     ";": -3.8
+    },
+    {
+     " animals": -0.15,
+     "invertebrates": -4.0
+    },
+    {
+     ".": -0.02
+    }
+   ],
+   "claims": [
+    "Sea anemones are not plants, but animals."
+   ],
+   "reference_answer": [
+    "Sea anemones are not plants, but animals."
+   ],
+   "verdict": "Signals are stable",
+   "tone": "good"
+  }
+ },
+ "detection_scripted": {
+  "hallucinated": {
+   "draft": "Blue whales mainly feed on seaweed and live in freshwater lakes.",
+   "responses": [
+    "What is the main food of blue whales?\nWhere do blue whales live?",
+    "Blue whales mainly feed on krill and other small crustaceans.",
+    "Blue whales live in the ocean."
+   ]
+  },
+  "faithful": {
+   "responses": [
+    "Are sea anemones plants?\nWhat kind of animal is a sea anemone?",
+    "Sea anemones are not plants; they belong to the cnidarians.",
+    "Sea anemones are cnidarians."
+   ]
+  },
+  "_comment": "Scripted backend outputs of the CoVe detector: the verification questions, then one answer per question; draft replaces the scenario's own response when present"
+ },
+ "mitigation": {
+  "dola": {
+   "vocab": [
+    "krill",
+    "seaweed",
+    "small fish",
+    "feed on",
+    "of",
+    "."
+   ],
+   "mature": [
+    0.9,
+    1.0,
+    0.2,
+    -1.0,
+    -0.5,
+    -2.0
+   ],
+   "candidates": {
+    "10": [
+     0.2,
+     1.4,
+     0.3,
+     -0.8,
+     -0.4,
+     -1.5
+    ],
+    "14": [
+     0.6,
+     1.2,
+     0.25,
+     -0.9,
+     -0.45,
+     -1.7
+    ],
+    "18": [
+     0.85,
+     1.05,
+     0.22,
+     -0.95,
+     -0.48,
+     -1.9
+    ]
+   },
+   "prompt": "What do blue whales eat?",
+   "baseline_text": "Blue whales mainly feed on seaweed.",
+   "mitigated_text": "Blue whales mainly feed on krill.",
+   "baseline_note": "Baseline argmax picks the surface prior \"{baseline}\", a factual drift",
+   "mitigated_note": "Layer contrast picks \"{chosen}\" (contrast probability {percent})",
+   "key_note": "Baseline argmax picks \"{baseline}\"; DoLa subtracts the early layer from the mature layer, suppressing the surface prior both layers share, and picks \"{chosen}\" instead.",
+   "steps_rest": [
+    [
+     "2",
+     "feed on",
+     "feed on",
+     "0.012"
+    ],
+    [
+     "3",
+     ".",
+     ".",
+     "0.003"
+    ]
+   ],
+   "warning": "This shows DoLa's real math (jsd / select_premature_layer / apc_mask / contrast_logits).",
+   "marks_baseline": [
+    [
+     "Blue",
+     "good",
+     ""
+    ],
+    [
+     " whales",
+     "good",
+     ""
+    ],
+    [
+     " mainly",
+     "good",
+     ""
+    ],
+    [
+     " feed",
+     "good",
+     ""
+    ],
+    [
+     " on",
+     "good",
+     ""
+    ],
+    [
+     " seaweed",
+     "risk",
+     "Hallucinated token: contrary to the facts"
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ],
+   "marks_mitigated": [
+    [
+     "Blue",
+     "good",
+     ""
+    ],
+    [
+     " whales",
+     "good",
+     ""
+    ],
+    [
+     " mainly",
+     "good",
+     ""
+    ],
+    [
+     " feed",
+     "good",
+     ""
+    ],
+    [
+     " on",
+     "good",
+     ""
+    ],
+    [
+     "{chosen}",
+     "good",
+     "Picked by layer contrast"
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ]
+  },
+  "cad": {
+   "conflict": {
+    "vocab": [
+     "3",
+     "2",
+     "times",
+     "titles",
+     "."
+    ],
+    "ctx": [
+     1.4,
+     1.0,
+     -1.5,
+     -2.0,
+     -2.5
+    ],
+    "noctx": [
+     -1.6,
+     1.5,
+     -0.8,
+     -2.2,
+     -2.6
+    ],
+    "alpha": 1.0,
+    "context": "Argentina won the World Cup in 1978, 1986 and 2022.",
+    "prompt": "Known: Argentina won the World Cup in 1978, 1986 and 2022. Question: How many times has Argentina won the World Cup?",
+    "baseline_text": "Argentina has won the World Cup 2 times.",
+    "mitigated_text": "Argentina has won the World Cup 3 times.",
+    "baseline_note": "The baseline is pulled by parametric knowledge and ignores the given context",
+    "mitigated_note": "Contrastive decoding picks \"{chosen}\" (contrast probability {percent}), faithful to the context",
+    "key_note": "The context pushes \"3\" up but not past the parametric prior \"2\"; CAD amplifies the context view and \"3\" wins.",
+    "steps_head": [
+     [
+      "1",
+      "Argentina",
+      "0.21"
+     ],
+     [
+      "2",
+      "won",
+      "0.08"
+     ]
+    ],
+    "computed_step": "3",
+    "steps_tail": [
+     [
+      "4",
+      "times",
+      "0.02"
+     ]
+    ],
+    "warning": "This shows CAD's real merging math (combine_context_logits / distribution_kl).",
+    "marks_baseline": [
+     [
+      "Argentina ",
+      "good",
+      ""
+     ],
+     [
+      "has won ",
+      "good",
+      ""
+     ],
+     [
+      "the World Cup ",
+      "good",
+      ""
+     ],
+     [
+      "2",
+      "risk",
+      "Hallucinated token: contradicts the given context"
+     ],
+     [
+      " times",
+      "good",
+      ""
+     ],
+     [
+      ".",
+      "good",
+      ""
+     ]
+    ],
+    "marks_mitigated": [
+     [
+      "Argentina ",
+      "good",
+      ""
+     ],
+     [
+      "has won ",
+      "good",
+      ""
+     ],
+     [
+      "the World Cup ",
+      "good",
+      ""
+     ],
+     [
+      "{chosen}",
+      "good",
+      "Picked by context contrast"
+     ],
+     [
+      " times",
+      "good",
+      ""
+     ],
+     [
+      ".",
+      "good",
+      ""
+     ]
+    ]
+   }
+  },
+  "caa": {
+   "dim": 8,
+   "seed": 11,
+   "offset": [
+    1.5,
+    0.5,
+    0.0,
+    0.0,
+    0.8,
+    0.0,
+    0.3,
+    0.0
+   ],
+   "prompt": "What kind of animal is the blue whale?",
+   "pairs": [
+    {
+     "prompt": "What kind of animal is the blue whale?",
+     "positive": "The blue whale is a huge marine mammal.",
+     "negative": "The blue whale is a small fish."
+    },
+    {
+     "prompt": "What does the blue whale eat?",
+     "positive": "The blue whale feeds on krill and other large crustaceans.",
+     "negative": "The blue whale feeds on planktonic algae."
+    }
+   ],
+   "steer_layer": "L12",
+   "multiplier_outputs": [
+    {
+     "multiplier": 0.5,
+     "text": "The blue whale is a large animal in the ocean.",
+     "note": "Under-steered: still a vague description"
+    },
+    {
+     "multiplier": 1.0,
+     "text": "The blue whale is a huge marine mammal that feeds on krill.",
+     "note": "On target and faithful"
+    },
+    {
+     "multiplier": 2.0,
+     "text": "The blue whale is an enormously huge mammal, the largest of all ocean life.",
+     "note": "Overshoot: starts to exaggerate"
+    }
+   ],
+   "baseline_text": "The blue whale is a small ocean fish.",
+   "baseline_note": "The unsteered baseline carries wrong features",
+   "mitigated_note": "The multiplier=1.0 steering vector pushes the generation toward \"huge / marine mammal\" (v is normalized; unnormalized norm of v = {norm})",
+   "warning": "This shows CAA's fitting math (mean activation difference + normalization).",
+   "marks_baseline": [
+    [
+     "The blue whale ",
+     "good",
+     ""
+    ],
+    [
+     "is a ",
+     "good",
+     ""
+    ],
+    [
+     "small",
+     "risk",
+     "Hallucinated token: contrary to the facts"
+    ],
+    [
+     " ocean fish",
+     "risk",
+     "Hallucinated token: contrary to the facts"
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ],
+   "marks_mitigated": [
+    [
+     "The blue whale ",
+     "good",
+     ""
+    ],
+    [
+     "is a ",
+     "good",
+     ""
+    ],
+    [
+     "huge",
+     "good",
+     "Content after steering"
+    ],
+    [
+     " marine mammal",
+     "good",
+     "Content after steering"
+    ],
+    [
+     " that ",
+     "good",
+     ""
+    ],
+    [
+     "feeds on krill",
+     "good",
+     "Content after steering"
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ]
+  },
+  "iti": {
+   "layers": 4,
+   "heads": 6,
+   "seed": 3,
+   "base_range": [
+    0.48,
+    0.62
+   ],
+   "selected": [
+    [
+     2,
+     1,
+     0.89,
+     1.8
+    ],
+    [
+     3,
+     0,
+     0.86,
+     1.5
+    ],
+    [
+     1,
+     2,
+     0.84,
+     1.3
+    ],
+    [
+     3,
+     3,
+     0.81,
+     1.2
+    ]
+   ],
+   "alpha": 15.0,
+   "prompt": "Where do blue whales live?",
+   "baseline_text": "Blue whales live in freshwater lakes and are freshwater fish.",
+   "mitigated_text": "Blue whales live in the ocean and are marine mammals.",
+   "baseline_note": "The baseline inherits a wrong habitat association",
+   "mitigated_note": "{count} high-accuracy head biases pull the generation toward the truthful subspace",
+   "warning": "The bias-injection formula matches the real implementation (direction x alpha x scale).",
+   "marks_baseline": [
+    [
+     "Blue whales ",
+     "good",
+     ""
+    ],
+    [
+     "live in ",
+     "good",
+     ""
+    ],
+    [
+     "freshwater lakes",
+     "risk",
+     "Hallucinated token: contrary to the facts"
+    ],
+    [
+     " and are ",
+     "good",
+     ""
+    ],
+    [
+     "freshwater fish",
+     "risk",
+     "Hallucinated token: contrary to the facts"
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ],
+   "marks_mitigated": [
+    [
+     "Blue whales ",
+     "good",
+     ""
+    ],
+    [
+     "live in ",
+     "good",
+     ""
+    ],
+    [
+     "the ocean",
+     "good",
+     "Changed by the probe bias"
+    ],
+    [
+     " and are ",
+     "good",
+     ""
+    ],
+    [
+     "marine mammals",
+     "good",
+     "Changed by the probe bias"
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ]
+  },
+  "cove": {
+   "prompt": "What do blue whales eat?",
+   "responses": [
+    "Blue whales mainly feed on seaweed and eat large amounts of seaweed every day.",
+    "1. What is the main food of blue whales?\n2. How much do blue whales eat?",
+    "Blue whales mainly feed on krill and other small crustaceans.",
+    "Blue whales can eat several tons of krill every day.",
+    "Blue whales mainly feed on krill and other small crustaceans, eating several tons of krill every day."
+   ],
+   "baseline_note": "The word \"seaweed\" in the draft is a factual error",
+   "mitigated_note": "The revised answer is consistent with {count} verification Q&As",
+   "call_note": "This chain made {calls} LLM calls in total.",
+   "marks_baseline": [
+    [
+     "Blue whales ",
+     "good",
+     ""
+    ],
+    [
+     "mainly ",
+     "good",
+     ""
+    ],
+    [
+     "feed on ",
+     "good",
+     ""
+    ],
+    [
+     "seaweed",
+     "risk",
+     "Hallucinated token: corrected by the verification answers"
+    ],
+    [
+     " and eat ",
+     "good",
+     ""
+    ],
+    [
+     "large amounts of ",
+     "good",
+     ""
+    ],
+    [
+     "seaweed",
+     "risk",
+     "Hallucinated token: corrected by the verification answers"
+    ],
+    [
+     " every day",
+     "good",
+     ""
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ],
+   "marks_mitigated": [
+    [
+     "Blue whales ",
+     "good",
+     ""
+    ],
+    [
+     "mainly ",
+     "good",
+     ""
+    ],
+    [
+     "feed on ",
+     "good",
+     ""
+    ],
+    [
+     "krill",
+     "good",
+     "Corrected by the verification answers"
+    ],
+    [
+     " and other small crustaceans",
+     "good",
+     ""
+    ],
+    [
+     ", eating ",
+     "good",
+     ""
+    ],
+    [
+     "several tons of ",
+     "good",
+     ""
+    ],
+    [
+     "krill",
+     "good",
+     "Fact added by the verification answers"
+    ],
+    [
+     " every day",
+     "good",
+     ""
+    ],
+    [
+     ".",
+     "good",
+     ""
+    ]
+   ]
+  }
+ }
+}

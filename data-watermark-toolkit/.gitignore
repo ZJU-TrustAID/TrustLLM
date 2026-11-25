@@ -1,2 +1,6 @@
 # Per-host runtime selection; never include in a portable distribution ZIP.
 /runtime.local.json*
+
+# User corpora and experiment input snapshots are local runtime data.
+/toolkit/work/datasets/
+/toolkit/work/toolkit_runs/

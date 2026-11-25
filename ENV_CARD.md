@@ -72,6 +72,10 @@
 
 ```html
 <div id="env-card"></div>
+<!-- env-card.js 的文案走词典：先加载共享件词典 lang/shared.js 与运行库 lang.js
+     （ENGLISH_VERSION.md §3.3），再加载 env-card.js。 -->
+<script src="lang/shared.js"></script>
+<script src="lang.js" data-toolkit="jailbreak" data-health="api/health"></script>
 <script src="env-card.js"></script>
 <script>
   EnvCard.init({
@@ -87,6 +91,10 @@
   });
 </script>
 ```
+
+> 经 hub 同源反代访问时，`lang.js` 读得到 hub 的语言偏好，卡片随 hub 的语言显示；
+> 独立启动时用页面自己的语言。卡片的接口请求都带当前语言（请求头 `X-TrustLLM-Lang`），
+> 服务端据此返回角色标题与校验项名（各章服务端的参考实现在 hallucination `web_demo/lang.py`）。
 
 > 经验：各章静态服务应发送 `Cache-Control: no-cache`（参考 hallucination
 > `server.py` 静态分支），否则页面迭代后 iframe 可能拿到旧缓存——卡片"消失"
@@ -115,8 +123,8 @@
   jailbreak 下次实验；marksec 下次运行；guardrail 重启后。
 - **R6 校验**：「校验模型」对每个角色做轻量检查（不加载权重）：
   本地路径 → 目录存在 / `config.json` / `tokenizer_config.json`；hf → `org/model` 格式；
-  api → `base_url` 与 Key 环境变量名非空。响应 `{ok, checks:[{name, ok, detail}]}`，
-  与 hub `/api/models/validate` 报告同构。
+  api → `base_url` 与 Key 环境变量名非空。响应 `{ok, checks:[{id, name, ok, detail}]}`，
+  与 hub `/api/models/validate` 报告同构。`id` 稳定，界面按它查词典；`name` 按请求语言返回。
 - **R7 本地模型下拉（hub 总览同款 combobox）**：依次请求 `api/models/local`、
   `../../api/models/local`（响应 `[{name, path}]`，hub 同源反代下第二个命中）；
   都失败降级为纯输入框。候选为**名称 + 路径两行**条目，按输入过滤，
@@ -159,6 +167,8 @@
 ## 6. 参考实现文件清单（hallucination）
 
 - `web_demo/static/env-card.js` —— 卡片模板主拷贝（其他章复制后只改 init 配置）；
+- `web_demo/static/lang.js`、`web_demo/static/lang/shared.js` —— 运行库与共享件词典（拷贝件，
+  规范见仓库根 `ENGLISH_VERSION.md` §3.3）；`web_demo/lang.py` —— 服务端解析请求语言、按语言取文案的参考实现；
 - `web_demo/static/index.html` —— `nav.mode-tabs` 后挂载点 + init 片段；
 - `web_demo/server.py` —— `GET /api/env-card`（roles，与 `chapter.yaml` 的
   `models:` 段同步维护）+ `POST api/real/validate`（R6 轻量校验）+

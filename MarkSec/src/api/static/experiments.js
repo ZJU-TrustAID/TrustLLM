@@ -53,7 +53,17 @@ window.MarksecExperiments = (() => {
     async function load() {
       message.textContent='读取记录…';
       try {
-        rows=await read('v1/records');list.replaceChildren();button.textContent=`实验记录${rows.length?' · '+rows.length:''}`;
+        rows=await read('v1/records');list.replaceChildren();button.textContent=`全部记录${rows.length?' · '+rows.length:''}`;
+        const recent=document.getElementById('recent-records');
+        if(recent){
+          recent.replaceChildren();
+          for(const item of rows.slice(0,3)) {
+            const entry=node('button','recent-record');entry.type='button';
+            entry.append(node('strong','',`${item.watermark||'水印'} / ${item.attack||'none'}`),node('span','',(item.prompt||'').slice(0,90)),node('small','',`${states[item.state]||item.state} · ${date(item.started_at)}`));
+            entry.addEventListener('click',()=>{dialog.showModal();show(item.id);});recent.append(entry);
+          }
+          if(!rows.length)recent.append(node('p','param-note','暂无实验记录'));
+        }
         for(const item of rows) {
           const row=node('div','record-item'),label=node('label'),check=document.createElement('input');check.type='checkbox';check.checked=chosen.has(item.id);check.setAttribute('aria-label','选择对比 '+item.id);
           check.addEventListener('change',()=>{if(check.checked&&chosen.size>=2){check.checked=false;message.textContent='最多选择两条记录。';return;}check.checked?chosen.add(item.id):chosen.delete(item.id);compare.disabled=chosen.size!==2;});

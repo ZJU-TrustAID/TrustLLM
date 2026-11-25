@@ -104,12 +104,13 @@ document.getElementById("btn-yaml-close").addEventListener("click", () => {
   document.getElementById("yaml-modal").style.display = "none";
 });
 
-/* 渲染共用骨架（左侧章节目录 + 顶栏），并加返回按钮 */
-Shell.init(null);
+/* 渲染共用骨架（左侧章节目录 + 顶栏），并加返回按钮；章节目录到位后再取运行状态，
+   这样标题能用上当前语言的章节名 */
 document.getElementById("btn-back").addEventListener("click", () => {
   if (document.referrer && document.referrer !== location.href) history.back();
   else location.href = "run.html";
 });
-
-refresh();
-timer = setInterval(refresh, 1500);
+Shell.init(null).then(() => {
+  refresh();
+  timer = setInterval(refresh, 1500);
+});

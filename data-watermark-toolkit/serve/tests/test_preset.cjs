@@ -90,13 +90,11 @@ async function mount(data = source, status = 200) {
 }
 function methodButtons(root) { return root.pickerDocument.body.querySelectorAll('.dm-method-choice[data-method]'); }
 function chooseMethod(root, id) {
-  root.views.methods.querySelector('.dm-method-trigger').click();
+  const all = root.views.methods.querySelectorAll('.dm-access-filter').find(button => button.dataset.access === 'all');
+  all.click();
   const b = methodButtons(root).find(x => x.dataset.method === id); assert(b, 'Unknown replay method: ' + id); b.click();
-  assert.equal(root.views.methods.querySelector('.dm-method-trigger').attrs['aria-expanded'], 'false', 'selection closes the method dropdown');
-  const selected = methodButtons(root).find(x => x.attrs['aria-pressed'] === 'true');
-  assert.equal(selected.dataset.method, id, 'picker reflects selected method');
-  assert(root.views.methods.querySelector('.dm-method-trigger').textContent.includes(selected.children[0].textContent), 'summary displays the selected method name');
-  assert.equal(root.pickerDocument.body.querySelectorAll('.dm-method-menu').length, 1, 'rerender removes the previous portal');
+  assert.equal(methodButtons(root).find(x => x.attrs['aria-pressed'] === 'true').dataset.method, id, 'inline choices reflect selected method');
+  assert.equal(root.pickerDocument.body.querySelectorAll('.dm-method-menu').length, 0, 'method choices never use a portal dropdown');
 }
 function chooseCondition(root, id) { const b = root.views.conditions.children.find((x) => x.dataset.condition === id); assert(b); b.click(); }
 function walk(el, fn) { fn(el); el.children.forEach((c) => walk(c, fn)); }
@@ -104,42 +102,21 @@ async function testPreset() {
   const { root, calls } = await mount();
   assert.equal(root.dataset.loadState, 'ready');
   const markup = root._html;
-  const headings = [...markup.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map(match => match[1].replace(/<[^>]+>/g, '').trim());
-  assert.deepEqual(headings, ['02待保护数据', '03方法选择', '05水印数据示例', '06输出结果', '07检测结果'], 'replay follows data, method, watermarked examples and results order');
-  const parameters = markup.match(/<details\b([^>]*class="[^"]*wm-preset-parameter-details[^"]*"[^>]*)>([\s\S]*?)<\/details>/);
-  assert(parameters, 'replay parameters occupy a separate disclosure');
-  assert(!/\bopen(?:\s|=|$)/.test(parameters[1]), 'replay parameters start collapsed');
-  assert(parameters[2].replace(/<[^>]+>/g, '').includes('04参数设置'));
-  assert(parameters[2].includes('data-view="conditions"') && parameters[2].includes('data-view="params"'));
-  assert(/<\/section>\s*<\/div>\s*<details\b[^>]*wm-preset-parameter-details/.test(markup), 'parameter disclosure follows the full data/method row');
-  const methodsCard = markup.slice(markup.indexOf('wm-preset-methods'), markup.indexOf('</section>', markup.indexOf('wm-preset-methods')));
-  assert(methodsCard.includes('data-view="methods"') && !/data-view="(?:conditions|params)"/.test(methodsCard), 'method selection is separate from parameter controls');
-  assert(!markup.includes('data-view="steps"'), 'replay contains no three-step explanation');
-  const datasetSelect = markup.match(/<select\b[^>]*data-view="dataset-select"[^>]*>([\s\S]*?)<\/select>/);
-  assert(datasetSelect, 'replay dataset selection remains an extensible dropdown');
-  assert.equal([...datasetSelect[1].matchAll(/<option\b/g)].length, 1, 'one dataset is currently offered');
-  const dataCard = markup.slice(0, markup.indexOf('wm-preset-methods'));
-  assert(!/data-view="material"|data-view="sample-nav"/.test(dataCard), 'dataset card contains no individual data records');
-  assert(markup.indexOf('data-view="material-card"') > markup.indexOf('data-view="params"'), 'watermarked examples follow dataset and parameter controls');
-
+  assert(markup.includes('wm-preset-config-left'), 'data and methods share a left column');
+  assert(!/<details[^>]*wm-preset-parameter-details/.test(markup), 'replay parameters are always visible');
+  assert(markup.includes('04</span>参数设置'));
+  assert.equal(methodButtons(root).length, 5, 'all methods are listed initially');
+  assert.equal(root.views['method-count'].textContent, '5 种方法');
+  const filters = () => root.views.methods.querySelectorAll('.dm-access-filter');
+  for (const [access, expected] of [['black-box', 2], ['gray-box', 1], ['white-box', 2]]) {
+    filters().find(button => button.dataset.access === access).click();
+    assert.equal(methodButtons(root).length, expected, 'filter limits visible methods to ' + access);
+    assert.equal(root.views['method-count'].textContent, expected + ' / 5 种方法');
+  }
+  filters().find(button => button.dataset.access === 'all').click();
   assert.equal(methodButtons(root).length, 5);
-  assert.equal(root.dataset.selected, 'true');
-  assert.equal(root.views.methods.querySelector('.dm-method-trigger').attrs['aria-expanded'], 'false', 'method dropdown starts closed');
-  let trigger = root.views.methods.querySelector('.dm-method-trigger');
-  const menu = root.pickerDocument.body.querySelector('.dm-method-menu');
-  assert.equal(trigger.attrs['aria-controls'], menu.id, 'trigger identifies its dropdown');
-  trigger.click(); assert.equal(menu.hidden, false);
-  root.pickerDocument.dispatchEvent({ type: 'pointerdown', target: root.pickerDocument.body });
-  assert.equal(menu.hidden, true, 'outside pointer closes the dropdown');
-  trigger.dispatch('keydown', { key: 'ArrowDown' });
-  assert.equal(root.pickerDocument.activeElement, methodButtons(root)[0], 'keyboard opens and focuses the first choice');
-  menu.dispatch('keydown', { key: 'End' });
-  assert.equal(root.pickerDocument.activeElement, methodButtons(root).at(-1), 'keyboard navigation reaches the final choice');
-  root.pickerDocument.dispatchEvent({ type: 'keydown', key: 'Escape' });
-  assert.equal(menu.hidden, true); assert.equal(root.pickerDocument.activeElement, trigger, 'Escape returns focus to the trigger');
-  trigger.click(); root.pickerDocument.dispatchEvent({ type: 'datamark-mode-change', detail: { mode: 'live' } });
-  assert.equal(menu.hidden, true, 'mode switching closes an open method dropdown');
-  assert(methodButtons(root).every(choice => choice.children.some(child => child.tag === 'small') && choice.children.some(child => child.tag === 'em')), 'choices contain descriptions and access labels');
+  assert.equal(root.dataset.selected, 'true', 'filters preserve the selected experiment');
+  assert(methodButtons(root).every(choice => choice.querySelector('small') && choice.querySelector('em')), 'choices show descriptions and access labels');
 
   assert.equal(methodButtons(root).find((button) => button.attrs['aria-pressed'] === 'true').dataset.method, 'canary_memory');
   assert.equal(root.views.conditions.children.find((button) => button.attrs['aria-pressed'] === 'true').dataset.condition, 'strong');

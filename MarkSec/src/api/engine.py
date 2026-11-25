@@ -55,6 +55,8 @@ class ToolkitEngine:
                 device = f'cuda:{max(range(len(free)), key=free.__getitem__)}'
         if device.startswith('cuda') and not torch.cuda.is_available():
             raise RuntimeError('The configured CUDA device is unavailable.')
+        if device.startswith('cuda'):
+            torch.cuda.set_device(torch.device(device))
         dtype = (self.settings.dtype or 'auto').lower()
         if dtype in ('auto', ''):
             torch_dtype = torch.float16 if device.startswith('cuda') else torch.float32
@@ -329,7 +331,9 @@ class ToolkitEngine:
             } if attack == 'SA' else {})},
             'variants': variants,
             'provenance': {
-                'backend': 'transformers', 'device': self.device, 'seed': seed,
+                'backend': 'transformers', 'device': str(next(self.model.parameters()).device), 'seed': seed,
+                'requested_device': self.settings.device,
+                'dtype': str(next(self.model.parameters()).dtype),
                 'model_revision': getattr(self.model.config, '_commit_hash', None) or self.settings.model_revision,
                 'attack': 'MarkSec LLMP (shared generation model)' if attack == 'LLMP' else attack,
                 'elapsed_seconds': round(time.monotonic() - start, 3),

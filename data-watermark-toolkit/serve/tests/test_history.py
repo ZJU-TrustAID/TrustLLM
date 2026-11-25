@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -26,12 +27,13 @@ REPORT = {
 
 
 @pytest.fixture()
-def isolated(tmp_path, monkeypatch):
+def isolated(tmp_path, monkeypatch, install_corpus):
     monkeypatch.setattr(srv, "ROOT", tmp_path)
     monkeypatch.setattr(srv, "TOOLKIT", tmp_path / "toolkit")
     monkeypatch.setattr(srv, "RUNS", tmp_path / "toolkit/work/toolkit_runs")
     monkeypatch.setattr(srv, "JOBS", {})
     srv.RUNS.mkdir(parents=True)
+    install_corpus(srv.TOOLKIT)
     return tmp_path
 
 
@@ -118,6 +120,31 @@ def test_history_restores_actual_report_without_modifying_files(http):
     assert status == 200 and full == REPORT
     assert (newer / "result/report.json").read_bytes() == before
     assert not (newer / "job.json").exists()
+
+
+def test_history_report_io_does_not_block_readiness(http, monkeypatch):
+    write_run("20261103-123232-canary-memory")
+    entered, release = threading.Event(), threading.Event()
+    original = srv._read_report
+    result = []
+
+    def slow(path):
+        entered.set()
+        assert release.wait(5)
+        return original(path)
+
+    monkeypatch.setattr(srv, "_read_report", slow)
+    thread = threading.Thread(target=lambda: result.append(request(http, "/api/history")))
+    thread.start()
+    try:
+        assert entered.wait(2)
+        started = time.monotonic()
+        assert request(http, "/api/health")[0] == 200
+        assert time.monotonic() - started < 0.75
+    finally:
+        release.set()
+        thread.join(timeout=3)
+    assert result[0][0] == 200
 
 
 def test_history_active_first_and_method_filter(http):

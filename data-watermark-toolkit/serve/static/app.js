@@ -2,7 +2,9 @@
  * （独立部署与 hub /proxy/datamark/ 代理路径下都成立）。 */
 const S = { meta: null, method: null, preset: 'strong', job: null, timer: null, ready: false, loading: false, running: false,
   submitting: false, drafts: {}, history: [], view: 0, pollVersion: 0, reportFor: null, failures: 0, modelStatusVersion: 0,
-  logFollow: true, logHasContent: false };
+  logFollow: true, logHasContent: false, datasets: [], datasetId: 'builtin', datasetBusy: false,
+  stream: null, streamJob: null, streamOffset: 0, streamText: '', streamOpen: false, streamRetry: null,
+  streamComplete: false, reportPending: null };
 const $id = (id) => document.getElementById(id);
 const esc = (s) => String(s === undefined || s === null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -50,7 +52,7 @@ function metaLoad() {
     S.ready = true;
     S.method = Object.hasOwn(meta.methods, 'canary_memory') ? 'canary_memory' : Object.keys(meta.methods)[0];
     renderMethods(); renderEnv(); renderDataset(); renderRuntime(); applyPreset(S.preset);
-    refreshModelStatus();
+    refreshModelStatus(); refreshDevices(); loadDatasets();
     S.loading = false;
     updateRunGate();
     loadHistory(true);
@@ -63,16 +65,75 @@ function metaLoad() {
 }
 
 function renderDataset() {
-  const data = S.meta.dataset || {};
-  $id('dataset-title').textContent = '凤尾鱼观测示例数据集';
+  const data = S.datasets.find(item => item.id === S.datasetId) || S.meta.dataset || {};
+  $id('dataset-title').textContent = data.name || '凤尾鱼观测示例数据集';
   $id('dataset-count').textContent = data.error ? '语料不可用' :
-    (data.protected_count ?? '—') + ' 条观测文档 · ' + (data.public_count ?? '—') + ' 条公共文本';
-  $id('dataset-note').textContent = data.error || '以凤尾鱼观测任务为例，构造带水印的训练数据并验证模型中的水印证据。';
+    (data.protected_count ?? '—') + ' 条受保护文本 · ' + (data.public_count ?? '—') + ' 条公共文本';
+  $id('dataset-note').textContent = data.error || (data.source === 'import' ? '已导入用户文本；本次实验将使用这组受保护文本与公共对照。' : '合成观测语料，用于构造训练数据并验证模型中的水印证据。');
+  $id('dataset-downloads').innerHTML = '<a href="api/datasets/' + encodeURIComponent(S.datasetId) + '/download?kind=protected" download>下载当前受保护文本</a><a href="api/datasets/' + encodeURIComponent(S.datasetId) + '/download?kind=public" download>下载当前公共文本</a>';
+}
+
+function renderDatasetOptions() {
+  $id('dataset-select').innerHTML = S.datasets.map(data => '<option value="' + esc(data.id) + '"' + (data.id === S.datasetId ? ' selected' : '') + '>' + esc(data.name) + '</option>').join('');
+  renderDataset(); updateRunGate();
+}
+
+async function loadDatasets() {
+  try {
+    const data = await requestJson('api/datasets');
+    S.datasets = data.datasets || [];
+    if (!S.datasets.some(item => item.id === S.datasetId)) S.datasetId = data.default_id || S.datasets[0]?.id || 'builtin';
+    renderDatasetOptions();
+  } catch (err) { $id('dataset-message').textContent = '数据集列表暂时无法读取：' + err.message; }
+}
+
+function toggleDatasetForm(which) {
+  for (const kind of ['import', 'generate']) {
+    const form = $id('dataset-' + kind + '-form'), button = $id('dataset-' + kind + '-toggle');
+    const open = kind === which && form.hidden;
+    form.hidden = !open; button.setAttribute('aria-expanded', String(open));
+  }
+}
+
+async function createDataset(kind) {
+  if (S.datasetBusy) return;
+  const button = $id('dataset-' + kind + '-btn');
+  S.datasetBusy = true; button.disabled = true;
+  $id('dataset-message').textContent = kind === 'import' ? '正在校验并导入…' : '正在生成合成数据…';
+  try {
+    let body;
+    if (kind === 'import') {
+      const protectedFile = $id('dataset-protected-file').files?.[0], publicFile = $id('dataset-public-file').files?.[0];
+      if (!protectedFile || !publicFile) throw new Error('请选择受保护文本和公共对照文本两个 JSONL 文件。');
+      if ([protectedFile, publicFile].some(file => file.size > 10 * 1024 * 1024)) throw new Error('每个文件不能超过 10 MiB。');
+      const readUtf8 = async file => {
+        if (!file.arrayBuffer) return file.text();
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); }
+        catch (_) { throw new Error('文件必须使用有效的 UTF-8 编码。'); }
+      };
+      const [protectedJsonl, publicJsonl] = await Promise.all([readUtf8(protectedFile), readUtf8(publicFile)]);
+      body = { name: $id('dataset-import-name').value.trim(), protected_jsonl: protectedJsonl, public_jsonl: publicJsonl };
+    } else {
+      const specs = [['dataset-protected-count', 2, 1000], ['dataset-public-count', 1, 1000], ['dataset-seed', 0, 2147483647]];
+      for (const [id, min, max] of specs) {
+        const value = Number($id(id).value);
+        if (!$id(id).value.trim() || !Number.isInteger(value) || value < min || value > max) throw new Error('请填写有效的整数数量和随机种子。');
+      }
+      body = { name: $id('dataset-generate-name').value.trim(), seed: Number($id('dataset-seed').value), protected_count: Number($id('dataset-protected-count').value), public_count: Number($id('dataset-public-count').value) };
+    }
+    const dataset = await requestJson('api/datasets/' + kind, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    S.datasets = [...S.datasets.filter(item => item.id !== dataset.id), dataset]; S.datasetId = dataset.id;
+    renderDatasetOptions();
+    $id('dataset-message').textContent = '已选用「' + dataset.name + '」：' + dataset.protected_count + ' 条受保护文本 / ' + dataset.public_count + ' 条公共文本。';
+    $id('dataset-' + kind + '-form').hidden = true;
+    $id('dataset-' + kind + '-toggle').setAttribute('aria-expanded', 'false');
+  } catch (err) { $id('dataset-message').textContent = (kind === 'import' ? '导入失败：' : '生成失败：') + err.message; }
+  finally { S.datasetBusy = false; button.disabled = false; updateRunGate(); }
 }
 
 function renderMethods() {
   DataMarkMethodPicker.render($id('methods'), {
-    label: '水印方法', selected: S.method,
+    label: '水印方法', selected: S.method, countHost: $id('method-count'),
     items: Object.entries(S.meta.methods).map(([id, m]) => ({ id, name: m.family,
       description: DataMarkMethodPicker.getDescription(id), access: m.access })),
     onChange(id) {
@@ -92,7 +153,7 @@ function accessZh(a) {
 function renderInfo() {
   const m = S.meta.methods[S.method];
   if (!m) { $id('method-info').textContent = '选择一种水印方法。'; return; }
-  $id('method-info').textContent = accessZh(m.access) + '检测 · 论文：' + m.reference;
+  $id('method-info').textContent = '当前：' + m.family + ' · ' + accessZh(m.access) + '检测 · 论文：' + m.reference;
 }
 
 function renderEnv() {
@@ -150,7 +211,7 @@ function renderRuntime() {
     checkField('e-offline', '离线加载', rt.offline !== false, '仅读取本地缓存');
   $id('env-model-fields').innerHTML =
     textField('e-model', '模型目录 / HF 仓库', model.name, '本地目录需含 config.json；仓库名需关闭离线加载', 'wide') +
-    textField('e-device', '设备', model.device, 'cuda:0 或 cpu') +
+    selectField('e-device', '设备', model.device || 'auto', [['auto', '自动选择最空闲 GPU'], ...Array.from({ length: 8 }, (_, i) => ['cuda:' + i, 'GPU ' + i]), ['cpu', 'CPU']]) +
     selectField('e-dtype', '数据类型', model.dtype, ['bfloat16', 'float16', 'float32']) +
     selectField('e-finetune', '微调方式', model.finetune, [['lora', 'LoRA'], ['full', '全参数']]) +
     textField('e-lora-r', 'LoRA r', model.lora_r, '仅 LoRA 生效') +
@@ -158,8 +219,23 @@ function renderRuntime() {
     checkField('e-chat', '使用 chat 模板', model.use_chat_template) +
     checkField('e-gc', '梯度检查点', model.gradient_checkpointing);
   $id('e-finetune').addEventListener('change', toggleLora);
+  $id('e-cuda').addEventListener('change', refreshDevices);
   toggleLora();
   updateModelSummary();
+}
+
+async function refreshDevices() {
+  if (!$id('e-device')) return;
+  try {
+    const visibility = $id('e-cuda')?.value.trim();
+    const data = await requestJson('api/devices' + (visibility ? '?cuda_visible_devices=' + encodeURIComponent(visibility) : ''));
+    const selected = $id('e-device').value || 'auto';
+    const devices = data.gpus || [];
+    const options = [['auto', '自动选择最空闲 GPU' + (data.auto_device ? ' · ' + data.auto_device : '')], ...devices.map(gpu => [gpu.device || 'cuda:' + gpu.index, 'GPU ' + gpu.index + ' · 空闲 ' + number(Number(gpu.memory_free_mb) / 1024, 1) + ' GiB']), ['cpu', 'CPU']];
+    if (!options.some(([value]) => value === selected)) options.splice(1, 0, [selected, selected]);
+    $id('e-device').innerHTML = options.map(([value, label]) => '<option value="' + esc(value) + '"' + (value === selected ? ' selected' : '') + '>' + esc(label) + '</option>').join('');
+    updateModelSummary();
+  } catch (_) { /* Explicit devices and the default auto remain available when telemetry is unavailable. */ }
 }
 
 function updateModelSummary() {
@@ -249,6 +325,7 @@ function collect() {
   }
   return {
     method: S.method,
+    dataset_id: S.datasetId,
     fraction: Number($id('f-fraction').value),
     alpha: Number($id('f-alpha').value),
     seed: Number($id('f-seed').value),
@@ -291,7 +368,7 @@ async function requestJson(url, options) {
 }
 
 function clearResult(message) {
-  S.reportFor = null;
+  S.reportFor = null; S.reportPending = null;
   $id('metrics').innerHTML = ''; $id('live-chart').innerHTML = '';
   for (const id of ['report-source', 'train-summary', 'json-details', 'evidence-details']) $id(id).hidden = true;
   $id('live-evidence').hidden = false; $id('evidence-empty').hidden = false;
@@ -316,12 +393,62 @@ function resetLog(running) {
   log.hidden = false; log.textContent = running ? '等待实验日志…' : ''; log.scrollTop = 0;
 }
 
+function closeLogStream(message = '') {
+  clearTimeout(S.streamRetry); S.streamRetry = null;
+  if (S.stream) S.stream.close();
+  S.stream = null; S.streamOpen = false;
+  $id('stream-state').textContent = message;
+}
+
+function resetLogStream() {
+  closeLogStream(); S.streamJob = null; S.streamOffset = 0; S.streamText = ''; S.streamComplete = false;
+}
+
+function startLogStream(id) {
+  if (typeof EventSource === 'undefined' || S.stream || S.streamRetry || (S.streamJob === id && S.streamComplete)) return;
+  if (S.streamJob !== id) { S.streamJob = id; S.streamOffset = 0; S.streamText = ''; S.streamComplete = false; }
+  const view = S.view;
+  const stream = new EventSource('api/job/' + encodeURIComponent(id) + '/events?offset=' + S.streamOffset);
+  S.stream = stream;
+  const current = () => S.stream === stream && S.job === id && S.view === view;
+  $id('stream-state').textContent = '正在连接日志流…';
+  stream.onopen = () => { if (current()) { S.streamOpen = true; $id('stream-state').textContent = S.running ? '日志实时连接' : '正在读取完整日志…'; } };
+  stream.addEventListener('log', event => {
+    if (!current()) return;
+    try {
+      const data = JSON.parse(event.data);
+      if (!Number.isFinite(data.offset) || data.offset <= S.streamOffset) return;
+      S.streamText += data.text || ''; S.streamOffset = data.offset;
+      const details = $id('log-details'); if (details.hidden || !S.logHasContent) details.open = true; details.hidden = false;
+      $id('log-empty').hidden = true; $id('log').textContent = S.streamText;
+      S.logHasContent = Boolean(S.streamText); followLatestLog();
+    } catch (_) { /* A later status poll can still recover the job. */ }
+  });
+  for (const name of ['status', 'done']) stream.addEventListener(name, event => {
+    if (!current()) return;
+    try {
+      const job = JSON.parse(event.data);
+      if (job.id !== id) return;
+      if (name === 'done') { S.streamComplete = true; closeLogStream('日志已完整读取'); }
+      poll(job);
+    } catch (_) { /* Polling remains available. */ }
+  });
+  stream.onerror = () => {
+    if (!current()) return;
+    closeLogStream('日志连接中断，正在续接…');
+    if (S.job === id && S.view === view && !S.streamComplete) S.streamRetry = setTimeout(() => {
+      S.streamRetry = null; if (S.job === id && S.view === view && !S.streamComplete) startLogStream(id);
+    }, 2000);
+  };
+}
+
 function renderLog(job) {
   const details = $id('log-details'), log = $id('log');
-  if (job.log_tail) {
-    if (job.status === 'running' && (details.hidden || !S.logHasContent)) details.open = true;
+  const text = S.streamJob === job.id && S.streamText ? S.streamText : job.log_tail;
+  if (text) {
+    if (details.hidden || !S.logHasContent) details.open = true;
     details.hidden = false; $id('log-empty').hidden = true; log.hidden = false;
-    if (log.textContent !== job.log_tail) log.textContent = job.log_tail;
+    if (log.textContent !== text) log.textContent = text;
     S.logHasContent = true;
   } else if (job.status === 'running') {
     details.hidden = false; $id('log-empty').hidden = true;
@@ -358,7 +485,7 @@ async function loadHistory(selectInitial = false) {
 
 function selectJob(id) {
   if (!id || S.submitting) return;
-  clearTimeout(S.timer); S.view++; S.job = id; S.failures = 0;
+  clearTimeout(S.timer); resetLogStream(); S.view++; S.job = id; S.failures = 0;
   const known = S.history.find(job => job.id === id);
   S.running = known?.status === 'running';
   clearResult('正在读取实验报告…');
@@ -372,7 +499,7 @@ async function run() {
   if (!updateRunGate()) return;
   saveDraft();
   const body = collect();
-  clearTimeout(S.timer); S.view++; S.job = null;
+  clearTimeout(S.timer); resetLogStream(); S.view++; S.job = null;
   S.running = true; S.submitting = true; S.failures = 0;
   updateRunGate(); renderHistory();
   $id('stop-btn').disabled = true;
@@ -403,47 +530,51 @@ async function run() {
   }
 }
 
-async function poll() {
+async function poll(streamedJob = null) {
   clearTimeout(S.timer);
   if (!S.job) return;
   const id = S.job, view = S.view, ticket = ++S.pollVersion;
   const current = () => S.job === id && S.view === view && S.pollVersion === ticket;
   try {
-    const job = await requestJson('api/job?id=' + encodeURIComponent(id));
+    const job = streamedJob || await requestJson('api/job?id=' + encodeURIComponent(id));
     if (!current()) return;
     S.failures = 0;
     $id('retry-btn').hidden = true;
     S.running = job.status === 'running';
+    startLogStream(id);
     if (!S.running) refreshModelStatus();
     const found = S.history.find(item => item.id === id);
     if (found) Object.assign(found, job); else S.history.unshift(job);
     renderHistory(); updateRunGate();
     $id('stop-btn').disabled = !S.running;
     $id('status').innerHTML = (job.historical ? '历史实验 ' : '实验 ') + '<b>' + esc(job.id) + '</b> · <b>' + esc(stateName(job.status)) + '</b> · 耗时 ' + number(job.elapsed, 1) + ' s' +
-      (job.model ? '<br/>模型 ' + esc(modelName(job.model)) + ' · ' + esc(S.meta?.methods?.[job.method]?.family || job.method || '') + ' · ρ=' + esc(job.fraction ?? '—') + ' · seed ' + esc(job.seed ?? '—') : '') +
+      (job.model ? '<br/>模型 ' + esc(modelName(job.model)) + ' · ' + esc(S.meta?.methods?.[job.method]?.family || job.method || '') + ' · ρ=' + esc(job.fraction ?? '—') + ' · seed ' + esc(job.seed ?? '—') + (job.device ? ' · ' + esc(job.device) : '') : '') +
       (job.error ? '<br/><span class="err">' + esc(job.error) + '</span>' : '');
     renderLog(job);
     if (job.report || job.has_report) {
       if (S.reportFor !== id) {
+        const pending = S.reportPending?.id === id && S.reportPending.view === view && S.reportPending.status === job.status ? S.reportPending :
+          { id, view, status: job.status, promise: requestJson(reportUrl(id)) };
+        S.reportPending = pending;
         try {
-          const report = await requestJson(reportUrl(id));
+          const report = await pending.promise;
           if (!current()) return;
           renderReport(report, job); S.reportFor = id;
         } catch (err) {
           if (!current()) return;
           $id('live-result-summary').textContent = '报告读取失败：' + err.message;
           $id('retry-btn').hidden = false;
-        }
+        } finally { if (S.reportPending === pending) S.reportPending = null; }
       }
     } else {
       $id('live-result-summary').textContent = S.running ? '实验进行中；检测完成后显示本次报告。' :
         (job.error || (stateName(job.status) + '，未生成检测报告。'));
     }
-    if (S.running && current()) S.timer = setTimeout(poll, 2000);
+    if (S.running && current()) S.timer = setTimeout(poll, S.streamOpen ? 10000 : 2000);
   } catch (err) {
     if (!current()) return;
     S.failures++;
-    $id('status').innerHTML = '<span class="err">状态读取失败：' + esc(err.message) + '</span> · 正在重试（' + S.failures + '）';
+    $id('status').innerHTML = '<span class="err">状态读取失败：' + esc(err.message) + '</span> · 保留当前实验与日志，正在重试（' + S.failures + '）';
     $id('retry-btn').hidden = false;
     $id('stop-btn').disabled = true;
     S.timer = setTimeout(poll, 5000);
@@ -500,10 +631,11 @@ function renderEvidence(record, method, condition) {
 function updateRunGate() {
   let reason = '';
   if (!S.ready) reason = '正在读取实验配置；请稍候。';
+  else if (S.datasetBusy) reason = '正在准备数据集；请稍候。';
   else if (!S.method) reason = '请选择一种水印方法后开始。';
   else if (S.running) reason = '已有实验在运行；日志会持续更新。';
   else if ($id('f-alpha') && !(Number($id('f-alpha').value) > 0 && Number($id('f-alpha').value) < 1)) reason = '显著性水平 α 需大于 0 且小于 1。';
-  else if ((S.meta.dataset || {}).error) reason = S.meta.dataset.error;
+  else if ((S.datasets.find(data => data.id === S.datasetId) || S.meta.dataset || {}).error) reason = (S.datasets.find(data => data.id === S.datasetId) || S.meta.dataset).error;
   else if (!$id('e-model').value.trim() || !$id('e-python').value.trim()) reason = '请先配置模型与 Python 解释器。';
   else {
     const numeric = [...document.querySelectorAll('#shared-fields input, #method-fields input')];
@@ -534,9 +666,14 @@ $id('live-app').addEventListener('change', () => { updateRunGate(); updateModelS
 
 $id('run-btn').addEventListener('click', run);
 $id('stop-btn').addEventListener('click', stop);
-$id('retry-btn').addEventListener('click', poll);
+$id('retry-btn').addEventListener('click', () => poll());
 $id('history-refresh').addEventListener('click', () => loadHistory(!S.job));
 $id('history-select').addEventListener('change', event => { if (!S.running && !S.submitting) selectJob(event.target.value); });
+$id('dataset-select').addEventListener('change', event => { S.datasetId = event.target.value; renderDataset(); updateRunGate(); });
+for (const kind of ['import', 'generate']) {
+  $id('dataset-' + kind + '-toggle').addEventListener('click', () => toggleDatasetForm(kind));
+  $id('dataset-' + kind + '-btn').addEventListener('click', () => createDataset(kind));
+}
 $id('open-btn').addEventListener('click', () => {
   if (S.job) window.open('api/job/' + encodeURIComponent(S.job) + '/report', '_blank');
 });

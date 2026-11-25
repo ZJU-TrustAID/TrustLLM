@@ -16,7 +16,7 @@ const flush = () => new Promise(setImmediate);
 const decode = value => String(value).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const attributes = text => Object.fromEntries([...text.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(match => [match[1], decode(match[2] ?? '')]));
 
-function createHarness() {
+function createHarness(options = {}) {
   const nodes = new Map(), calls = [], timers = new Map(), documentEvents = {};
   let timerId = 0;
   class Element {
@@ -111,22 +111,28 @@ function createHarness() {
     setTimeout: (fn, delay) => { const id = ++timerId; timers.set(id, { fn, delay }); return id; },
     fetch: (url, options = {}) => new Promise((resolve, reject) => calls.push({ url, options, resolve, reject, pending: true })),
   });
+  const streams = [];
+  if (options.streaming) context.EventSource = class {
+    constructor(url) { this.url = url; this.events = {}; this.closed = false; streams.push(this); }
+    addEventListener(name, fn) { this.events[name] = fn; }
+    close() { this.closed = true; }
+    emit(name, data) { this.events[name]?.({ data: JSON.stringify(data) }); }
+  };
   vm.runInContext(methodsSource, context, { filename: 'methods.js' });
   vm.runInContext(resultsSource, context, { filename: 'results.js' });
   vm.runInContext(source, context, { filename: 'app.js' });
   const pending = url => { const request = calls.find(call => call.pending && call.url === url); assert(request, 'No pending HTTP request for ' + url); return request; };
-  return { node, calls, timers,
+  return { node, calls, timers, streams,
     mode(mode) { node('live-app').hidden = mode !== 'live'; document.dispatchEvent({ type: 'datamark-mode-change', detail: { mode } }); },
     async respond(url, data, status = 200) { const request = pending(url); request.pending = false; request.resolve({ ok: status >= 200 && status < 300, status, json: async () => data }); await flush(); },
     async reject(url, message) { const request = pending(url); request.pending = false; request.reject(new Error(message)); await flush(); },
     async timer() { const entry = timers.entries().next().value; assert(entry, 'No scheduled retry'); timers.delete(entry[0]); entry[1].fn(); await flush(); return entry[1].delay; },
     select(id) { const select = node('history-select'); assert.equal(select.disabled, false); select.value = id; select.dispatch('change'); },
     method(name) {
-      node('methods').querySelector('.dm-method-trigger').click();
-      const button = document.body.querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.textContent.includes(name)); assert(button, 'Unknown method: ' + name);
-      const selected = button.dataset.method; button.click();
-      assert.equal(node('methods').querySelector('.dm-method-trigger').attrs['aria-expanded'], 'false', 'selection closes live method dropdown');
-      assert.equal(document.body.querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.attrs['aria-pressed'] === 'true').dataset.method, selected, 'live dropdown reflects current method');
+      node('methods').querySelectorAll('.dm-access-filter').find(button => button.dataset.access === 'all').click();
+      const button = node('methods').querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.textContent.includes(name));
+      assert(button, 'Unknown method: ' + name); const selected = button.dataset.method; button.click();
+      assert.equal(node('methods').querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.attrs['aria-pressed'] === 'true').dataset.method, selected);
     },
   };
 }
@@ -142,8 +148,8 @@ const metadata = {
 const job = (id, status = 'done', more = {}) => ({ id, status, elapsed: 10, model: '/models/Qwen', has_report: status === 'done', historical: true, ...more });
 const report = label => ({ method: 'canary_memory', family: label, fraction: .5, seed: 42, model: '/models/Qwen',
   train: { steps: 10, epochs: 1, final_loss: .5 }, detection: { p_value: .001, alpha: .01, decision: 'watermarked', score: 1, n: 2, detail: { evidence: { kind: 'pairs', pairs: [{ doc_id: 'doc-1', member: 1, control: 2, delta: 1 }] } } } });
-async function boot(history = { jobs: [] }) {
-  const ui = createHarness();
+async function boot(history = { jobs: [] }, options = {}) {
+  const ui = createHarness(options);
   await ui.respond('api/meta', structuredClone(metadata));
   assert.doesNotMatch(ui.node('env-info').textContent, /配置读取失败/, ui.node('env-info').textContent);
   await ui.respond('api/history?limit=100', history);
@@ -152,42 +158,18 @@ async function boot(history = { jobs: [] }) {
 async function complete(ui, id, label = id) { await ui.respond('api/job?id=' + id, job(id)); await ui.respond('api/job/' + id + '/report', report(label)); }
 
 async function liveLayoutContract() {
-  const headings = [...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map(match => match[1].replace(/<[^>]+>/g, '').trim());
-  assert.deepEqual(headings, ['03待保护数据', '04方法选择', '06输出日志', '07输出结果', '08检测结果']);
-  const runtime = html.match(/<details\b([^>]*id="runtime-card"[^>]*)>([\s\S]*?)<\/summary>/);
-  assert(runtime, 'runtime settings remain a disclosure');
-  assert(!/\bopen(?:\s|=|$)/.test(runtime[1]), 'runtime settings start collapsed');
-  assert(runtime[2].replace(/<[^>]+>/g, '').includes('02模型与运行环境设置'));
-  assert(html.indexOf('id="runtime-card"') < html.indexOf('id="data-title"'), 'runtime settings immediately precede data and methods');
-  assert(html.indexOf('id="data-title"') < html.indexOf('id="methods-title"'), 'data selection precedes method selection');
-  const dataset = html.match(/<select\b[^>]*id="dataset-select"[^>]*>([\s\S]*?)<\/select>/);
-  assert(dataset, 'live data selection uses a dropdown');
-  assert.equal([...dataset[1].matchAll(/<option\b/g)].length, 1);
-  assert(!html.includes('id="dataset-preview"'), 'individual data entries no longer occupy the dataset card');
-  const parameterDetails = html.match(/<details\b([^>]*id="parameter-details"[^>]*)>/);
-  assert(parameterDetails, 'parameters occupy their own disclosure below data and methods');
-  assert(!/\bopen(?:\s|=|$)/.test(parameterDetails[1]), 'parameters start collapsed');
-  assert(html.indexOf('id="parameter-details"') > html.indexOf('id="methods-title"'));
-  const parameterCard = html.match(/<section\b[^>]*class="[^"]*panel-parameters[^"]*"[^>]*>([\s\S]*?)<\/details>\s*<\/section>/);
-  const methodsCard = html.match(/<section\b[^>]*class="[^"]*panel-methods[^"]*"[^>]*>([\s\S]*?)<\/section>/);
-  assert(parameterCard && methodsCard, 'methods and parameters occupy independent cards');
-  assert(parameterCard[1].replace(/<[^>]+>/g, '').includes('05参数设置'));
-  for (const id of ['presets', 'shared-fields', 'method-fields']) {
-    assert(parameterCard[1].includes('id="' + id + '"'), id + ' belongs in the parameter disclosure');
-    assert(!methodsCard[1].includes('id="' + id + '"'), id + ' is separate from method selection');
-  }
-  assert(methodsCard[1].includes('id="run-btn"') && !parameterCard[1].includes('id="run-btn"'), 'start button remains visible while parameters are collapsed');
-  assert(/<\/section>\s*<\/div>\s*<section\b[^>]*panel-parameters/.test(html), 'parameter card follows the entire data/method row');
-
+  assert(html.includes('configuration-left'), 'data and methods share the left column');
+  assert(!/<details[^>]*id="parameter-details"/.test(html), 'parameters remain visible without a disclosure');
+  for (const id of ['presets', 'shared-fields', 'method-fields', 'dataset-import-form', 'dataset-generate-form']) assert(html.includes('id="' + id + '"'));
   const ui = await boot();
-  assert.equal(ui.node('runtime-card').open, false);
-  assert.equal(ui.node('parameter-details').open, false, 'parameter disclosure starts collapsed');
-  ui.node('parameter-details').open = true; ui.method('分布统计');
-  assert.equal(ui.node('parameter-details').open, true, 'method changes preserve an expanded parameter disclosure');
-  ui.node('parameter-details').open = false; ui.method('数据集记忆');
-  assert.equal(ui.node('parameter-details').open, false, 'method changes preserve a collapsed parameter disclosure');
-
-  assert.equal(ui.node('live-chart-wrap').hidden, true, 'unrun experiment has no blank chart frame');
+  assert.equal(ui.node('runtime-card').open, false, 'advanced model environment remains optional');
+  assert.equal(ui.node('methods').querySelectorAll('.dm-method-choice').length, 2);
+  ui.node('methods').querySelectorAll('.dm-access-filter').find(button => button.dataset.access === 'gray-box').click();
+  assert.equal(ui.node('methods').querySelectorAll('.dm-method-choice').length, 1);
+  assert.equal(ui.node('method-count').textContent, '1 / 2 种方法');
+  ui.method('分布统计');
+  assert(ui.node('f-delta'), 'selected method parameters are immediately available');
+  assert.equal(ui.node('live-chart-wrap').hidden, true, 'unrun experiments have no empty chart frame');
 }
 
 async function historyInitialSelection() {
@@ -487,8 +469,135 @@ async function selectedSignificanceControlsCumulativeBand() {
   }
 }
 
+
+async function incrementalStreamReconnectsAndPreservesFailure() {
+  const id = 'sse-worker';
+  const ui = await boot({ active_id: id, jobs: [job(id, 'running', { has_report: false })] }, { streaming: true });
+  ui.node('f-fraction').value = '.35';
+  await ui.respond('api/job?id=' + id, job(id, 'running', { has_report: false, log_tail: 'old tail' }));
+  const first = ui.streams[0]; assert(first.url.endsWith('/events?offset=0'));
+  first.onopen();
+  first.emit('log', { text: '第一行\n', offset: 10 });
+  first.emit('log', { text: 'second line\n', offset: 22 });
+  first.emit('log', { text: 'duplicate', offset: 22 });
+  assert.equal(ui.node('log').textContent, '第一行\nsecond line\n', 'stream appends each chunk once');
+  first.emit('status', job(id, 'running', { has_report: false, log_tail: 'TRUNCATED TAIL' }));
+  await flush();
+  assert.equal(ui.node('log').textContent, '第一行\nsecond line\n', 'status tails cannot replace the complete stream');
+  first.onerror(); assert.equal(first.closed, true);
+  const retry = [...ui.timers.entries()].at(-1); ui.timers.delete(retry[0]); retry[1].fn(); await flush();
+  const second = ui.streams[1]; assert(second.url.endsWith('/events?offset=22'), 'reconnect resumes from last byte offset');
+  second.onopen(); second.emit('log', { text: 'worker OOM\n', offset: 33 });
+  second.emit('done', job(id, 'failed', { has_report: false, error: 'CUDA 显存不足', log_tail: 'TAIL' }));
+  await flush();
+  assert.match(ui.node('status').textContent, /失败.*CUDA 显存不足/);
+  assert.equal(ui.node('log').textContent, '第一行\nsecond line\nworker OOM\n');
+  assert.equal(ui.node('f-fraction').value, '.35', 'worker failure preserves editable configuration');
+  assert.equal(ui.node('run-btn').disabled, false, 'failed worker allows another experiment');
+  assert.equal(second.closed, true);
+  first.emit('log', { text: 'STALE', offset: 99 });
+  assert.doesNotMatch(ui.node('log').textContent, /STALE/, 'closed stale streams cannot affect the page');
+}
+
+async function datasetImportGenerateAndRunSelection() {
+  const ui = await boot();
+  await ui.respond('api/datasets', { default_id: 'builtin', datasets: [{ id: 'builtin', name: '内置样例', protected_count: 96, public_count: 50 }] });
+  await ui.respond('api/devices', { auto_device: 'cuda:7', gpus: [{ index: 7, device: 'cuda:7', memory_free_mb: 46000 }] });
+  assert.match(ui.node('e-device').innerHTML, /自动选择最空闲 GPU.*cuda:7/);
+  ui.node('dataset-import-toggle').click();
+  assert.equal(ui.node('dataset-import-form').hidden, false);
+  const protectedText = '{"doc_id":"p1","text":"private one"}\n{"doc_id":"p2","text":"private two"}\n';
+  const publicText = '{"doc_id":"c1","text":"public"}\n';
+  ui.node('dataset-protected-file').files = [{ size: 100, text: async () => protectedText }];
+  ui.node('dataset-public-file').files = [{ size: 50, text: async () => publicText }];
+  ui.node('dataset-import-name').value = '用户数据';
+  ui.node('dataset-import-btn').click(); await flush();
+  const request = ui.calls.find(call => call.url === 'api/datasets/import');
+  assert.deepEqual(JSON.parse(request.options.body), { name: '用户数据', protected_jsonl: protectedText, public_jsonl: publicText });
+  await ui.respond('api/datasets/import', { id: 'uploaded', name: '用户数据', protected_count: 2, public_count: 1, source: 'import' });
+  assert.equal(ui.node('dataset-select').value, 'uploaded');
+  assert.match(ui.node('dataset-count').textContent, /2 条受保护文本.*1 条公共文本/);
+  ui.node('run-btn').click(); await flush();
+  assert.equal(JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body).dataset_id, 'uploaded', 'run uses selected uploaded dataset');
+  await ui.respond('api/run', { error: 'controlled rejection' }, 503);
+  ui.node('dataset-generate-toggle').click();
+  ui.node('dataset-generate-btn').click(); await flush();
+  const generated = ui.calls.find(call => call.url === 'api/datasets/generate');
+  assert.equal(JSON.parse(generated.options.body).protected_count, 96);
+  await ui.respond('api/datasets/generate', { id: 'generated', name: '合成数据', protected_count: 96, public_count: 50, source: 'generated' });
+  assert.equal(ui.node('dataset-select').value, 'generated');
+  assert.equal(ui.node('dataset-generate-form').hidden, true);
+  assert.match(ui.node('dataset-downloads').innerHTML, /generated\/download\?kind=protected/);
+  ui.node('dataset-import-toggle').click();
+  ui.node('dataset-protected-file').files = [{ size: 11 * 1024 * 1024, text: async () => '' }];
+  ui.node('dataset-import-btn').click(); await flush();
+  assert.match(ui.node('dataset-message').textContent, /10 MiB/);
+}
+
+
+async function terminalHistoryRestoresWholeLogBeforeClosing() {
+  for (const status of ['done', 'failed']) {
+    const id = 'long-history-' + status, terminal = job(id, status, { has_report: status === 'done', log_tail: 'TAIL ONLY' });
+    const ui = await boot({ jobs: [terminal] }, { streaming: true });
+    if (status === 'failed') ui.select(id);
+    await ui.respond('api/job?id=' + id, terminal);
+    assert.equal(ui.streams.length, 1, 'terminal history opens a full log stream');
+    const stream = ui.streams[0]; stream.onopen();
+    const beginning = 'first complete log chunk\n'.repeat(600), ending = 'last complete log chunk\n'.repeat(500);
+    stream.emit('log', { text: beginning, offset: beginning.length });
+    stream.emit('status', terminal); await flush();
+    assert.equal(stream.closed, false, 'terminal status must not close a stream before its done event');
+    stream.emit('log', { text: ending, offset: beginning.length + ending.length });
+    assert.equal(ui.node('log').textContent, beginning + ending, 'historical log is recovered beyond the 4000-character status tail');
+    stream.emit('done', terminal); await flush();
+    assert.equal(stream.closed, true);
+    assert.match(ui.node('stream-state').textContent, /完整读取/);
+    if (status === 'done') {
+      assert.equal(ui.calls.filter(call => call.url === 'api/job/' + id + '/report' && call.pending).length, 1, 'terminal SSE updates share the same report request');
+      await ui.respond('api/job/' + id + '/report', report('LONG HISTORY'));
+    }
+    ui.node('retry-btn').click(); await flush();
+    await ui.respond('api/job?id=' + id, terminal);
+    assert.equal(ui.streams.length, 1, 'later terminal polls never reopen a completed stream');
+    assert.equal(ui.node('log').textContent, beginning + ending, 'later status tails cannot replace the full historical log');
+  }
+}
+
+async function workerEndingDuringDisconnectStillResumesLog() {
+  const id = 'disconnect-finish';
+  const ui = await boot({ active_id: id, jobs: [job(id, 'running', { has_report: false })] }, { streaming: true });
+  await ui.respond('api/job?id=' + id, job(id, 'running', { has_report: false }));
+  const first = ui.streams[0]; first.onopen(); first.emit('log', { text: 'before disconnect\n', offset: 18 });
+  first.onerror();
+  ui.node('retry-btn').click(); await flush();
+  const terminal = job(id, 'failed', { has_report: false, error: 'worker exited', log_tail: 'TAIL' });
+  await ui.respond('api/job?id=' + id, terminal);
+  assert.equal(ui.node('run-btn').disabled, false, 'terminal status releases the run gate while logs recover');
+  const retry = [...ui.timers.entries()].at(-1); assert(retry, 'a terminal undrained stream remains retryable');
+  ui.timers.delete(retry[0]); retry[1].fn(); await flush();
+  const second = ui.streams[1]; assert(second.url.endsWith('offset=18'));
+  second.onopen(); second.emit('log', { text: 'after disconnect\n', offset: 35 });
+  second.emit('done', terminal); await flush();
+  assert.equal(ui.node('log').textContent, 'before disconnect\nafter disconnect\n');
+  assert.equal(second.closed, true);
+  assert.equal(ui.timers.size, 0, 'done stops terminal log retries');
+}
+
+async function changingHistoryCancelsUndrainedStream() {
+  const firstJob = job('history-first', 'failed', { has_report: false }), nextJob = job('history-next', 'failed', { has_report: false });
+  const ui = await boot({ jobs: [firstJob, nextJob] }, { streaming: true });
+  ui.select(firstJob.id); await ui.respond('api/job?id=' + firstJob.id, firstJob);
+  const first = ui.streams[0]; first.onopen(); first.emit('log', { text: 'partial old log', offset: 15 });
+  ui.select(nextJob.id); assert.equal(first.closed, true, 'history change closes the previous in-flight log');
+  await ui.respond('api/job?id=' + nextJob.id, nextJob);
+  const second = ui.streams[1]; assert(second.url.endsWith('offset=0'));
+  first.emit('log', { text: 'STALE OLD LOG', offset: 999 });
+  second.emit('log', { text: 'new history log', offset: 15 }); second.emit('done', nextJob); await flush();
+  assert.equal(ui.node('log').textContent, 'new history log');
+}
+
 (async () => {
-  const flows = [activeLogsStreamFollowAndRespectReadingPosition, submittedJobShowsWaitingLogBeforeFirstLine, liveLayoutContract, historyInitialSelection, staleResponses, pendingRunClearsOldResult, pollFailureRecoversAndStopFailureVisible, inputDraftsSurviveMethodSwitches, terminalFailureReleasesRunGate, stopDuringReportFetchShowsTerminalReport, recordedEvidenceRendersForEveryMethod, adjustableSignificanceLevel, selectedSignificanceControlsCumulativeBand];
+  const flows = [terminalHistoryRestoresWholeLogBeforeClosing, workerEndingDuringDisconnectStillResumesLog, changingHistoryCancelsUndrainedStream, incrementalStreamReconnectsAndPreservesFailure, datasetImportGenerateAndRunSelection, activeLogsStreamFollowAndRespectReadingPosition, submittedJobShowsWaitingLogBeforeFirstLine, liveLayoutContract, historyInitialSelection, staleResponses, pendingRunClearsOldResult, pollFailureRecoversAndStopFailureVisible, inputDraftsSurviveMethodSwitches, terminalFailureReleasesRunGate, stopDuringReportFetchShowsTerminalReport, recordedEvidenceRendersForEveryMethod, adjustableSignificanceLevel, selectedSignificanceControlsCumulativeBand];
   for (const flow of flows) { await flow(); console.log('passed: ' + flow.name); }
   console.log(flows.length + ' frontend state flows passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

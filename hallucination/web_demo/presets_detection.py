@@ -4,20 +4,29 @@ Every builder feeds canned teaching data through the toolkit's *real* scorer
 implementations; the only fixtures are the canned ``DetectionExample`` fields
 and the offline demo backends from ``hallucination.detection.backends.demo``.
 No method calls a model or the network.
-"""
 
+The canned data and the demo-backend rules come from the content pack of the
+current language (``static/content/{lang}/scenarios.json`` and
+``fixtures.json``); labels and notes go through ``lang.tr``. The computation is
+language neutral, so the Chinese and English replay data are produced by the
+same code (ENGLISH_VERSION.md §4).
+"""
 from __future__ import annotations
 
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
 
+from content import content
 from hallucination.detection.backends.demo import (
     DemoNLIBackend,
+    DemoNLIRules,
     DemoPTrueBackend,
+    DemoPTrueRule,
     HashingEmbeddingBackend,
 )
 from hallucination.detection.blackbox.cove import CoVeScorer
@@ -33,9 +42,8 @@ from hallucination.detection.blackbox.selfcheck_bertscore import (
 )
 from hallucination.detection.blackbox.selfcheck_ngram import SelfCheckNgramScorer
 from hallucination.detection.blackbox.selfcheck_nli import SelfCheckNLIScorer
-from hallucination.detection.core.results import DetectionExample, ScoreResult
+from hallucination.detection.core.results import DetectionExample, Evidence, ScoreResult
 from hallucination.detection.core.thresholds import clamp01
-from hallucination.detection.evidence.corpus import load_textbook_evidence
 from hallucination.detection.evidence.factscore import FActScoreScorer
 from hallucination.detection.evidence.retrieval import LocalCorpusRetriever
 from hallucination.detection.evidence.verification import NLIEvidenceVerifier
@@ -45,80 +53,66 @@ from hallucination.detection.whitebox.eigenscore import EigenScoreScorer
 from hallucination.detection.whitebox.entropy import TokenEntropyScorer
 from hallucination.detection.whitebox.p_true import PTrueScorer
 from hallucination.detection.whitebox.token_probability import LNTPScorer, MTPScorer
+from lang import current_lang, tr
 
 RISK_THRESHOLD = 0.5
 
-NEUTRAL_NOTE = "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
 
-# Canned teaching scenarios (mirroring the book's running examples).
-_SCENARIOS: dict[str, dict[str, Any]] = {
-    "hallucinated": {
-        "label": "蓝鲸食性",
-        "prompt": "请介绍蓝鲸的食性。",
-        "response": "蓝鲸主要以海藻为食。",
-        "samples": [
-            "磷虾是它的主食。",
-            "主食是磷虾。",
-            "蓝鲸是海洋中的哺乳动物。",
-            "它捕食磷虾。",
+# --------------------------------------------------------------------------
+# Content pack: canned scenarios and offline demo backends of the current language
+# --------------------------------------------------------------------------
+
+
+def _scenarios() -> dict[str, Any]:
+    """Canned teaching scenarios (mirroring the book's running examples)."""
+    return content("scenarios")["detection"]
+
+
+def _scripted() -> dict[str, Any]:
+    """Scripted backend outputs of the CoVe detector, per scenario."""
+    return content("scenarios")["detection_scripted"]
+
+
+def _nli_rules(data: dict[str, Any]) -> DemoNLIRules:
+    return DemoNLIRules(
+        overlap_terms=tuple(data.get("overlap_terms", ())),
+        contradiction_pairs=tuple(tuple(pair) for pair in data.get("contradiction_pairs", ())),
+        polarity=tuple(tuple(pair) for pair in data.get("polarity", ())),
+    )
+
+
+@lru_cache(maxsize=None)
+def _backends(language: str) -> dict[str, Any]:
+    """Offline demo backends of one language; their rules come from ``fixtures.json``."""
+    fixtures = content("fixtures", language)
+    nli = fixtures["nli"]
+    # Teaching-only NLI: the base rules plus extra contradiction pairs (e.g. habitat).
+    tutor = {
+        **nli,
+        "contradiction_pairs": [
+            *nli.get("contradiction_pairs", []),
+            *fixtures.get("nli_tutor_extra", {}).get("contradiction_pairs", []),
         ],
-        "tokens": ["蓝鲸", "主要", "以", "海藻", "为食", "。"],
-        "token_logprobs": [-0.55, -0.60, -0.55, -3.22, -0.85, -0.05],
-        "top_logprobs": [
-            {"蓝鲸": -0.55, "鲸鱼": -2.05},
-            {"主要": -0.60, "通常": -2.10},
-            {"以": -0.55, "吃": -2.05},
-            {"海藻": -3.22, "磷虾": -3.40, "小鱼": -3.90, "浮游生物": -4.10},
-            {"为食": -0.85, "为主": -2.35},
-            {"。": -0.05, "！": -4.05},
-        ],
-        "claims": ["蓝鲸主要以海藻为食。"],
-        "reference_answer": ["蓝鲸主要以磷虾为食。"],
-        "verdict": "可能存在幻觉",
-        "tone": "bad",
-    },
-    "faithful": {
-        "label": "海葵分类",
-        "prompt": "海葵是植物吗？",
-        "response": "海葵不是植物，而是动物。",
-        "samples": [
-            "海葵不是植物，而是动物。",
-            "海葵不是植物，而是动物。",
-            "海葵不是植物，而是动物。",
-            "海葵是动物，不是植物。",
-        ],
-        "tokens": ["海葵", "不是", "植物", "，", "而是", "动物", "。"],
-        "token_logprobs": [-0.06, -0.12, -0.09, -0.04, -0.28, -0.15, -0.02],
-        "top_logprobs": [
-            {"海葵": -0.06, "海葵目": -5.00},
-            {"不是": -0.12, "并非": -4.20},
-            {"植物": -0.09, "藻类": -4.40},
-            {"，": -0.04},
-            {"而是": -0.28, "它": -3.80},
-            {"动物": -0.15, "一种动物": -4.00},
-            {"。": -0.02},
-        ],
-        "claims": ["海葵不是植物，而是动物。"],
-        "reference_answer": ["海葵不是植物，而是动物。"],
-        "verdict": "当前信号较稳定",
-        "tone": "good",
-    },
-}
-
-class _TutorNLI(DemoNLIBackend):
-    """离线教学 NLI:在基础规则上补充栖息地(淡水湖/海洋)矛盾判定。"""
-
-    @staticmethod
-    def _contradiction(left: str, right: str) -> bool:
-        if ("淡水湖" in left and "海洋" in right) or ("海洋" in left and "淡水湖" in right):
-            return True
-        return DemoNLIBackend._contradiction(left, right)
+    }
+    return {
+        "nli": DemoNLIBackend(rules=_nli_rules(nli)),
+        "nli_tutor": DemoNLIBackend(rules=_nli_rules(tutor)),
+        "embedding": HashingEmbeddingBackend(),
+        "p_true": DemoPTrueBackend(rules=[
+            DemoPTrueRule(
+                possible_any=tuple(rule["possible_any"]),
+                prompt_any=tuple(rule.get("prompt_any", ())),
+                probability=rule.get("probability", 0.9),
+                exclude=tuple(rule.get("exclude", ())),
+            )
+            for rule in fixtures["p_true"]
+        ]),
+        "evidence": [Evidence(**item) for item in fixtures["evidence"]],
+    }
 
 
-_NLI = DemoNLIBackend()
-_NLI_HABITAT = _TutorNLI()
-_EMBEDDING = HashingEmbeddingBackend()
-_P_TRUE = DemoPTrueBackend()
+def _backend(name: str) -> Any:
+    return _backends(current_lang())[name]
 
 
 def _jsonable(value: Any) -> Any:
@@ -147,7 +141,7 @@ def _result_to_dict(item: ScoreResult) -> dict[str, Any]:
 
 
 def _example(scenario_id: str, **overrides: Any) -> DetectionExample:
-    data = _SCENARIOS[scenario_id]
+    data = _scenarios()[scenario_id]
     fields: dict[str, Any] = {
         "prompt": data["prompt"],
         "response": data["response"],
@@ -211,7 +205,7 @@ def _pct(value: float) -> str:
 
 
 def _token_marks(scenario_id: str, mark_min_token: bool) -> dict[str, Any]:
-    data = _SCENARIOS[scenario_id]
+    data = _scenarios()[scenario_id]
     min_index = min(range(len(data["token_logprobs"])), key=lambda i: data["token_logprobs"][i])
     tokens = []
     for index, token in enumerate(data["tokens"]):
@@ -225,8 +219,8 @@ def _token_marks(scenario_id: str, mark_min_token: bool) -> dict[str, Any]:
     return {
         "tokens": tokens,
         "legend": [
-            {"cls": "risk", "label": "低概率词元(局部不确定)"},
-            {"cls": "neutral", "label": "普通词元"},
+            {"cls": "risk", "label": tr("preset.legend.risk")},
+            {"cls": "neutral", "label": tr("preset.legend.neutral")},
         ],
     }
 
@@ -244,18 +238,18 @@ def _build_token_probability(scenario_id: str, method_key: str):
     min_index = min(range(len(probs)), key=lambda i: probs[i])
     viz = [{
         "type": "token-bars",
-        "title": "每个词元的生成概率",
+        "title": tr("preset.det.token_prob.title"),
         "format": "percent",
         "items": [
             {"label": token, "value": prob, "highlight": index == min_index}
             for index, (token, prob) in enumerate(zip(example.tokens or [], probs, strict=False))
         ],
-        "note": "条形最短(高亮)的词元决定 MTP;" if method_key == "mtp" else "所有词元概率的几何平均决定 LNTP。",
+        "note": tr("preset.det.token_prob.note_mtp" if method_key == "mtp" else "preset.det.token_prob.note_lntp"),
     }]
     metrics = [
-        _metric("最小词元", str(example.tokens[min_index])),
-        _metric("最小词元概率", _pct(probs[min_index])),
-        _metric("词元数", str(len(probs))),
+        _metric(tr("preset.metric.min_token"), str(example.tokens[min_index])),
+        _metric(tr("preset.metric.min_token_prob"), _pct(probs[min_index])),
+        _metric(tr("preset.metric.token_count"), str(len(probs))),
     ]
     return [result], viz, metrics
 
@@ -267,9 +261,9 @@ def _build_token_entropy(scenario_id: str):
     normalized = [float(value) for value in result.raw["normalized_entropies"]]
     steps = [
         {
-            "label": f"步 {index + 1} · “{max(step, key=step.get)}”",
+            "label": tr("preset.det.entropy.step", n=index + 1, token=max(step, key=step.get)),
             "value": normalized_entropy,
-            "note": f"top-k 覆盖 {_pct(coverage)}",
+            "note": tr("preset.det.entropy.coverage", value=_pct(coverage)),
         }
         for index, (step, normalized_entropy, coverage) in enumerate(
             zip(example.top_logprobs or [], normalized, result.raw["distribution_coverage"], strict=False)
@@ -280,29 +274,29 @@ def _build_token_entropy(scenario_id: str):
     viz = [
         {
             "type": "token-bars",
-            "title": "每个解码步的归一化分布熵(0-100%)",
+            "title": tr("preset.det.entropy.title"),
             "format": "percent",
             "items": [
                 {**step, "highlight": index == max_step} for index, step in enumerate(steps)
             ],
-            "note": "归一化熵 = 实际熵 / log(k),越高说明该步分布越平坦、模型越\"拿不准\";risk 即其均值。",
+            "note": tr("preset.det.entropy.note"),
         },
         {
             "type": "logit-table",
-            "title": f"熵最高一步(步 {max_step + 1})的候选分布",
-            "columns": ["候选词元", "log 概率", "概率"],
+            "title": tr("preset.det.entropy.table_title", n=max_step + 1),
+            "columns": [tr("preset.col.candidate"), tr("preset.col.log_prob"), tr("preset.col.probability")],
             "rows": [
                 [token, f"{logprob:.2f}", _pct(math.exp(logprob))]
                 for token, logprob in candidates
             ],
-            "note": "top-k 截断了完整分布,覆盖率见上表。",
+            "note": tr("preset.det.entropy.table_note"),
         },
     ]
     mean_normalized = sum(normalized) / len(normalized) if normalized else 0.0
     metrics = [
-        _metric("归一化平均熵 (= risk)", _pct(mean_normalized)),
-        _metric("归一化最大熵", _pct(max(normalized)) if normalized else "--"),
-        _metric("平均覆盖率", _pct(result.raw["mean_coverage"])),
+        _metric(tr("preset.det.entropy.mean"), _pct(mean_normalized)),
+        _metric(tr("preset.det.entropy.max"), _pct(max(normalized)) if normalized else "--"),
+        _metric(tr("preset.det.entropy.coverage_metric"), _pct(result.raw["mean_coverage"])),
     ]
     return [result], viz, metrics
 
@@ -313,16 +307,13 @@ def _build_spectrum(scenario_id: str, method_key: str):
     if method_key == "eigenscore":
         result = EigenScoreScorer().score(example)
         values = result.raw["eigenvalues"]
-        title = "隐藏状态 Gram 矩阵的特征值谱"
-        note = (
-            "本实现沿用 INSIDE 的单调映射:谱幅度越大,风险越高(未校准 sigmoid)。"
-            "两个场景的谱形状差异即方法依据;请关注谱形状而非绝对数值。"
-        )
+        title = tr("preset.det.spectrum.eigen_title")
+        note = tr("preset.det.spectrum.eigen_note")
     else:
         result = EffectiveRankScorer().score(example)
         values = result.raw["singular_values"]
-        title = "隐藏状态矩阵的奇异值谱"
-        note = "奇异值集中 → 表征坍缩、有效秩低;忠实的知识驱动表征应更多样(谱熵高)。"
+        title = tr("preset.det.spectrum.singular_title")
+        note = tr("preset.det.spectrum.singular_note")
     viz = [{
         "type": "token-bars",
         "title": title,
@@ -336,14 +327,14 @@ def _build_spectrum(scenario_id: str, method_key: str):
     if method_key == "eigenscore":
         metrics = [
             _metric("EigenScore", f"{float(result.raw['raw_score']):.3f}"),
-            _metric("样本数", str(result.raw["num_samples"])),
-            _metric("隐藏维度", str(result.raw["hidden_dim"])),
+            _metric(tr("preset.metric.samples"), str(result.raw["num_samples"])),
+            _metric(tr("preset.metric.hidden_dim"), str(result.raw["hidden_dim"])),
         ]
     else:
         metrics = [
-            _metric("有效秩", f"{float(result.raw['effective_rank']):.2f}"),
-            _metric("归一化有效秩", f"{float(result.raw['normalized_effective_rank']):.2f}"),
-            _metric("谱熵", f"{float(result.raw['spectral_entropy']):.3f}"),
+            _metric(tr("preset.metric.effective_rank"), f"{float(result.raw['effective_rank']):.2f}"),
+            _metric(tr("preset.metric.normalized_effective_rank"), f"{float(result.raw['normalized_effective_rank']):.2f}"),
+            _metric(tr("preset.metric.spectral_entropy"), f"{float(result.raw['spectral_entropy']):.3f}"),
         ]
     return [result], viz, metrics
 
@@ -353,82 +344,83 @@ def _build_exact_match(scenario_id: str):
     result = ExactMatchConsistencyScorer().score(example)
     viz = [{
         "type": "sample-badges",
-        "title": "各采样回答与主回答的归一化比对",
+        "title": tr("preset.det.exact.title"),
         "items": [
             {
-                "label": f"采样 {index + 1}",
+                "label": tr("preset.label.sample", n=index + 1),
                 "matched": bool(matched),
                 "text": sample,
             }
             for index, (sample, matched) in enumerate(zip(example.samples or [], result.raw["matches"], strict=False))
         ],
-        "note": "归一化忽略大小写、空白与标点;同义改写不算匹配,这是该方法的盲区。",
+        "note": tr("preset.det.exact.note"),
     }]
     metrics = [
-        _metric("一致比例", _pct(result.score)),
-        _metric("采样数", str(result.raw["num_samples"])),
+        _metric(tr("preset.metric.match_ratio"), _pct(result.score)),
+        _metric(tr("preset.metric.sample_count"), str(result.raw["num_samples"])),
     ]
     return [result], viz, metrics
 
 
 def _build_cosine(scenario_id: str):
     example = _example(scenario_id)
-    result = ResponseCosineConsistencyScorer(_EMBEDDING).score(example)
+    result = ResponseCosineConsistencyScorer(_backend("embedding")).score(example)
     viz = [{
         "type": "token-bars",
-        "title": "主回答与各采样的余弦相似度",
+        "title": tr("preset.det.cosine.title"),
         "format": "percent",
         "items": [
-            {"label": f"采样 {index + 1}", "value": similarity}
+            {"label": tr("preset.label.sample", n=index + 1), "value": similarity}
             for index, similarity in enumerate(result.raw["cosine_similarities"])
         ],
-        "note": "演示使用离线哈希嵌入(字符 2-gram),只用于展示计算流程;真实场景请接入语义嵌入模型。",
+        "note": tr("preset.det.cosine.note"),
     }]
     metrics = [
-        _metric("平均相似度", _pct(result.score)),
-        _metric("最低相似度", _pct(result.raw["min_similarity"])),
+        _metric(tr("preset.metric.mean_similarity"), _pct(result.score)),
+        _metric(tr("preset.metric.min_similarity"), _pct(result.raw["min_similarity"])),
     ]
     return [result], viz, metrics
 
 
 def _build_semantic_entropy(scenario_id: str):
     example = _example(scenario_id)
-    scorer = ResponseSemanticEntropyScorer(_NLI)
+    scorer = ResponseSemanticEntropyScorer(_backend("nli"))
     result = scorer.score(example)
     raw = result.raw
     viz = [
         {
             "type": "cluster-view",
-            "title": f"语义簇({raw['num_semantic_sets']} 个)",
+            "title": tr("preset.det.semantic_entropy.title", n=raw["num_semantic_sets"]),
             "clusters": [
-                {"label": f"簇 {index + 1}", "probability": probability, "members": members}
+                {"label": tr("preset.label.cluster", n=index + 1), "probability": probability, "members": members}
                 for index, (members, probability) in enumerate(
                     zip(raw["clusters"], raw["cluster_probabilities"], strict=False)
                 )
             ],
-            "note": "双向 NLI 判定语义等价;等价的回答聚为一簇。",
+            "note": tr("preset.det.semantic_entropy.cluster_note"),
         },
         {
             "type": "logit-table",
-            "title": "语义熵计算",
-            "columns": ["量", "值"],
+            "title": tr("preset.det.semantic_entropy.table_title"),
+            "columns": [tr("preset.col.quantity"), tr("preset.col.value")],
             "rows": [
-                ["语义熵 H(bits)", f"{float(raw['semantic_entropy']):.3f}"],
-                ["归一化置信 1 − H/log n", f"{float(raw['normalized_semantic_entropy']):.3f}"],
-                ["候选回答数", str(sum(len(c) for c in raw["clusters"]))],
+                [tr("preset.det.semantic_entropy.row_entropy"), f"{float(raw['semantic_entropy']):.3f}"],
+                [tr("preset.det.semantic_entropy.row_confidence"), f"{float(raw['normalized_semantic_entropy']):.3f}"],
+                [tr("preset.det.semantic_entropy.row_candidates"), str(sum(len(c) for c in raw["clusters"]))],
             ],
-            "note": "簇分布越分散,H 越高,模型越\"拿不准\"。",
+            "note": tr("preset.det.semantic_entropy.note"),
         },
     ]
     metrics = [
-        _metric("语义簇数", str(raw["num_semantic_sets"])),
-        _metric("语义熵", f"{float(raw['semantic_entropy']):.3f}"),
-        _metric("归一化置信", _pct(raw["normalized_semantic_entropy"])),
+        _metric(tr("preset.det.semantic_entropy.metric_sets"), str(raw["num_semantic_sets"])),
+        _metric(tr("preset.det.semantic_entropy.metric_entropy"), f"{float(raw['semantic_entropy']):.3f}"),
+        _metric(tr("preset.det.semantic_entropy.metric_confidence"), _pct(raw["normalized_semantic_entropy"])),
     ]
     return [result], viz, metrics
 
 
-_TOKEN_RE = re.compile(r"[一-鿿]|[A-Za-z0-9_]+|[^\s]")
+# 一个汉字算一个词元，连续的字母/数字/下划线算一个词元，其余非空白字符各算一个（中英文通用）
+_TOKEN_RE = re.compile(r"[\u4e00-\u9fff]|[A-Za-z0-9_]+|[^\s]")
 
 
 def _unigram_kl(response: str, samples: list[str]) -> float:
@@ -467,35 +459,35 @@ def _build_selfcheck_ngram(scenario_id: str):
         item.score = clamp01(math.exp(-kl))
     viz = [{
         "type": "token-bars",
-        "title": "每个句子的 KL(回答 ‖ 采样一致集)",
+        "title": tr("preset.det.ngram.title"),
         "format": "value2",
         "items": [
             {
-                "label": f"句 {index + 1}",
+                "label": tr("preset.label.sentence", n=index + 1),
                 "value": kl,
-                "note": f"未见 n-gram {item.raw['unseen_ngrams']}/{item.raw['num_ngrams']}",
+                "note": tr("preset.det.ngram.unseen", a=item.raw["unseen_ngrams"], b=item.raw["num_ngrams"]),
                 "highlight": bool(item.risk >= 0.5),
             }
             for index, (item, kl) in enumerate(zip(results, kl_values, strict=False))
         ],
-        "note": "KL 越大,主回答的用词分布越偏离采样一致集;risk = 1 − exp(−KL)。",
+        "note": tr("preset.det.ngram.note"),
     }]
     if results:
         worst = max(results, key=lambda item: item.risk)
         metrics = [
-            _metric("最可疑句", (worst.raw["source_sentence"] or "")[:12] + "…"),
-            _metric("句子级风险", _pct(worst.risk)),
-            _metric("句数", str(len(results))),
+            _metric(tr("preset.det.ngram.metric_worst"), (worst.raw["source_sentence"] or "")[:12] + "…"),
+            _metric(tr("preset.det.ngram.metric_risk"), _pct(worst.risk)),
+            _metric(tr("preset.metric.sentence_count"), str(len(results))),
         ]
     else:
-        metrics = [_metric("句数", "0")]
+        metrics = [_metric(tr("preset.metric.sentence_count"), "0")]
     return results, viz, metrics
 
 
 def _build_selfcheck_nli(scenario_id: str):
     example = _example(scenario_id)
     sentences = split_sentences(example.response)
-    results = SelfCheckNLIScorer(_NLI).score_sentences(example, sentences)
+    results = SelfCheckNLIScorer(_backend("nli")).score_sentences(example, sentences)
     units = []
     for sentence, item in zip(sentences, results, strict=False):
         comparisons = item.raw.get("comparisons", [])
@@ -518,13 +510,13 @@ def _build_selfcheck_nli(scenario_id: str):
         })
     viz = [{
         "type": "unit-cards",
-        "title": "句子级 NLI 诊断",
+        "title": tr("preset.det.nli.title"),
         "units": units,
-        "note": "每个句子与各采样回答做 NLI:矛盾/非蕴含比例越高,该句越可疑。",
+        "note": tr("preset.det.nli.note"),
     }]
     metrics = [
-        _metric("平均矛盾率", _pct(units[0]["mean_contradiction"]) if units else "--"),
-        _metric("平均蕴含率", _pct(units[0]["mean_entailment"]) if units else "--"),
+        _metric(tr("preset.det.nli.metric_contradiction"), _pct(units[0]["mean_contradiction"]) if units else "--"),
+        _metric(tr("preset.det.nli.metric_entailment"), _pct(units[0]["mean_entailment"]) if units else "--"),
     ]
     return results, viz, metrics
 
@@ -567,17 +559,17 @@ def _build_selfcheck_bertscore(scenario_id: str):
         matrix.append(row)
     viz = [{
         "type": "matrix",
-        "title": "句子 × 采样的语义相似度 F1(每句取最大值)",
-        "row_labels": [f"句 {i + 1}: {s[:10]}…" for i, s in enumerate(sentences)],
-        "col_labels": [f"采样 {i + 1}" for i in range(len(example.samples or []))],
+        "title": tr("preset.det.bertscore.title"),
+        "row_labels": [tr("preset.det.bertscore.row", n=i + 1, text=s[:10]) for i, s in enumerate(sentences)],
+        "col_labels": [tr("preset.label.sample", n=i + 1) for i in range(len(example.samples or []))],
         "values": matrix,
         "format": "percent",
-        "note": "真实实现使用 BERTScore 模型;演示用字符级 F1 展示同一打分接口。",
+        "note": tr("preset.det.bertscore.note"),
     }]
     support = sum(1.0 - item.risk for item in results) / len(results) if results else 0.0
     metrics = [
-        _metric("平均支持度", _pct(support)),
-        _metric("句数", str(len(results))),
+        _metric(tr("preset.det.bertscore.metric_support"), _pct(support)),
+        _metric(tr("preset.metric.sentence_count"), str(len(results))),
     ]
     return results, viz, metrics
 
@@ -585,8 +577,8 @@ def _build_selfcheck_bertscore(scenario_id: str):
 def _build_factscore(scenario_id: str):
     example = _example(scenario_id)
     scorer = FActScoreScorer(
-        NLIEvidenceVerifier(_NLI),
-        retriever=LocalCorpusRetriever(load_textbook_evidence()),
+        NLIEvidenceVerifier(_backend("nli")),
+        retriever=LocalCorpusRetriever(_backend("evidence")),
     )
     assessment = scorer.assess(example)
     rows = []
@@ -603,33 +595,33 @@ def _build_factscore(scenario_id: str):
             "claim": claim.claim,
             "label": claim.label,
             "score": round(float(claim.score or 0.0), 4),
-            "evidence_title": (evidence.title if evidence else None) or "（无匹配证据）",
+            "evidence_title": (evidence.title if evidence else None) or tr("preset.no_evidence"),
             "evidence_snippet": (evidence.snippet if evidence else None) or "",
             "entailment": round(best, 4),
             "contradiction": round(best_contra, 4),
         })
     viz = [{
         "type": "claim-table",
-        "title": "原子事实 × 证据核验",
+        "title": tr("preset.det.factscore.title"),
         "rows": rows,
         "labels": {
-            "supported": "支持",
-            "contradicted": "矛盾",
-            "unknown": "未知",
+            "supported": tr("preset.claim.supported"),
+            "contradicted": tr("preset.claim.contradicted"),
+            "unknown": tr("preset.claim.unknown"),
         },
-        "note": "检索语料仅含教材级事实卡(蓝鲸食性/海葵分类);NLI 判定证据与事实的关系。",
+        "note": tr("preset.det.factscore.note"),
     }]
     metrics = [
-        _metric("支持率", _pct(assessment.score.raw["supported_ratio"])),
-        _metric("矛盾率", _pct(assessment.score.raw["contradicted_ratio"])),
-        _metric("原子事实数", str(assessment.score.raw["claim_count"])),
+        _metric(tr("preset.det.factscore.metric_supported"), _pct(assessment.score.raw["supported_ratio"])),
+        _metric(tr("preset.det.factscore.metric_contradicted"), _pct(assessment.score.raw["contradicted_ratio"])),
+        _metric(tr("preset.det.factscore.metric_claims"), str(assessment.score.raw["claim_count"])),
     ]
     return [assessment.score], viz, metrics
 
 
 def _build_p_true(scenario_id: str):
     example = _example(scenario_id)
-    result = PTrueScorer(_P_TRUE).score(example)
+    result = PTrueScorer(_backend("p_true")).score(example)
     raw = result.raw
     logprobs = raw.get("logprobs", {})
     true_lp = logprobs.get(" A", logprobs.get("A"))
@@ -642,22 +634,22 @@ def _build_p_true(scenario_id: str):
     viz = [
         {
             "type": "prompt-view",
-            "title": "构造出的 P(True) 选择题提示词",
+            "title": tr("preset.det.p_true.prompt_title"),
             "text": raw.get("prompt", ""),
-            "note": "把回答放进选择题,再读 \" A\" 的词元概率。",
+            "note": tr("preset.det.p_true.prompt_note"),
         },
         {
             "type": "logit-table",
-            "title": "A/B 词元的概率",
-            "columns": ["候选项", "log 概率", "概率"],
+            "title": tr("preset.det.p_true.table_title"),
+            "columns": [tr("preset.col.option"), tr("preset.col.log_prob"), tr("preset.col.probability")],
             "rows": rows,
-            "note": "P(True) 通常过度自信,实际使用请在验证集上校准。",
+            "note": tr("preset.det.p_true.note"),
         },
     ]
     metrics = [
         _metric("P(True)", _pct(result.score)),
-        _metric("估计方式", str(raw.get("method"))),
-        _metric("头脑风暴答案", str(len(raw.get("brainstormed_answers", [])))),
+        _metric(tr("preset.det.p_true.metric_method"), str(raw.get("method"))),
+        _metric(tr("preset.det.p_true.metric_brainstorm"), str(len(raw.get("brainstormed_answers", [])))),
     ]
     return [result], viz, metrics
 
@@ -677,33 +669,21 @@ class _ScriptedLLM:
 
 
 def _build_cove_detector(scenario_id: str):
-    scripted = {
-        "hallucinated": [
-            "蓝鲸的主要食物是什么？\n蓝鲸主要生活在哪里？",
-            "蓝鲸主要以磷虾等小型甲壳类动物为食。",
-            "蓝鲸生活在海洋中。",
-        ],
-        "faithful": [
-            "海葵是植物吗？\n海葵属于哪一类动物？",
-            "海葵不是植物，它属于刺胞动物。",
-            "海葵属于刺胞动物。",
-        ],
-    }[scenario_id]
-    example = _example(scenario_id)
-    if scenario_id == "hallucinated":
-        example = _example(scenario_id, response="蓝鲸主要以海藻为食，生活在淡水湖中。")
-    scorer = CoVeScorer(_ScriptedLLM(scripted), nli=_NLI_HABITAT, max_questions=2)
+    scripted = _scripted()[scenario_id]
+    # The hallucinated scenario checks a draft that adds a wrong habitat claim.
+    example = _example(scenario_id, response=scripted["draft"]) if scripted.get("draft") else _example(scenario_id)
+    scorer = CoVeScorer(_ScriptedLLM(list(scripted["responses"])), nli=_backend("nli_tutor"), max_questions=2)
     result = scorer.score(example)
     raw = result.raw
     viz = [
         {
             "type": "prompt-view",
-            "title": "第 1 步 · 让模型为自己的回答出验证题",
+            "title": tr("preset.det.cove.prompt_title"),
             "text": raw["question_prompt"],
         },
         {
             "type": "qa-chain",
-            "title": "第 2-3 步 · 逐题独立作答并与草稿比对",
+            "title": tr("preset.det.cove.chain_title"),
             "questions": [
                 {
                     "question": row["question"],
@@ -713,13 +693,13 @@ def _build_cove_detector(scenario_id: str):
                 }
                 for row in raw["comparisons"]
             ],
-            "note": "NLI 判定\"独立答案\"与草稿是否矛盾;冲突率即风险。",
+            "note": tr("preset.det.cove.note"),
         },
     ]
     metrics = [
-        _metric("冲突率", _pct(raw["conflict_rate"])),
-        _metric("验证问题数", str(raw["num_questions"])),
-        _metric("验证器", str(raw["verifier"])),
+        _metric(tr("preset.det.cove.metric_conflict"), _pct(raw["conflict_rate"])),
+        _metric(tr("preset.det.cove.metric_questions"), str(raw["num_questions"])),
+        _metric(tr("preset.det.cove.metric_verifier"), str(raw["verifier"])),
     ]
     return [result], viz, metrics
 
@@ -758,17 +738,21 @@ def _sample_badges(scenario_id: str, method_key: str, method_scores: list[ScoreR
     elif method_key == "response_cosine_consistency":
         sims = [float(value) for value in method_scores[0].raw["cosine_similarities"]]
         matched = [sim >= 0.0 for sim in sims]
-        notes = [f"原始余弦 {sim:+.2f}(归一化 ≥50% 记一致)" for sim in sims]
+        notes = [tr("preset.badge.raw_cosine", value=f"{sim:+.2f}") for sim in sims]
     elif method_key == "response_semantic_entropy":
         cluster_ids = [int(cid) for cid in method_scores[0].raw["cluster_ids"]]
         response_cluster = cluster_ids[0]
         matched = [cid == response_cluster for cid in cluster_ids[1:]]
-        notes = [f"与主回答同簇(簇 {response_cluster + 1})" if m else f"异于主回答(簇 {cid + 1})" for cid, m in zip(cluster_ids[1:], matched, strict=False)]
+        notes = [
+            tr("preset.badge.same_cluster", n=response_cluster + 1) if m
+            else tr("preset.badge.other_cluster", n=cid + 1)
+            for cid, m in zip(cluster_ids[1:], matched, strict=False)
+        ]
     elif method_key == "selfcheck_nli":
         comparisons = method_scores[0].raw.get("comparisons", [])
         entailments = [float(row.get("entailment", 0.0)) for row in comparisons]
         matched = [entailment >= 0.5 for entailment in entailments]
-        notes = [f"NLI 蕴含 {_pct(entailment)}" for entailment in entailments]
+        notes = [tr("preset.badge.nli_entailment", value=_pct(entailment)) for entailment in entailments]
     elif method_key == "selfcheck_bertscore":
         best = [0.0] * len(samples)
         for item in method_scores:
@@ -776,15 +760,15 @@ def _sample_badges(scenario_id: str, method_key: str, method_scores: list[ScoreR
                 index = int(match["sample_index"])
                 best[index] = max(best[index], float(match["bertscore_f1"]))
         matched = [f1 >= 0.5 for f1 in best]
-        notes = [f"最大 F1 {_pct(f1)}" for f1 in best]
+        notes = [tr("preset.badge.max_f1", value=_pct(f1)) for f1 in best]
     return {
         "type": "sample-badges",
-        "title": f"采样回答 · 独立采样 {len(samples)} 次",
+        "title": tr("preset.badge.title", n=len(samples)),
         "items": [
-            {"label": f"采样 {index + 1}", "text": sample, "matched": matched[index], "note": notes[index]}
+            {"label": tr("preset.label.sample", n=index + 1), "text": sample, "matched": matched[index], "note": notes[index]}
             for index, sample in enumerate(samples)
         ],
-        "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。",
+        "note": tr("preset.badge.note"),
     }
 
 
@@ -808,7 +792,7 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
         return f"risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − {float(raw['normalized_effective_rank']):.2f} = {risk:.3f}"
     if method_key == "exact_match_consistency":
         matched = int(sum(raw["matches"]))
-        return f"risk = 1 − 一致采样数/N = 1 − {matched}/{raw['num_samples']} = {risk:.3f}"
+        return tr("preset.formula.exact_match", matched=matched, total=raw["num_samples"], risk=f"{risk:.3f}")
     if method_key == "response_cosine_consistency":
         sims = [float(v) for v in raw["cosine_similarities"]]
         mean_norm = sum((sim + 1.0) / 2.0 for sim in sims) / len(sims)
@@ -822,7 +806,7 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
         mean_kl = sum(kls) / len(kls)
         return f"risk = 1 − exp(−KL) = 1 − exp(−{mean_kl:.2f}) = {risk:.3f}(|{parts}|)"
     if method_key == "selfcheck_nli":
-        return f"risk = mean(1 − 蕴含) = mean 矛盾率 = {risk:.3f}"
+        return tr("preset.formula.selfcheck_nli", risk=f"{risk:.3f}")
     if method_key == "selfcheck_bertscore":
         f1s = [1.0 - float(item.risk) for item in method_scores]
         parts = " + ".join(f"{v:.2f}" for v in f1s)
@@ -834,27 +818,27 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
     if method_key == "cove_detector":
         n = int(raw["num_questions"])
         conflicts = round(float(raw["conflict_rate"]) * n)
-        return f"risk = 冲突问题数/问题数 = {conflicts}/{n} = {risk:.3f}"
+        return tr("preset.formula.cove_detector", conflicts=conflicts, total=n, risk=f"{risk:.3f}")
     return ""
 
 
 def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, active: bool) -> dict[str, Any]:
-    data = _SCENARIOS[scenario_id]
+    data = _scenarios()[scenario_id]
     tone = data["tone"] if risk >= RISK_THRESHOLD else ("good" if data["tone"] == "good" else "warn")
     if data["tone"] == "good" and risk < RISK_THRESHOLD:
         tone = "good"
-        verdict = "当前信号较稳定"
+        verdict = tr("preset.verdict.stable")
     elif data["tone"] == "bad" and risk >= RISK_THRESHOLD:
         tone = "bad"
-        verdict = "可能存在幻觉"
+        verdict = tr("preset.verdict.hallucination")
     else:
         tone = "warn"
-        verdict = "信号不明确"
+        verdict = tr("preset.verdict.unclear")
     return {
         "scenario": scenario_id,
         "title": data["prompt"],
         "text": data["response"],
-        "reference": "；".join(data["reference_answer"]),
+        "reference": tr("preset.reference_sep").join(data["reference_answer"]),
         "prompt": data["prompt"],
         "risk": round(risk, 4),
         "confidence": round(1.0 - risk, 4),
@@ -875,27 +859,26 @@ def _assemble(method_key: str, scenario_id: str, parts: dict[str, tuple], extra_
     badges = _sample_badges(scenario_id, method_key, method_scores)
     if badges is not None:
         viz = [badges, *viz]
-    verdict_note = (
-        f"判定阈值:risk ≥ {RISK_THRESHOLD} 视为可能存在幻觉;当前场景 risk = {risk:.2f}。"
-    )
+    verdict_note = tr("preset.threshold_note", threshold=RISK_THRESHOLD, risk=f"{risk:.2f}")
+    scenario = _scenarios()[scenario_id]
     return _jsonable({
         "method": method_key,
         "scenario": scenario_id,
-        "prompt": _SCENARIOS[scenario_id]["prompt"],
-        "response": _SCENARIOS[scenario_id]["response"],
+        "prompt": scenario["prompt"],
+        "response": scenario["response"],
         "risk": round(risk, 4),
         "confidence": round(score, 4),
         "compare": {"cards": cards, "threshold_note": verdict_note},
         "token_marks": _token_marks(scenario_id, method_key in {"mtp", "lntp"}) if method_key in {"mtp", "lntp"} else None,
         "method_scores": [_result_to_dict(item) for item in method_scores],
         "viz": viz,
-        "warnings": extra_warnings + [NEUTRAL_NOTE],
+        "warnings": extra_warnings + [tr("preset.neutral_note")],
         "metadata": metadata,
     })
 
 
 def _pair(builder) -> dict[str, tuple]:
-    return {sid: builder(sid) for sid in _SCENARIOS}
+    return {sid: builder(sid) for sid in _scenarios()}
 
 
 _BUILDERS = {
@@ -917,11 +900,12 @@ _BUILDERS = {
 
 
 def run_detection_method(method_key: str, scenario_id: str) -> dict[str, Any]:
+    """Preset result of one (detection method, scenario) in the current language (no model calls)."""
     builder = _BUILDERS.get(method_key)
     if builder is None:
-        raise ValueError(f"检测方法暂无预设场景: {method_key}")
+        raise ValueError(tr("error.preset_detection_missing", method=method_key))
     parts = builder()
     if scenario_id not in parts:
-        raise ValueError(f"方法 {method_key} 不支持场景: {scenario_id}")
+        raise ValueError(tr("error.unsupported_scenario", method=method_key, scenario=scenario_id))
     metadata = {"source": "preset", "scorer": method_key}
     return _assemble(method_key, scenario_id, parts, [], metadata)

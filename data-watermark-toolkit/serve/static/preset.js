@@ -13,6 +13,7 @@
 
   root.innerHTML = `
     <div class="wm-preset-config-grid" data-view="configuration-grid">
+    <div class="wm-preset-config-left">
     <section class="wm-preset-card wm-preset-input" aria-labelledby="wm-preset-input-title">
       <div class="wm-preset-input-body">
         <h2 class="wm-preset-title" id="wm-preset-input-title"><span class="wm-preset-no">02</span>待保护数据</h2>
@@ -21,19 +22,20 @@
       </div>
     </section>
     <section class="wm-preset-card wm-preset-methods" aria-labelledby="wm-preset-method-title">
-      <h2 class="wm-preset-title" id="wm-preset-method-title"><span class="wm-preset-no">03</span>方法选择</h2>
+      <div class="wm-preset-card-head"><h2 class="wm-preset-title" id="wm-preset-method-title"><span class="wm-preset-no">03</span>方法选择</h2><span class="method-count" data-view="method-count"></span></div>
       <div data-view="methods" class="wm-preset-method-list"></div>
       <p class="wm-preset-reference" data-view="reference"></p>
     </section>
     </div>
-    <details class="wm-preset-card wm-preset-params wm-preset-parameter-details" aria-labelledby="wm-preset-params-title">
-      <summary class="wm-preset-title" id="wm-preset-params-title"><span class="wm-preset-no">04</span>参数设置</summary>
+    <section class="wm-preset-card wm-preset-params wm-preset-parameter-details" aria-labelledby="wm-preset-params-title">
+      <h2 class="wm-preset-title" id="wm-preset-params-title"><span class="wm-preset-no">04</span>参数设置</h2>
       <div class="wm-preset-parameter-body">
         <div data-view="conditions" class="wm-preset-conditions" role="group" aria-label="选择回放实验条件"></div>
         <p data-view="condition-note" class="wm-preset-hint"></p>
         <dl data-view="params" class="wm-preset-kv"></dl>
       </div>
-    </details>
+    </section>
+    </div>
     <section class="wm-preset-card wm-preset-material-card" data-view="material-card" aria-labelledby="wm-preset-material-title">
       <h2 class="wm-preset-title" id="wm-preset-material-title"><span class="wm-preset-no">05</span>水印数据示例</h2>
       <p class="wm-preset-intro" data-view="intro" hidden></p>
@@ -56,7 +58,7 @@
 
   function renderMethods() {
     DataMarkMethodPicker.render($id('methods'), {
-      label: '水印方法', selected: S.methodId,
+      label: '水印方法', selected: S.methodId, countHost: $id('method-count'),
       items: Object.entries(S.data.methods).map(([id, m]) => ({
         id, name: m.name, access: m.access,
         description: m.description || DataMarkMethodPicker.getDescription?.(id) || '',
@@ -137,7 +139,7 @@
     $id('intro').textContent = c.null_mode ? '负对照训练数据，未注入水印。' : materialDescriptions[S.methodId] || m.name;
     $id('dataset').textContent = S.methodId === 'token_statistics'
       ? '本方法使用模型生成的合成语料。' : S.data.meta.dataset;
-    $id('reference').textContent = '论文：' + m.reference;
+    $id('reference').textContent = '当前：' + m.name + ' · 论文：' + m.reference;
     $id('condition-note').textContent = cond.note || '';
     const params = [['带水印比例 ρ', cond.fraction], ...Object.entries(c.params || {})];
     $id('params').innerHTML = params.map(([label, value]) => '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>').join('');

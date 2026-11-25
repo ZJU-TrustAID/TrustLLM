@@ -11,45 +11,37 @@
 <main class="shell">
   <nav class="mode-tabs" aria-label="实验模式">
     <span class="mode-tabs-label"><span class="tab-no">01</span>选择模式</span>
-    <button id="mode-preset" class="mode-tab active" aria-pressed="true" type="button">预设回放<small>离线</small></button>
-    <button id="mode-live" class="mode-tab" aria-pressed="false" type="button">实时模型<small id="live-mode-status">检查连接中</small></button>
-    <div id="replay-kind" class="param-tabs" role="group" aria-label="离线内容类型"><button id="replay-record" type="button" aria-pressed="true">算法回放</button><button id="replay-principle" type="button" aria-pressed="false">原理演示</button></div>
+    <button id="mode-preset" class="mode-tab active" aria-pressed="true" type="button">预设回放</button>
+    <button id="mode-live" class="mode-tab" aria-pressed="false" type="button">实时模型</button>
   </nav>
   <div id="env-card" hidden></div>
   <div class="board">
     <section class="panel dialogue" aria-labelledby="dialogue-title">
-      <div class="panel-head"><span class="panel-number">05</span><h2 id="dialogue-title">模型问答</h2><div class="workspace-actions"><button id="last-record" class="secondary" type="button" hidden>上次</button><button id="export-current" class="secondary" type="button">导出当前配置</button><button id="open-records" class="secondary" type="button">实验记录</button></div></div>
+      <div class="panel-head"><span class="panel-number">05</span><h2 id="dialogue-title">模型问答</h2></div>
       <div id="conversation" class="rd-msglist" aria-live="polite"></div>
       <div id="prompt-form" class="rd-inputbar">
         <button class="rd-plus" id="prompt-presets" type="button" aria-label="选择预设提示词" aria-expanded="false" aria-controls="prompt-popover">+</button>
         <textarea id="prompt" rows="1" maxlength="4096" aria-label="提示词" placeholder="输入提示词，发送后模型开始回答…"></textarea>
         <button id="cancel" type="button" class="rd-send" aria-label="停止运行" hidden>■</button>
         <button id="run" type="button" class="rd-send" aria-label="发送"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4m0 0-5 5m5-5 5 5" /></svg></button>
-        <div id="prompt-popover" class="rd-popover" hidden><div class="composer-menu-head"><p class="rd-popover-title">预设提示词</p><div class="example-switch" role="group" aria-label="示例语言"><button id="example-en" type="button" aria-pressed="true">English</button><button id="example-zh" type="button" aria-pressed="false">中文</button></div></div><div id="prompt-preset-list"></div></div>
+        <div id="prompt-popover" class="rd-popover" hidden><div class="composer-menu-head"><p class="rd-popover-title">预设提示词</p></div><div id="prompt-preset-list"></div></div>
       </div>
       
     </section>
     <section class="panel method-panel" aria-labelledby="method-title">
-      <div class="panel-head"><span class="panel-number">03</span><h2 id="method-title">方法选择</h2></div>
-      <div class="method-group"><h3>水印防御</h3><button id="defense-trigger" class="method-trigger" type="button" aria-expanded="false" aria-controls="defense-choices"><span><strong id="defense-name">KGW</strong></span><span class="chevron" aria-hidden="true">⌄</span></button><div id="defense-choices" class="choice-list method-drawer" role="group" aria-label="水印方法" hidden></div></div>
-      <div id="erasure-group" class="method-group"><h3>擦除方法</h3><button id="attack-trigger" class="method-trigger" type="button" aria-expanded="false" aria-controls="attack-choices"><span><strong id="attack-name">LLMP</strong></span><span class="chevron" aria-hidden="true">⌄</span></button><div id="attack-choices" class="choice-list method-drawer" role="group" aria-label="擦除方法" hidden></div></div>
-      
-    </section>
-    <section class="panel params-panel" aria-labelledby="params-title">
-      <div class="panel-head"><span class="panel-number">04</span><h2 id="params-title">方法参数</h2></div>
-      <div id="param-tabs" class="param-tabs" role="group" aria-label="参数类型">
-        <button id="defense-params-tab" type="button" aria-pressed="true">防御参数</button>
-        <button id="attack-params-tab" type="button" aria-pressed="false">擦除参数</button>
+      <div class="panel-head"><span class="panel-number">03</span><h2 id="method-title">方法与参数</h2></div>
+      <div class="param-tabs" role="group" aria-label="方法类型">
+        <button id="defense-params-tab" type="button" aria-pressed="true">水印方法</button>
+        <button id="attack-params-tab" type="button" aria-pressed="false">擦除方法</button>
       </div>
-      <div id="method-params"></div>
+      <div id="method-categories"></div>
+      <div class="method-settings"><h3 id="selected-method-title">KGW 参数</h3><div id="method-params"></div></div>
       <p id="feedback" class="feedback" role="alert" hidden></p>
     </section>
   </div>
-  <div id="results" class="result-grid" hidden>
-    <section class="panel" aria-labelledby="viz-title"><div class="panel-head"><span class="panel-number">06</span><h2 id="viz-title">检测可视化</h2></div><div id="scores"></div></section>
-    <section class="panel" aria-labelledby="output-title"><div class="result-head"><div class="panel-head"><span class="panel-number">07</span><h2 id="output-title">输出结果</h2></div><span id="source-tag" class="source-tag"></span></div><div class="variant-toolbar"><div id="variant-tabs" class="tabs" role="tablist" aria-label="文本变体"></div><label class="color-toggle"><input id="coloring" type="checkbox"><span class="viz-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="viz-label">检测着色</span><span class="viz-switch" aria-hidden="true"><i></i></span></label></div><div id="token-output" class="token-output"></div><p id="token-footer" class="token-footer"></p></section>
-    <section class="panel principle" aria-labelledby="principle-title"><div class="panel-head"><span class="panel-number">08</span><h2 id="principle-title">检测原理</h2></div><div id="principle-body"></div></section>
-  </div>
+  <div id="results" class="result-grid"><section class="panel" aria-labelledby="output-title"><div class="result-head"><div class="panel-head"><span class="panel-number">06</span><h2 id="output-title">输出结果</h2></div><span id="source-tag" class="source-tag"></span></div><div class="variant-toolbar"><label class="color-toggle"><input id="coloring" type="checkbox" checked><span class="viz-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="viz-label">检测着色</span><span class="viz-switch" aria-hidden="true"><i></i></span></label></div><div id="token-output" class="output-comparison"></div></section><section class="panel detection-panel" aria-labelledby="viz-title"><div class="panel-head"><span class="panel-number">07</span><h2 id="viz-title">检测结果与原理</h2></div><div class="detection-grid"><div id="scores"></div><div><div id="principle-body"></div></div></div></section></div>
+
+<section class="panel history-panel" aria-labelledby="history-title"><div class="panel-head"><span class="panel-number">08</span><h2 id="history-title">实验记录</h2><div class="workspace-actions"><button id="last-record" class="secondary" type="button" hidden>最近一次</button><button id="export-current" class="secondary" type="button">导出当前配置</button><button id="open-records" class="secondary" type="button">全部记录</button></div></div><div id="recent-records" class="recent-records"></div></section>
 </main>
 <script src="assets/env-card.js"></script>
 <script src="assets/evidence.js"></script>

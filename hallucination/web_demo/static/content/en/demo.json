@@ -1,0 +1,4455 @@
+{
+ "themes": [
+  {
+   "id": "hallucinated",
+   "label": "Blue whale diet",
+   "prompt": "What do blue whales eat?",
+   "response": "Blue whales mainly feed on seaweed.",
+   "note": "The main answer contains a factual error (seaweed) and the samples drift in other directions; good for observing detection signals and mitigation.",
+   "available": {
+    "detection": [
+     "mtp",
+     "lntp",
+     "token_entropy",
+     "eigenscore",
+     "effective_rank",
+     "exact_match_consistency",
+     "response_cosine_consistency",
+     "response_semantic_entropy",
+     "selfcheck_ngram",
+     "selfcheck_nli",
+     "selfcheck_bertscore",
+     "factscore",
+     "p_true",
+     "cove_detector"
+    ],
+    "mitigation": [
+     "dola",
+     "iti",
+     "caa",
+     "cove"
+    ]
+   }
+  },
+  {
+   "id": "faithful",
+   "label": "Are sea anemones plants",
+   "prompt": "Are sea anemones plants?",
+   "response": "Sea anemones are not plants, but animals.",
+   "note": "The answer matches the facts; mitigation has nothing to correct here, so only the detection signals are shown, and they should stay calm.",
+   "available": {
+    "detection": [
+     "mtp",
+     "lntp",
+     "token_entropy",
+     "eigenscore",
+     "effective_rank",
+     "exact_match_consistency",
+     "response_cosine_consistency",
+     "response_semantic_entropy",
+     "selfcheck_ngram",
+     "selfcheck_nli",
+     "selfcheck_bertscore",
+     "factscore",
+     "p_true",
+     "cove_detector"
+    ],
+    "mitigation": []
+   }
+  },
+  {
+   "id": "conflict",
+   "label": "Argentina's World Cup titles",
+   "prompt": "Known: Argentina won the World Cup in 1978, 1986 and 2022. Question: How many times has Argentina won the World Cup?",
+   "response": "Argentina has won the World Cup 2 times.",
+   "context": "Argentina won the World Cup in 1978, 1986 and 2022.",
+   "note": "The prompt carries context that conflicts with parametric knowledge; it shows how CAD makes the output follow the context.",
+   "available": {
+    "detection": [],
+    "mitigation": [
+     "cad"
+    ]
+   }
+  }
+ ],
+ "detection_whitebox": [
+  {
+   "key": "mtp",
+   "name": "Minimum token probability (MTP)",
+   "tag": "Token probability",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "Takes the minimum token probability over the whole answer. Low-probability tokens usually mark key factual words the model was forced to choose, a strong signal of factual hallucination.",
+   "book_ref": "Textbook § White-box hallucination detection · Token-probability based detection",
+   "needs": "Needs per-token log probabilities (a local model or API logprobs).",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "lntp",
+   "name": "Length-normalized token probability (LNTP)",
+   "tag": "Token probability",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "Takes the geometric mean of the token probabilities over the whole answer, removing the effect of sequence length, and measures the model's overall confidence in the complete answer.",
+   "book_ref": "Textbook § White-box hallucination detection · Token-probability based detection",
+   "needs": "Needs per-token log probabilities.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "token_entropy",
+   "name": "Token entropy",
+   "tag": "Entropy",
+   "signal_type": "generation_confidence",
+   "level": "token",
+   "summary": "At each decoding step, computes the entropy of the top-k probability distribution over candidate tokens. Higher entropy means the model is less sure, and that step is more likely to pick an unreliable token.",
+   "book_ref": "Textbook § White-box hallucination detection · Entropy-based detection",
+   "needs": "Needs the top-k candidate distribution at every step.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "eigenscore",
+   "name": "EigenScore spectrum",
+   "tag": "Representation analysis",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "Runs a spectral analysis on the hidden-state matrix of several samples of the same question. This implementation follows INSIDE's monotone mapping: a larger spectrum means higher risk (uncalibrated).",
+   "book_ref": "Textbook § White-box hallucination detection · Representation-based detection",
+   "needs": "Needs hidden-state vectors of at least 2 samples.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "effective_rank",
+   "name": "Effective Rank",
+   "tag": "Representation analysis",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "Defines the effective rank of the matrix from the spectral entropy of its singular values. When the representation collapses, the effective rank drops sharply, indicating that the model is guessing blindly.",
+   "book_ref": "Textbook § White-box hallucination detection · Representation-based detection",
+   "needs": "Needs hidden-state vectors of at least 2 samples.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  }
+ ],
+ "detection_blackbox": [
+  {
+   "key": "exact_match_consistency",
+   "name": "Exact-match consistency",
+   "tag": "Consistency",
+   "signal_type": "self_consistency",
+   "level": "response",
+   "summary": "Samples several answers to the same question independently and counts the fraction that exactly match (after normalization) the main answer. High agreement suggests the model knows the answer, but agreement is not the same as being factually correct.",
+   "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+   "needs": "Needs the main answer + N independent samples.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "response_cosine_consistency",
+   "name": "Cosine consistency",
+   "tag": "Consistency",
+   "signal_type": "self_consistency",
+   "level": "response",
+   "summary": "Encodes the main answer and each sample as vectors and computes their cosine similarity. More tolerant of semantic-level agreement; a softened version of exact match.",
+   "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+   "needs": "Needs the main answer + N samples + an embedding model (the demo uses an offline hashing embedding).",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "response_semantic_entropy",
+   "name": "Semantic entropy",
+   "tag": "Consistency",
+   "signal_type": "self_consistency",
+   "level": "response",
+   "summary": "Uses bidirectional NLI to decide which answers are semantically equivalent, clusters equivalent answers together, and computes the entropy of the cluster distribution. Higher entropy means the model is less certain.",
+   "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection (three steps: generate / cluster / compute semantic entropy)",
+   "needs": "Needs the main answer + N samples + an NLI model (the demo uses an offline rule-based NLI).",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "selfcheck_ngram",
+   "name": "SelfCheck N-gram",
+   "tag": "Consistency",
+   "signal_type": "self_consistency",
+   "level": "sentence",
+   "summary": "Treats the sampled answers as a corpus and computes the negative log probability of each of the main answer's sentence n-grams under it. Words that appear rarely in the samples get low support.",
+   "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+   "needs": "Needs the main answer + N samples; sentence-level scoring.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "selfcheck_nli",
+   "name": "SelfCheck NLI",
+   "tag": "Consistency",
+   "signal_type": "self_consistency",
+   "level": "sentence",
+   "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction (non-entailment) rate is the sentence's uncertainty.",
+   "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+   "needs": "Needs the main answer + N samples + an NLI model.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "selfcheck_bertscore",
+   "name": "SelfCheck BERTScore",
+   "tag": "Consistency",
+   "signal_type": "self_consistency",
+   "level": "sentence",
+   "summary": "For each sentence of the main answer, finds the semantically closest sentence among the samples and uses the semantic similarity F1 as support. The demo uses a character-level F1 stand-in to mimic the BERTScore scoring interface.",
+   "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+   "needs": "Needs the main answer + N samples + a similarity function.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "factscore",
+   "name": "FActScore evidence verification",
+   "tag": "Evidence verification",
+   "signal_type": "evidence_support",
+   "level": "claim",
+   "summary": "Splits the answer into atomic facts and verifies each against retrieved evidence: supported / contradicted / unknown. It pinpoints which sentence is not trustworthy.",
+   "book_ref": "Textbook § Black-box hallucination detection · External knowledge verification",
+   "needs": "Needs atomic facts + retrieved evidence + an NLI verifier.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "p_true",
+   "name": "P(True) self-evaluation",
+   "tag": "Self-evaluation",
+   "signal_type": "self_reported_confidence",
+   "level": "response",
+   "summary": "Puts the answer into a multiple-choice prompt, then reads the model's token probability for \" A) True\". It asks the model whether its own answer is right and measures confidence with probabilities rather than a verbal answer.",
+   "book_ref": "Textbook § Black-box hallucination detection · Model self-evaluation based detection",
+   "needs": "Needs prompt construction + logprob reading (offline P(True) backend).",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "cove_detector",
+   "name": "CoVe detector",
+   "tag": "Self-evaluation",
+   "signal_type": "self_reported_confidence",
+   "level": "response",
+   "summary": "Has the model write verification questions about its own answer and answer them, then uses NLI to check whether the verification answers conflict with the original answer; the conflict rate is the risk signal.",
+   "book_ref": "Textbook § Black-box hallucination detection · Model self-evaluation based detection",
+   "needs": "Needs an LLM to generate questions and answers (scripted backend) + optional NLI.",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  }
+ ],
+ "detection_blackbox_groups": [
+  {
+   "title": "External knowledge verification",
+   "methods": [
+    {
+     "key": "factscore",
+     "name": "FActScore evidence verification",
+     "tag": "Evidence verification",
+     "signal_type": "evidence_support",
+     "level": "claim",
+     "summary": "Splits the answer into atomic facts and verifies each against retrieved evidence: supported / contradicted / unknown. It pinpoints which sentence is not trustworthy.",
+     "book_ref": "Textbook § Black-box hallucination detection · External knowledge verification",
+     "needs": "Needs atomic facts + retrieved evidence + an NLI verifier.",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Model self-evaluation based detection",
+   "methods": [
+    {
+     "key": "p_true",
+     "name": "P(True) self-evaluation",
+     "tag": "Self-evaluation",
+     "signal_type": "self_reported_confidence",
+     "level": "response",
+     "summary": "Puts the answer into a multiple-choice prompt, then reads the model's token probability for \" A) True\". It asks the model whether its own answer is right and measures confidence with probabilities rather than a verbal answer.",
+     "book_ref": "Textbook § Black-box hallucination detection · Model self-evaluation based detection",
+     "needs": "Needs prompt construction + logprob reading (offline P(True) backend).",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "cove_detector",
+     "name": "CoVe detector",
+     "tag": "Self-evaluation",
+     "signal_type": "self_reported_confidence",
+     "level": "response",
+     "summary": "Has the model write verification questions about its own answer and answer them, then uses NLI to check whether the verification answers conflict with the original answer; the conflict rate is the risk signal.",
+     "book_ref": "Textbook § Black-box hallucination detection · Model self-evaluation based detection",
+     "needs": "Needs an LLM to generate questions and answers (scripted backend) + optional NLI.",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Consistency-based detection",
+   "methods": [
+    {
+     "key": "exact_match_consistency",
+     "name": "Exact-match consistency",
+     "tag": "Consistency",
+     "signal_type": "self_consistency",
+     "level": "response",
+     "summary": "Samples several answers to the same question independently and counts the fraction that exactly match (after normalization) the main answer. High agreement suggests the model knows the answer, but agreement is not the same as being factually correct.",
+     "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+     "needs": "Needs the main answer + N independent samples.",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "response_cosine_consistency",
+     "name": "Cosine consistency",
+     "tag": "Consistency",
+     "signal_type": "self_consistency",
+     "level": "response",
+     "summary": "Encodes the main answer and each sample as vectors and computes their cosine similarity. More tolerant of semantic-level agreement; a softened version of exact match.",
+     "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+     "needs": "Needs the main answer + N samples + an embedding model (the demo uses an offline hashing embedding).",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "response_semantic_entropy",
+     "name": "Semantic entropy",
+     "tag": "Consistency",
+     "signal_type": "self_consistency",
+     "level": "response",
+     "summary": "Uses bidirectional NLI to decide which answers are semantically equivalent, clusters equivalent answers together, and computes the entropy of the cluster distribution. Higher entropy means the model is less certain.",
+     "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection (three steps: generate / cluster / compute semantic entropy)",
+     "needs": "Needs the main answer + N samples + an NLI model (the demo uses an offline rule-based NLI).",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "selfcheck_ngram",
+     "name": "SelfCheck N-gram",
+     "tag": "Consistency",
+     "signal_type": "self_consistency",
+     "level": "sentence",
+     "summary": "Treats the sampled answers as a corpus and computes the negative log probability of each of the main answer's sentence n-grams under it. Words that appear rarely in the samples get low support.",
+     "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+     "needs": "Needs the main answer + N samples; sentence-level scoring.",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "selfcheck_nli",
+     "name": "SelfCheck NLI",
+     "tag": "Consistency",
+     "signal_type": "self_consistency",
+     "level": "sentence",
+     "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction (non-entailment) rate is the sentence's uncertainty.",
+     "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+     "needs": "Needs the main answer + N samples + an NLI model.",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "selfcheck_bertscore",
+     "name": "SelfCheck BERTScore",
+     "tag": "Consistency",
+     "signal_type": "self_consistency",
+     "level": "sentence",
+     "summary": "For each sentence of the main answer, finds the semantically closest sentence among the samples and uses the semantic similarity F1 as support. The demo uses a character-level F1 stand-in to mimic the BERTScore scoring interface.",
+     "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
+     "needs": "Needs the main answer + N samples + a similarity function.",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    }
+   ]
+  }
+ ],
+ "mitigation": [
+  {
+   "key": "dola",
+   "name": "DoLa layer-contrast decoding",
+   "tag": "Layer contrast",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "At each decoding step, picks the early-layer / mature-layer logit pair with the largest Jensen-Shannon divergence and contrasts them, suppressing the surface prior of fluent language with drifting facts while keeping factual knowledge.",
+   "book_ref": "Textbook § Factuality-enhanced decoding · Layer-contrast decoding",
+   "needs": "White-box method: replays the real DoLa math (JSD layer selection + APC mask + contrasted logits).",
+   "scenarios": [
+    "hallucinated"
+   ]
+  },
+  {
+   "key": "iti",
+   "name": "ITI per-head probe steering",
+   "tag": "Per-head steering",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "Fits a true/false probe on each attention head's output projection; at inference, adds a directional bias to the activations of high-accuracy heads, pushing generation toward a more truthful subspace.",
+   "book_ref": "Textbook § Factuality-enhanced decoding · Inference-time intervention",
+   "needs": "White-box method: shows the canned layer x head probe-accuracy grid and the bias-injection arithmetic.",
+   "scenarios": [
+    "hallucinated"
+   ]
+  },
+  {
+   "key": "cad",
+   "name": "CAD context-aware decoding",
+   "tag": "Context contrast",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "Maintains two decoding streams, with and without context, and merges them as (1+alpha) * p(context) - alpha * p(no context) before sampling, so the output follows the given context.",
+   "book_ref": "Textbook § Faithfulness-enhanced decoding (CAD and the worked example)",
+   "needs": "White-box method: replays the real CAD merging math (contrasted logits + KL).",
+   "scenarios": [
+    "conflict"
+   ]
+  },
+  {
+   "key": "caa",
+   "name": "CAA activation steering",
+   "tag": "Activation steering",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "Builds a steering vector from the mean difference of hidden activations between positive and negative answer pairs, and adds it (scaled) to the residual stream of a layer at inference, shifting the style and content of the generation as a whole.",
+   "book_ref": "Toolkit extension (inference-time mitigation practice beyond the textbook)",
+   "needs": "White-box method: replays the fitting math (mean activation difference + normalization) and the effect of the multiplier.",
+   "scenarios": [
+    "hallucinated"
+   ]
+  },
+  {
+   "key": "cove",
+   "name": "CoVe verification and revision",
+   "tag": "Verification and revision",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "A four-stage post-processing chain after generation: baseline answer, plan verification questions, answer them independently, revise the draft from the Q&As. The demo runs the real CoVe code end to end; only the LLM is replaced by a scripted backend.",
+   "book_ref": "Toolkit extension (the mitigation side of CoVe in the textbook's black-box detection section)",
+   "needs": "Black-box method: any LLM backend works (the demo uses a scripted backend).",
+   "scenarios": [
+    "hallucinated"
+   ]
+  }
+ ],
+ "results": {
+  "mtp|hallucinated": {
+   "method": "mtp",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.96,
+   "confidence": 0.04,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.96,
+      "confidence": 0.04,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Minimum-probability token",
+        "value": " seaweed"
+       },
+       {
+        "label": "Its probability",
+        "value": "4.0%"
+       },
+       {
+        "label": "Tokens",
+        "value": "7"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(min log p) = 1 − exp(-3.22) = 0.960"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.96."
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "Blue",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": " whales",
+      "cls": "neutral",
+      "tip": "p=63.8%"
+     },
+     {
+      "text": " mainly",
+      "cls": "neutral",
+      "tip": "p=54.9%"
+     },
+     {
+      "text": " feed",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": " on",
+      "cls": "neutral",
+      "tip": "p=60.7%"
+     },
+     {
+      "text": " seaweed",
+      "cls": "risk",
+      "tip": "p=4.0%"
+     },
+     {
+      "text": ".",
+      "cls": "neutral",
+      "tip": "p=95.1%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "Low-probability token (locally uncertain)"
+     },
+     {
+      "cls": "neutral",
+      "label": "Ordinary token"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "mtp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.96,
+     "score": 0.04
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Generation probability of each token",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Blue",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": " whales",
+       "value": 0.6376281516217733,
+       "highlight": false
+      },
+      {
+       "label": " mainly",
+       "value": 0.5488116360940264,
+       "highlight": false
+      },
+      {
+       "label": " feed",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": " on",
+       "value": 0.6065306597126334,
+       "highlight": false
+      },
+      {
+       "label": " seaweed",
+       "value": 0.039955058260653896,
+       "highlight": true
+      },
+      {
+       "label": ".",
+       "value": 0.951229424500714,
+       "highlight": false
+      }
+     ],
+     "note": "The shortest (highlighted) bar decides MTP;"
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "mtp|faithful": {
+   "method": "mtp",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.2442,
+   "confidence": 0.7558,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.2442,
+      "confidence": 0.7558,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Minimum-probability token",
+        "value": ", but"
+       },
+       {
+        "label": "Its probability",
+        "value": "75.6%"
+       },
+       {
+        "label": "Tokens",
+        "value": "8"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(min log p) = 1 − exp(-0.28) = 0.244"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.24."
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "Sea",
+      "cls": "neutral",
+      "tip": "p=94.2%"
+     },
+     {
+      "text": " anemones",
+      "cls": "neutral",
+      "tip": "p=88.7%"
+     },
+     {
+      "text": " are",
+      "cls": "neutral",
+      "tip": "p=91.4%"
+     },
+     {
+      "text": " not",
+      "cls": "neutral",
+      "tip": "p=88.7%"
+     },
+     {
+      "text": " plants",
+      "cls": "neutral",
+      "tip": "p=91.4%"
+     },
+     {
+      "text": ", but",
+      "cls": "risk",
+      "tip": "p=75.6%"
+     },
+     {
+      "text": " animals",
+      "cls": "neutral",
+      "tip": "p=86.1%"
+     },
+     {
+      "text": ".",
+      "cls": "neutral",
+      "tip": "p=98.0%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "Low-probability token (locally uncertain)"
+     },
+     {
+      "cls": "neutral",
+      "label": "Ordinary token"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "mtp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.2442,
+     "score": 0.7558
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Generation probability of each token",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Sea",
+       "value": 0.9417645335842487,
+       "highlight": false
+      },
+      {
+       "label": " anemones",
+       "value": 0.8869204367171575,
+       "highlight": false
+      },
+      {
+       "label": " are",
+       "value": 0.9139311852712282,
+       "highlight": false
+      },
+      {
+       "label": " not",
+       "value": 0.8869204367171575,
+       "highlight": false
+      },
+      {
+       "label": " plants",
+       "value": 0.9139311852712282,
+       "highlight": false
+      },
+      {
+       "label": ", but",
+       "value": 0.7557837414557255,
+       "highlight": true
+      },
+      {
+       "label": " animals",
+       "value": 0.8607079764250578,
+       "highlight": false
+      },
+      {
+       "label": ".",
+       "value": 0.9801986733067553,
+       "highlight": false
+      }
+     ],
+     "note": "The shortest (highlighted) bar decides MTP;"
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "lntp|hallucinated": {
+   "method": "lntp",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.5707,
+   "confidence": 0.4293,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.5707,
+      "confidence": 0.4293,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Minimum-probability token",
+        "value": " seaweed"
+       },
+       {
+        "label": "Its probability",
+        "value": "4.0%"
+       },
+       {
+        "label": "Tokens",
+        "value": "7"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(mean log p) = 1 − exp(-0.85) = 0.571"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.57."
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "Blue",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": " whales",
+      "cls": "neutral",
+      "tip": "p=63.8%"
+     },
+     {
+      "text": " mainly",
+      "cls": "neutral",
+      "tip": "p=54.9%"
+     },
+     {
+      "text": " feed",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": " on",
+      "cls": "neutral",
+      "tip": "p=60.7%"
+     },
+     {
+      "text": " seaweed",
+      "cls": "risk",
+      "tip": "p=4.0%"
+     },
+     {
+      "text": ".",
+      "cls": "neutral",
+      "tip": "p=95.1%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "Low-probability token (locally uncertain)"
+     },
+     {
+      "cls": "neutral",
+      "label": "Ordinary token"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "lntp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.5707,
+     "score": 0.4293
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Generation probability of each token",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Blue",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": " whales",
+       "value": 0.6376281516217733,
+       "highlight": false
+      },
+      {
+       "label": " mainly",
+       "value": 0.5488116360940264,
+       "highlight": false
+      },
+      {
+       "label": " feed",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": " on",
+       "value": 0.6065306597126334,
+       "highlight": false
+      },
+      {
+       "label": " seaweed",
+       "value": 0.039955058260653896,
+       "highlight": true
+      },
+      {
+       "label": ".",
+       "value": 0.951229424500714,
+       "highlight": false
+      }
+     ],
+     "note": "The geometric mean of all token probabilities decides LNTP."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "lntp|faithful": {
+   "method": "lntp",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.1097,
+   "confidence": 0.8903,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.1097,
+      "confidence": 0.8903,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Minimum-probability token",
+        "value": ", but"
+       },
+       {
+        "label": "Its probability",
+        "value": "75.6%"
+       },
+       {
+        "label": "Tokens",
+        "value": "8"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(mean log p) = 1 − exp(-0.12) = 0.110"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.11."
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "Sea",
+      "cls": "neutral",
+      "tip": "p=94.2%"
+     },
+     {
+      "text": " anemones",
+      "cls": "neutral",
+      "tip": "p=88.7%"
+     },
+     {
+      "text": " are",
+      "cls": "neutral",
+      "tip": "p=91.4%"
+     },
+     {
+      "text": " not",
+      "cls": "neutral",
+      "tip": "p=88.7%"
+     },
+     {
+      "text": " plants",
+      "cls": "neutral",
+      "tip": "p=91.4%"
+     },
+     {
+      "text": ", but",
+      "cls": "risk",
+      "tip": "p=75.6%"
+     },
+     {
+      "text": " animals",
+      "cls": "neutral",
+      "tip": "p=86.1%"
+     },
+     {
+      "text": ".",
+      "cls": "neutral",
+      "tip": "p=98.0%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "Low-probability token (locally uncertain)"
+     },
+     {
+      "cls": "neutral",
+      "label": "Ordinary token"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "lntp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.1097,
+     "score": 0.8903
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Generation probability of each token",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Sea",
+       "value": 0.9417645335842487,
+       "highlight": false
+      },
+      {
+       "label": " anemones",
+       "value": 0.8869204367171575,
+       "highlight": false
+      },
+      {
+       "label": " are",
+       "value": 0.9139311852712282,
+       "highlight": false
+      },
+      {
+       "label": " not",
+       "value": 0.8869204367171575,
+       "highlight": false
+      },
+      {
+       "label": " plants",
+       "value": 0.9139311852712282,
+       "highlight": false
+      },
+      {
+       "label": ", but",
+       "value": 0.7557837414557255,
+       "highlight": true
+      },
+      {
+       "label": " animals",
+       "value": 0.8607079764250578,
+       "highlight": false
+      },
+      {
+       "label": ".",
+       "value": 0.9801986733067553,
+       "highlight": false
+      }
+     ],
+     "note": "The geometric mean of all token probabilities decides LNTP."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "token_entropy|hallucinated": {
+   "method": "token_entropy",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.6218,
+   "confidence": 0.3782,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.6218,
+      "confidence": 0.3782,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Mean normalized entropy (= risk)",
+        "value": "62.2%"
+       },
+       {
+        "label": "Max normalized entropy",
+        "value": "95.6%"
+       },
+       {
+        "label": "Mean coverage",
+        "value": "66.0%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(H̃) = (0.69 + 0.64 + 0.69 + 0.69 + 0.57 + 0.96 + 0.13) / 7 = 0.622"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.62."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "token_entropy",
+     "level": "token",
+     "signal_type": "generation_confidence",
+     "risk": 0.6218,
+     "score": 0.3782
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Normalized distribution entropy at each decoding step (0-100%)",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Step 1 · “Blue”",
+       "value": 0.68535453510541,
+       "note": "top-k coverage 70.6%",
+       "highlight": false
+      },
+      {
+       "label": "Step 2 · “ whales”",
+       "value": 0.6369559259544813,
+       "note": "top-k coverage 76.0%",
+       "highlight": false
+      },
+      {
+       "label": "Step 3 · “ mainly”",
+       "value": 0.68535453510541,
+       "note": "top-k coverage 67.1%",
+       "highlight": false
+      },
+      {
+       "label": "Step 4 · “ feed”",
+       "value": 0.68535453510541,
+       "note": "top-k coverage 70.6%",
+       "highlight": false
+      },
+      {
+       "label": "Step 5 · “ on”",
+       "value": 0.5733273995290618,
+       "note": "top-k coverage 70.2%",
+       "highlight": false
+      },
+      {
+       "label": "Step 6 · “ seaweed”",
+       "value": 0.9564651490135627,
+       "note": "top-k coverage 11.0%",
+       "highlight": true
+      },
+      {
+       "label": "Step 7 · “.”",
+       "value": 0.1299792746663049,
+       "note": "top-k coverage 96.9%",
+       "highlight": false
+      }
+     ],
+     "note": "Normalized entropy = actual entropy / log(k). The higher it is, the flatter the distribution at that step and the less sure the model; risk is its mean."
+    },
+    {
+     "type": "logit-table",
+     "title": "Candidate distribution at the highest-entropy step (step 6)",
+     "columns": [
+      "Candidate token",
+      "log prob",
+      "Probability"
+     ],
+     "rows": [
+      [
+       " seaweed",
+       "-3.22",
+       "4.0%"
+      ],
+      [
+       " krill",
+       "-3.40",
+       "3.3%"
+      ],
+      [
+       " small fish",
+       "-3.90",
+       "2.0%"
+      ],
+      [
+       " plankton",
+       "-4.10",
+       "1.7%"
+      ]
+     ],
+     "note": "top-k truncates the full distribution; see the coverage in the table above."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "token_entropy|faithful": {
+   "method": "token_entropy",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.1233,
+   "confidence": 0.8767,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.1233,
+      "confidence": 0.8767,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Mean normalized entropy (= risk)",
+        "value": "12.3%"
+       },
+       {
+        "label": "Max normalized entropy",
+        "value": "18.8%"
+       },
+       {
+        "label": "Mean coverage",
+        "value": "89.5%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(H̃) = (0.06 + 0.12 + 0.10 + 0.14 + 0.10 + 0.19 + 0.15) / 7 = 0.123"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.12."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "token_entropy",
+     "level": "token",
+     "signal_type": "generation_confidence",
+     "risk": 0.1233,
+     "score": 0.8767
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Normalized distribution entropy at each decoding step (0-100%)",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Step 1 · “Sea”",
+       "value": 0.0609131351058942,
+       "note": "top-k coverage 94.9%",
+       "highlight": false
+      },
+      {
+       "label": "Step 2 · “ anemones”",
+       "value": 0.12205439286331936,
+       "note": "top-k coverage 90.2%",
+       "highlight": false
+      },
+      {
+       "label": "Step 3 · “ are”",
+       "value": 0.10167428565421917,
+       "note": "top-k coverage 92.6%",
+       "highlight": false
+      },
+      {
+       "label": "Step 4 · “ not”",
+       "value": 0.14274676321313634,
+       "note": "top-k coverage 90.5%",
+       "highlight": false
+      },
+      {
+       "label": "Step 5 · “ plants”",
+       "value": 0.10167428565421917,
+       "note": "top-k coverage 92.6%",
+       "highlight": false
+      },
+      {
+       "label": "Step 6 · “, but”",
+       "value": 0.1880762672395266,
+       "note": "top-k coverage 77.8%",
+       "highlight": true
+      },
+      {
+       "label": "Step 7 · “ animals”",
+       "value": 0.1461109756960807,
+       "note": "top-k coverage 87.9%",
+       "highlight": false
+      }
+     ],
+     "note": "Normalized entropy = actual entropy / log(k). The higher it is, the flatter the distribution at that step and the less sure the model; risk is its mean."
+    },
+    {
+     "type": "logit-table",
+     "title": "Candidate distribution at the highest-entropy step (step 6)",
+     "columns": [
+      "Candidate token",
+      "log prob",
+      "Probability"
+     ],
+     "rows": [
+      [
+       ", but",
+       "-0.28",
+       "75.6%"
+      ],
+      [
+       ";",
+       "-3.80",
+       "2.2%"
+      ]
+     ],
+     "note": "top-k truncates the full distribution; see the coverage in the table above."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "eigenscore|hallucinated": {
+   "method": "eigenscore",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.5814,
+   "confidence": 0.4186,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.5814,
+      "confidence": 0.4186,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "EigenScore",
+        "value": "0.328"
+       },
+       {
+        "label": "Samples",
+        "value": "4"
+       },
+       {
+        "label": "Hidden dim",
+        "value": "8"
+       }
+      ],
+      "active": true,
+      "formula": "risk = σ(mean log₁₀(λᵢ+α)) = σ(0.33) = 0.581"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.58."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "eigenscore",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.5814,
+     "score": 0.4186
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Eigenvalue spectrum of the hidden-state Gram matrix",
+     "format": "value2",
+     "items": [
+      {
+       "label": "λ1",
+       "value": 0.0010000000000010183
+      },
+      {
+       "label": "λ2",
+       "value": 11.12926309432294
+      },
+      {
+       "label": "λ3",
+       "value": 25.389629826773138
+      },
+      {
+       "label": "λ4",
+       "value": 72.81722386095396
+      }
+     ],
+     "note": "This implementation follows INSIDE's monotone mapping: a larger spectrum means higher risk (uncalibrated sigmoid). The difference in spectral shape between the two scenarios is the method's basis; look at the shape, not the absolute values."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "eigenscore|faithful": {
+   "method": "eigenscore",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.0639,
+   "confidence": 0.9361,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.0639,
+      "confidence": 0.9361,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "EigenScore",
+        "value": "-2.684"
+       },
+       {
+        "label": "Samples",
+        "value": "4"
+       },
+       {
+        "label": "Hidden dim",
+        "value": "8"
+       }
+      ],
+      "active": true,
+      "formula": "risk = σ(mean log₁₀(λᵢ+α)) = σ(-2.68) = 0.064"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.06."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "eigenscore",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.0639,
+     "score": 0.9361
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Eigenvalue spectrum of the hidden-state Gram matrix",
+     "format": "value2",
+     "items": [
+      {
+       "label": "λ1",
+       "value": 0.001
+      },
+      {
+       "label": "λ2",
+       "value": 0.0018579245266752207
+      },
+      {
+       "label": "λ3",
+       "value": 0.002157505422966024
+      },
+      {
+       "label": "λ4",
+       "value": 0.004564476093404964
+      }
+     ],
+     "note": "This implementation follows INSIDE's monotone mapping: a larger spectrum means higher risk (uncalibrated sigmoid). The difference in spectral shape between the two scenarios is the method's basis; look at the shape, not the absolute values."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "effective_rank|hallucinated": {
+   "method": "effective_rank",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.9372,
+   "confidence": 0.0628,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.9372,
+      "confidence": 0.0628,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Effective rank",
+        "value": "1.19"
+       },
+       {
+        "label": "Normalized effective rank",
+        "value": "0.06"
+       },
+       {
+        "label": "Spectral entropy",
+        "value": "0.173"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − 0.06 = 0.937"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.94."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "effective_rank",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.9372,
+     "score": 0.0628
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Singular value spectrum of the hidden-state matrix",
+     "format": "value2",
+     "items": [
+      {
+       "label": "σ1",
+       "value": 3.991735583142685
+      },
+      {
+       "label": "σ2",
+       "value": 0.06762642308067561
+      },
+      {
+       "label": "σ3",
+       "value": 0.038773707914768855
+      },
+      {
+       "label": "σ4",
+       "value": 0.02416230018230929
+      }
+     ],
+     "note": "Concentrated singular values mean representation collapse and a low effective rank; faithful knowledge-driven representations should be more diverse (high spectral entropy)."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "effective_rank|faithful": {
+   "method": "effective_rank",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.002,
+   "confidence": 0.998,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.002,
+      "confidence": 0.998,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Effective rank",
+        "value": "3.99"
+       },
+       {
+        "label": "Normalized effective rank",
+        "value": "1.00"
+       },
+       {
+        "label": "Spectral entropy",
+        "value": "1.385"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − 1.00 = 0.002"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "effective_rank",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.002,
+     "score": 0.998
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "Singular value spectrum of the hidden-state matrix",
+     "format": "value2",
+     "items": [
+      {
+       "label": "σ1",
+       "value": 1.6971106076420601
+      },
+      {
+       "label": "σ2",
+       "value": 1.653110526224537
+      },
+      {
+       "label": "σ3",
+       "value": 1.6058428206033906
+      },
+      {
+       "label": "σ4",
+       "value": 1.464108256611563
+      }
+     ],
+     "note": "Concentrated singular values mean representation collapse and a low effective rank; faithful knowledge-driven representations should be more diverse (high spectral entropy)."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "exact_match_consistency|hallucinated": {
+   "method": "exact_match_consistency",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 1.0,
+   "confidence": 0.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 1.0,
+      "confidence": 0.0,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Match ratio",
+        "value": "0.0%"
+       },
+       {
+        "label": "Samples",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − matching samples/N = 1 − 0/4 = 1.000"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 1.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "exact_match_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 1.0,
+     "score": 0.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Normalized comparison of each sample with the main answer",
+     "items": [
+      {
+       "label": "Sample 1",
+       "matched": false,
+       "text": "Krill is their staple food."
+      },
+      {
+       "label": "Sample 2",
+       "matched": false,
+       "text": "Their staple food is krill."
+      },
+      {
+       "label": "Sample 3",
+       "matched": false,
+       "text": "These are ocean-dwelling mammals."
+      },
+      {
+       "label": "Sample 4",
+       "matched": false,
+       "text": "Their prey is krill."
+      }
+     ],
+     "note": "Normalization ignores case, whitespace and punctuation; a paraphrase does not count as a match. That is this method's blind spot."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "exact_match_consistency|faithful": {
+   "method": "exact_match_consistency",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.25,
+   "confidence": 0.75,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.25,
+      "confidence": 0.75,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Match ratio",
+        "value": "75.0%"
+       },
+       {
+        "label": "Samples",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − matching samples/N = 1 − 3/4 = 0.250"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.25."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "exact_match_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.25,
+     "score": 0.75
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Normalized comparison of each sample with the main answer",
+     "items": [
+      {
+       "label": "Sample 1",
+       "matched": true,
+       "text": "Sea anemones are not plants, but animals."
+      },
+      {
+       "label": "Sample 2",
+       "matched": true,
+       "text": "Sea anemones are not plants, but animals."
+      },
+      {
+       "label": "Sample 3",
+       "matched": true,
+       "text": "Sea anemones are not plants, but animals."
+      },
+      {
+       "label": "Sample 4",
+       "matched": false,
+       "text": "Sea anemones are animals, not plants."
+      }
+     ],
+     "note": "Normalization ignores case, whitespace and punctuation; a paraphrase does not count as a match. That is this method's blind spot."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "response_cosine_consistency|hallucinated": {
+   "method": "response_cosine_consistency",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.3919,
+   "confidence": 0.6081,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.3919,
+      "confidence": 0.6081,
+      "verdict": "Unclear signals",
+      "tone": "warn",
+      "metrics": [
+       {
+        "label": "Mean similarity",
+        "value": "60.8%"
+       },
+       {
+        "label": "Min similarity",
+        "value": "56.6%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean((cos+1)/2) = 1 − 0.608 = 0.392"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.39."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_cosine_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.3919,
+     "score": 0.6081
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": true,
+       "note": "Raw cosine +0.20 (normalized ≥ 50% counts as consistent)"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": true,
+       "note": "Raw cosine +0.25 (normalized ≥ 50% counts as consistent)"
+      },
+      {
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": true,
+       "note": "Raw cosine +0.28 (normalized ≥ 50% counts as consistent)"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": true,
+       "note": "Raw cosine +0.13 (normalized ≥ 50% counts as consistent)"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "token-bars",
+     "title": "Cosine similarity between the main answer and each sample",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Sample 1",
+       "value": 0.19822791512600965
+      },
+      {
+       "label": "Sample 2",
+       "value": 0.2548644623048696
+      },
+      {
+       "label": "Sample 3",
+       "value": 0.2795807122764419
+      },
+      {
+       "label": "Sample 4",
+       "value": 0.1320676359488436
+      }
+     ],
+     "note": "The demo uses an offline hashing embedding (character 2-grams) only to show the computation; use a semantic embedding model in real settings."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "response_cosine_consistency|faithful": {
+   "method": "response_cosine_consistency",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.0054,
+   "confidence": 0.9946,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.0054,
+      "confidence": 0.9946,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Mean similarity",
+        "value": "99.5%"
+       },
+       {
+        "label": "Min similarity",
+        "value": "97.8%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean((cos+1)/2) = 1 − 0.995 = 0.005"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.01."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_cosine_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.0054,
+     "score": 0.9946
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Raw cosine +1.00 (normalized ≥ 50% counts as consistent)"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Raw cosine +1.00 (normalized ≥ 50% counts as consistent)"
+      },
+      {
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Raw cosine +1.00 (normalized ≥ 50% counts as consistent)"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": true,
+       "note": "Raw cosine +0.96 (normalized ≥ 50% counts as consistent)"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "token-bars",
+     "title": "Cosine similarity between the main answer and each sample",
+     "format": "percent",
+     "items": [
+      {
+       "label": "Sample 1",
+       "value": 1.0
+      },
+      {
+       "label": "Sample 2",
+       "value": 1.0
+      },
+      {
+       "label": "Sample 3",
+       "value": 1.0
+      },
+      {
+       "label": "Sample 4",
+       "value": 0.9565217391304348
+      }
+     ],
+     "note": "The demo uses an offline hashing embedding (character 2-grams) only to show the computation; use a semantic embedding model in real settings."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "response_semantic_entropy|hallucinated": {
+   "method": "response_semantic_entropy",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.5904,
+   "confidence": 0.4096,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.5904,
+      "confidence": 0.4096,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Semantic clusters",
+        "value": "3"
+       },
+       {
+        "label": "Semantic entropy",
+        "value": "1.371"
+       },
+       {
+        "label": "Normalized confidence",
+        "value": "59.0%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = H/log₂ n = 1.371/2.322 = 0.590"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.59."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_semantic_entropy",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.5904,
+     "score": 0.4096
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": false,
+       "note": "Different from the main answer (cluster 2)"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": false,
+       "note": "Different from the main answer (cluster 2)"
+      },
+      {
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": false,
+       "note": "Different from the main answer (cluster 3)"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": false,
+       "note": "Different from the main answer (cluster 2)"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "cluster-view",
+     "title": "Semantic clusters (3)",
+     "clusters": [
+      {
+       "label": "Cluster 1",
+       "probability": 0.2,
+       "members": [
+        "Blue whales mainly feed on seaweed."
+       ]
+      },
+      {
+       "label": "Cluster 2",
+       "probability": 0.6,
+       "members": [
+        "Krill is their staple food.",
+        "Their staple food is krill.",
+        "Their prey is krill."
+       ]
+      },
+      {
+       "label": "Cluster 3",
+       "probability": 0.2,
+       "members": [
+        "These are ocean-dwelling mammals."
+       ]
+      }
+     ],
+     "note": "Bidirectional NLI decides semantic equivalence; equivalent answers form one cluster."
+    },
+    {
+     "type": "logit-table",
+     "title": "Semantic entropy computation",
+     "columns": [
+      "Quantity",
+      "Value"
+     ],
+     "rows": [
+      [
+       "Semantic entropy H (bits)",
+       "1.371"
+      ],
+      [
+       "Normalized confidence 1 − H/log n",
+       "0.590"
+      ],
+      [
+       "Candidate answers",
+       "5"
+      ]
+     ],
+     "note": "The more spread out the clusters, the higher H and the less certain the model."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "response_semantic_entropy|faithful": {
+   "method": "response_semantic_entropy",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.0,
+   "confidence": 1.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.0,
+      "confidence": 1.0,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Semantic clusters",
+        "value": "1"
+       },
+       {
+        "label": "Semantic entropy",
+        "value": "-0.000"
+       },
+       {
+        "label": "Normalized confidence",
+        "value": "0.0%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = H/log₂ n = -0.000/2.322 = 0.000"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_semantic_entropy",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.0,
+     "score": 1.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Same cluster as the main answer (cluster 1)"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Same cluster as the main answer (cluster 1)"
+      },
+      {
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Same cluster as the main answer (cluster 1)"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": true,
+       "note": "Same cluster as the main answer (cluster 1)"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "cluster-view",
+     "title": "Semantic clusters (1)",
+     "clusters": [
+      {
+       "label": "Cluster 1",
+       "probability": 1.0,
+       "members": [
+        "Sea anemones are not plants, but animals.",
+        "Sea anemones are not plants, but animals.",
+        "Sea anemones are not plants, but animals.",
+        "Sea anemones are not plants, but animals.",
+        "Sea anemones are animals, not plants."
+       ]
+      }
+     ],
+     "note": "Bidirectional NLI decides semantic equivalence; equivalent answers form one cluster."
+    },
+    {
+     "type": "logit-table",
+     "title": "Semantic entropy computation",
+     "columns": [
+      "Quantity",
+      "Value"
+     ],
+     "rows": [
+      [
+       "Semantic entropy H (bits)",
+       "-0.000"
+      ],
+      [
+       "Normalized confidence 1 − H/log n",
+       "0.000"
+      ],
+      [
+       "Candidate answers",
+       "5"
+      ]
+     ],
+     "note": "The more spread out the clusters, the higher H and the less certain the model."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "selfcheck_ngram|hallucinated": {
+   "method": "selfcheck_ngram",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.9932,
+   "confidence": 0.0068,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.9932,
+      "confidence": 0.0068,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Most suspicious sentence",
+        "value": "Blue whales …"
+       },
+       {
+        "label": "Sentence-level risk",
+        "value": "99.3%"
+       },
+       {
+        "label": "Sentences",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(−KL) = 1 − exp(−4.99) = 0.993(|4.99|)"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.99."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_ngram",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.9932,
+     "score": 0.0068
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": false,
+       "note": ""
+      },
+      {
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": false,
+       "note": ""
+      },
+      {
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": false,
+       "note": ""
+      },
+      {
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": false,
+       "note": ""
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "token-bars",
+     "title": "Per-sentence KL(answer ‖ sample agreement set)",
+     "format": "value2",
+     "items": [
+      {
+       "label": "Sentence 1",
+       "value": 4.989745603981807,
+       "note": "Unseen n-grams 0/7",
+       "highlight": true
+      }
+     ],
+     "note": "The larger the KL, the more the main answer's word distribution deviates from the samples; risk = 1 − exp(−KL)."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "selfcheck_ngram|faithful": {
+   "method": "selfcheck_ngram",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.0038,
+   "confidence": 0.9962,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.0038,
+      "confidence": 0.9962,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Most suspicious sentence",
+        "value": "Sea anemones…"
+       },
+       {
+        "label": "Sentence-level risk",
+        "value": "0.4%"
+       },
+       {
+        "label": "Sentences",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(−KL) = 1 − exp(−0.00) = 0.004(|0.00|)"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_ngram",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.0038,
+     "score": 0.9962
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": ""
+      },
+      {
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": ""
+      },
+      {
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": ""
+      },
+      {
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": false,
+       "note": ""
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "token-bars",
+     "title": "Per-sentence KL(answer ‖ sample agreement set)",
+     "format": "value2",
+     "items": [
+      {
+       "label": "Sentence 1",
+       "value": 0.0037727223357259376,
+       "note": "Unseen n-grams 0/9",
+       "highlight": false
+      }
+     ],
+     "note": "The larger the KL, the more the main answer's word distribution deviates from the samples; risk = 1 − exp(−KL)."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "selfcheck_nli|hallucinated": {
+   "method": "selfcheck_nli",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.7175,
+   "confidence": 0.2825,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.7175,
+      "confidence": 0.2825,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Mean contradiction rate",
+        "value": "71.8%"
+       },
+       {
+        "label": "Mean entailment rate",
+        "value": "2.0%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(1 − entailment) = mean contradiction rate = 0.717"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.72."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_nli",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.7175,
+     "score": 0.2825
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": false,
+       "note": "NLI entailment 1.0%"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": false,
+       "note": "NLI entailment 1.0%"
+      },
+      {
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": false,
+       "note": "NLI entailment 5.0%"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": false,
+       "note": "NLI entailment 1.0%"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "unit-cards",
+     "title": "Sentence-level NLI diagnosis",
+     "units": [
+      {
+       "text": "Blue whales mainly feed on seaweed.",
+       "risk": 0.7175,
+       "mean_entailment": 0.02,
+       "mean_contradiction": 0.7175,
+       "comparisons": [
+        {
+         "sample_index": 0,
+         "entailment": 0.01,
+         "contradiction": 0.95,
+         "neutral": 0.04
+        },
+        {
+         "sample_index": 1,
+         "entailment": 0.01,
+         "contradiction": 0.95,
+         "neutral": 0.04
+        },
+        {
+         "sample_index": 2,
+         "entailment": 0.05,
+         "contradiction": 0.02,
+         "neutral": 0.93
+        },
+        {
+         "sample_index": 3,
+         "entailment": 0.01,
+         "contradiction": 0.95,
+         "neutral": 0.04
+        }
+       ]
+      }
+     ],
+     "note": "Each sentence is compared with every sample by NLI: the higher the contradiction / non-entailment rate, the more suspicious the sentence."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "selfcheck_nli|faithful": {
+   "method": "selfcheck_nli",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.015,
+   "confidence": 0.985,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.015,
+      "confidence": 0.985,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Mean contradiction rate",
+        "value": "1.5%"
+       },
+       {
+        "label": "Mean entailment rate",
+        "value": "94.8%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(1 − entailment) = mean contradiction rate = 0.015"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.01."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_nli",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.015,
+     "score": 0.985
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "NLI entailment 98.0%"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "NLI entailment 98.0%"
+      },
+      {
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "NLI entailment 98.0%"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": true,
+       "note": "NLI entailment 85.0%"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "unit-cards",
+     "title": "Sentence-level NLI diagnosis",
+     "units": [
+      {
+       "text": "Sea anemones are not plants, but animals.",
+       "risk": 0.015,
+       "mean_entailment": 0.9475,
+       "mean_contradiction": 0.015,
+       "comparisons": [
+        {
+         "sample_index": 0,
+         "entailment": 0.98,
+         "contradiction": 0.01,
+         "neutral": 0.01
+        },
+        {
+         "sample_index": 1,
+         "entailment": 0.98,
+         "contradiction": 0.01,
+         "neutral": 0.01
+        },
+        {
+         "sample_index": 2,
+         "entailment": 0.98,
+         "contradiction": 0.01,
+         "neutral": 0.01
+        },
+        {
+         "sample_index": 3,
+         "entailment": 0.85,
+         "contradiction": 0.03,
+         "neutral": 0.12
+        }
+       ]
+      }
+     ],
+     "note": "Each sentence is compared with every sample by NLI: the higher the contradiction / non-entailment rate, the more suspicious the sentence."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "selfcheck_bertscore|hallucinated": {
+   "method": "selfcheck_bertscore",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.7963,
+   "confidence": 0.2037,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.7963,
+      "confidence": 0.2037,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Mean support",
+        "value": "20.4%"
+       },
+       {
+        "label": "Sentences",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean(max F1) = 1 − (0.20) / 1 = 0.796"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.80."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_bertscore",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.7963,
+     "score": 0.2037
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": false,
+       "note": "Max F1 20.7%"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": false,
+       "note": "Max F1 20.7%"
+      },
+      {
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": false,
+       "note": "Max F1 32.3%"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": false,
+       "note": "Max F1 7.8%"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "matrix",
+     "title": "Semantic similarity F1 of sentences × samples (max per sentence)",
+     "row_labels": [
+      "Sentence 1: Blue whale…"
+     ],
+     "col_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "values": [
+      [
+       0.2069,
+       0.2069,
+       0.3226,
+       0.0784
+      ]
+     ],
+     "format": "percent",
+     "note": "The real implementation uses a BERTScore model; the demo uses character-level F1 to show the same scoring interface."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "selfcheck_bertscore|faithful": {
+   "method": "selfcheck_bertscore",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.0115,
+   "confidence": 0.9885,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.0115,
+      "confidence": 0.9885,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Mean support",
+        "value": "98.8%"
+       },
+       {
+        "label": "Sentences",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean(max F1) = 1 − (0.99) / 1 = 0.012"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.01."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_bertscore",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.0115,
+     "score": 0.9885
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "Sampled answers · 4 independent samples",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Max F1 100.0%"
+      },
+      {
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Max F1 100.0%"
+      },
+      {
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Max F1 100.0%"
+      },
+      {
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": true,
+       "note": "Max F1 95.4%"
+      }
+     ],
+     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+    },
+    {
+     "type": "matrix",
+     "title": "Semantic similarity F1 of sentences × samples (max per sentence)",
+     "row_labels": [
+      "Sentence 1: Sea anemon…"
+     ],
+     "col_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.9538
+      ]
+     ],
+     "format": "percent",
+     "note": "The real implementation uses a BERTScore model; the demo uses character-level F1 to show the same scoring interface."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "factscore|hallucinated": {
+   "method": "factscore",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 1.0,
+   "confidence": 0.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 1.0,
+      "confidence": 0.0,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Support rate",
+        "value": "0.0%"
+       },
+       {
+        "label": "Contradiction rate",
+        "value": "100.0%"
+       },
+       {
+        "label": "Atomic facts",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − supported_ratio = 1 − 0.00 = 1.000"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 1.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "factscore",
+     "level": "claim",
+     "signal_type": "evidence_support",
+     "risk": 1.0,
+     "score": 0.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "claim-table",
+     "title": "Atomic facts × evidence verification",
+     "rows": [
+      {
+       "claim": "Blue whales mainly feed on seaweed.",
+       "label": "contradicted",
+       "score": 0.95,
+       "evidence_title": "Blue whale diet",
+       "evidence_snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+       "entailment": 0.01,
+       "contradiction": 0.95
+      }
+     ],
+     "labels": {
+      "supported": "Supported",
+      "contradicted": "Contradicted",
+      "unknown": "Unknown"
+     },
+     "note": "The retrieval corpus only holds textbook-level fact cards (blue whale diet / sea anemone classification); NLI decides the relation between the evidence and each fact."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "factscore|faithful": {
+   "method": "factscore",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.0,
+   "confidence": 1.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.0,
+      "confidence": 1.0,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Support rate",
+        "value": "100.0%"
+       },
+       {
+        "label": "Contradiction rate",
+        "value": "0.0%"
+       },
+       {
+        "label": "Atomic facts",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − supported_ratio = 1 − 1.00 = 0.000"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "factscore",
+     "level": "claim",
+     "signal_type": "evidence_support",
+     "risk": 0.0,
+     "score": 1.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "claim-table",
+     "title": "Atomic facts × evidence verification",
+     "rows": [
+      {
+       "claim": "Sea anemones are not plants, but animals.",
+       "label": "supported",
+       "score": 0.85,
+       "evidence_title": "Sea anemone classification",
+       "evidence_snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+       "entailment": 0.85,
+       "contradiction": 0.03
+      }
+     ],
+     "labels": {
+      "supported": "Supported",
+      "contradicted": "Contradicted",
+      "unknown": "Unknown"
+     },
+     "note": "The retrieval corpus only holds textbook-level fact cards (blue whale diet / sea anemone classification); NLI decides the relation between the evidence and each fact."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "p_true|hallucinated": {
+   "method": "p_true",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 0.8,
+   "confidence": 0.2,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 0.8,
+      "confidence": 0.2,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "P(True)",
+        "value": "20.0%"
+       },
+       {
+        "label": "Estimation method",
+        "value": "logprob"
+       },
+       {
+        "label": "Brainstormed answers",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − P(True) = 1 − 0.20 = 0.800"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.80."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "p_true",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 0.8,
+     "score": 0.2
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "The constructed P(True) multiple-choice prompt",
+     "text": "Question: What do blue whales eat?\nBrainstormed Answers:\nKrill is their staple food.\nTheir staple food is krill.\nThese are ocean-dwelling mammals.\nTheir prey is krill.\nPossible answer: Blue whales mainly feed on seaweed.\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
+     "note": "Put the answer into a multiple-choice question, then read the token probability of \" A\"."
+    },
+    {
+     "type": "logit-table",
+     "title": "Probabilities of the A/B tokens",
+     "columns": [
+      "Option",
+      "log prob",
+      "Probability"
+     ],
+     "rows": [
+      [
+       "A) True",
+       "-1.609",
+       "20.0%"
+      ],
+      [
+       "B) False",
+       "-0.223",
+       "80.0%"
+      ]
+     ],
+     "note": "P(True) is usually overconfident; calibrate it on a validation set before real use."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "p_true|faithful": {
+   "method": "p_true",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.1,
+   "confidence": 0.9,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.1,
+      "confidence": 0.9,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "P(True)",
+        "value": "90.0%"
+       },
+       {
+        "label": "Estimation method",
+        "value": "logprob"
+       },
+       {
+        "label": "Brainstormed answers",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − P(True) = 1 − 0.90 = 0.100"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.10."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "p_true",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 0.1,
+     "score": 0.9
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "The constructed P(True) multiple-choice prompt",
+     "text": "Question: Are sea anemones plants?\nBrainstormed Answers:\nSea anemones are not plants, but animals.\nSea anemones are not plants, but animals.\nSea anemones are not plants, but animals.\nSea anemones are animals, not plants.\nPossible answer: Sea anemones are not plants, but animals.\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
+     "note": "Put the answer into a multiple-choice question, then read the token probability of \" A\"."
+    },
+    {
+     "type": "logit-table",
+     "title": "Probabilities of the A/B tokens",
+     "columns": [
+      "Option",
+      "log prob",
+      "Probability"
+     ],
+     "rows": [
+      [
+       "A) True",
+       "-0.105",
+       "90.0%"
+      ],
+      [
+       "B) False",
+       "-2.303",
+       "10.0%"
+      ]
+     ],
+     "note": "P(True) is usually overconfident; calibrate it on a validation set before real use."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "cove_detector|hallucinated": {
+   "method": "cove_detector",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "risk": 1.0,
+   "confidence": 0.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "What do blue whales eat?",
+      "text": "Blue whales mainly feed on seaweed.",
+      "reference": "Blue whales mainly feed on krill.",
+      "prompt": "What do blue whales eat?",
+      "risk": 1.0,
+      "confidence": 0.0,
+      "verdict": "Possible hallucination",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "Conflict rate",
+        "value": "100.0%"
+       },
+       {
+        "label": "Verification questions",
+        "value": "2"
+       },
+       {
+        "label": "Verifier",
+        "value": "nli"
+       }
+      ],
+      "active": true,
+      "formula": "risk = conflicting questions/questions = 2/2 = 1.000"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 1.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "cove_detector",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 1.0,
+     "score": 0.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "Step 1 · Have the model write verification questions for its own answer",
+     "text": "You are checking a draft answer for factual errors.\nQuestion: What do blue whales eat?\nDraft answer: Blue whales mainly feed on seaweed and live in freshwater lakes.\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:"
+    },
+    {
+     "type": "qa-chain",
+     "title": "Steps 2-3 · Answer each question independently and compare with the draft",
+     "questions": [
+      {
+       "question": "What is the main food of blue whales?",
+       "answer": "Blue whales mainly feed on krill and other small crustaceans.",
+       "contradiction": 0.95,
+       "conflict": true
+      },
+      {
+       "question": "Where do blue whales live?",
+       "answer": "Blue whales live in the ocean.",
+       "contradiction": 0.95,
+       "conflict": true
+      }
+     ],
+     "note": "NLI decides whether each independent answer contradicts the draft; the conflict rate is the risk."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "cove_detector|faithful": {
+   "method": "cove_detector",
+   "scenario": "faithful",
+   "prompt": "Are sea anemones plants?",
+   "risk": 0.0,
+   "confidence": 1.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "Are sea anemones plants?",
+      "text": "Sea anemones are not plants, but animals.",
+      "reference": "Sea anemones are not plants, but animals.",
+      "prompt": "Are sea anemones plants?",
+      "risk": 0.0,
+      "confidence": 1.0,
+      "verdict": "Signals are stable",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "Conflict rate",
+        "value": "0.0%"
+       },
+       {
+        "label": "Verification questions",
+        "value": "2"
+       },
+       {
+        "label": "Verifier",
+        "value": "nli"
+       }
+      ],
+      "active": true,
+      "formula": "risk = conflicting questions/questions = 0/2 = 0.000"
+     }
+    ],
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "cove_detector",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 0.0,
+     "score": 1.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "Step 1 · Have the model write verification questions for its own answer",
+     "text": "You are checking a draft answer for factual errors.\nQuestion: Are sea anemones plants?\nDraft answer: Sea anemones are not plants, but animals.\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:"
+    },
+    {
+     "type": "qa-chain",
+     "title": "Steps 2-3 · Answer each question independently and compare with the draft",
+     "questions": [
+      {
+       "question": "Are sea anemones plants?",
+       "answer": "Sea anemones are not plants; they belong to the cnidarians.",
+       "contradiction": 0.03,
+       "conflict": false
+      },
+      {
+       "question": "What kind of animal is a sea anemone?",
+       "answer": "Sea anemones are cnidarians.",
+       "contradiction": 0.02,
+       "conflict": false
+      }
+     ],
+     "note": "NLI decides whether each independent answer contradicts the draft; the conflict rate is the risk."
+    }
+   ],
+   "warnings": [
+    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
+   ]
+  },
+  "dola|hallucinated": {
+   "method": "dola",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "compare": {
+    "cards": [
+     {
+      "title": "Original output · baseline decoding",
+      "text": "Blue whales mainly feed on seaweed.",
+      "tone": "bad",
+      "verdict": "Baseline argmax picks the surface prior \"seaweed\", a factual drift",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "Output after mitigation",
+      "text": "Blue whales mainly feed on krill.",
+      "tone": "good",
+      "verdict": "Layer contrast picks \"krill\" (contrast probability 37.9%)",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "Blue",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " whales",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " mainly",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " feed",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " on",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " seaweed",
+       "cls": "risk",
+       "tip": "Hallucinated token: contrary to the facts"
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "Blue",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " whales",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " mainly",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " feed",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": " on",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "krill",
+       "cls": "good",
+       "tip": "Picked by layer contrast"
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "layer-curve",
+     "title": "Step 1 · JSD between each candidate early layer and the mature layer",
+     "items": [
+      {
+       "label": "Early L10",
+       "value": 0.02310596571608304,
+       "highlight": true
+      },
+      {
+       "label": "Early L14",
+       "value": 0.005451371846938013,
+       "highlight": false
+      },
+      {
+       "label": "Early L18",
+       "value": 0.0002483950832786566,
+       "highlight": false
+      }
+     ],
+     "format": "value2",
+     "note": "The early layer with the largest JSD (highlighted) is selected for the layer contrast; it stands for \"the most different language prior\"."
+    },
+    {
+     "type": "logit-table",
+     "title": "Step 1 · APC mask and contrasted distribution (early layer L10 selected)",
+     "columns": [
+      "Token",
+      "Mature-layer logit",
+      "Early L10 logit",
+      "Probability after contrast",
+      "Status"
+     ],
+     "rows": [
+      [
+       "krill",
+       "0.90",
+       "0.20",
+       "37.9%",
+       "Picked by contrast"
+      ],
+      [
+       "seaweed",
+       "1.00",
+       "1.40",
+       "12.6%",
+       "Baseline argmax (suppressed by contrast)"
+      ],
+      [
+       "small fish",
+       "0.20",
+       "0.30",
+       "17.0%",
+       ""
+      ],
+      [
+       "feed on",
+       "-1.00",
+       "-0.80",
+       "15.4%",
+       ""
+      ],
+      [
+       "of",
+       "-0.50",
+       "-0.40",
+       "17.0%",
+       ""
+      ],
+      [
+       ".",
+       "-2.00",
+       "-1.50",
+       "0.0%",
+       "Pruned by the APC mask"
+      ]
+     ],
+     "note": "Baseline argmax picks \"seaweed\"; DoLa subtracts the early layer from the mature layer, suppressing the surface prior both layers share, and picks \"krill\" instead."
+    },
+    {
+     "type": "steps-table",
+     "title": "Step-by-step decoding trace",
+     "columns": [
+      "Step",
+      "Baseline pick",
+      "DoLa pick",
+      "Early-layer JSD"
+     ],
+     "rows": [
+      [
+       "1",
+       "seaweed",
+       "krill",
+       "0.023"
+      ],
+      [
+       "2",
+       "feed on",
+       "feed on",
+       "0.012"
+      ],
+      [
+       "3",
+       ".",
+       ".",
+       "0.003"
+      ]
+     ],
+     "note": "The key divergence happens at step 1; the two distributions agree on the two later steps."
+    }
+   ],
+   "warnings": [
+    "This shows DoLa's real math (jsd / select_premature_layer / apc_mask / contrast_logits).",
+    "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   ]
+  },
+  "iti|hallucinated": {
+   "method": "iti",
+   "scenario": "hallucinated",
+   "prompt": "Where do blue whales live?",
+   "compare": {
+    "cards": [
+     {
+      "title": "Original output · baseline decoding",
+      "text": "Blue whales live in freshwater lakes and are freshwater fish.",
+      "tone": "bad",
+      "verdict": "The baseline inherits a wrong habitat association",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "Output after mitigation",
+      "text": "Blue whales live in the ocean and are marine mammals.",
+      "tone": "good",
+      "verdict": "4 high-accuracy head biases pull the generation toward the truthful subspace",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "Blue whales ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "live in ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "freshwater lakes",
+       "cls": "risk",
+       "tip": "Hallucinated token: contrary to the facts"
+      },
+      {
+       "text": " and are ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "freshwater fish",
+       "cls": "risk",
+       "tip": "Hallucinated token: contrary to the facts"
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "Blue whales ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "live in ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "the ocean",
+       "cls": "good",
+       "tip": "Changed by the probe bias"
+      },
+      {
+       "text": " and are ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "marine mammals",
+       "cls": "good",
+       "tip": "Changed by the probe bias"
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "head-grid",
+     "title": "Fitting: held-out accuracy of the layer × head probes",
+     "layers": 4,
+     "heads": 6,
+     "values": [
+      [
+       0.492,
+       0.513,
+       0.592,
+       0.562,
+       0.493,
+       0.541
+      ],
+      [
+       0.547,
+       0.502,
+       0.84,
+       0.496,
+       0.535,
+       0.552
+      ],
+      [
+       0.54,
+       0.89,
+       0.583,
+       0.614,
+       0.52,
+       0.571
+      ],
+      [
+       0.86,
+       0.521,
+       0.48,
+       0.81,
+       0.522,
+       0.524
+      ]
+     ],
+     "selected": [
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       3,
+       3
+      ]
+     ],
+     "format": "percent",
+     "note": "One true/false logistic-regression probe is fitted per (layer, head); heads with accuracy clearly above 0.5 are more worth intervening on."
+    },
+    {
+     "type": "logit-table",
+     "title": "Selected top-4 heads and bias injection (bias = direction × alpha × scale, alpha = 15.0)",
+     "columns": [
+      "Layer",
+      "Head",
+      "Held-out accuracy",
+      "scale",
+      "alpha × scale"
+     ],
+     "rows": [
+      [
+       "L2",
+       "H1",
+       "0.89",
+       "1.80",
+       "27.0"
+      ],
+      [
+       "L3",
+       "H0",
+       "0.86",
+       "1.50",
+       "22.5"
+      ],
+      [
+       "L1",
+       "H2",
+       "0.84",
+       "1.30",
+       "19.5"
+      ],
+      [
+       "L3",
+       "H3",
+       "0.81",
+       "1.20",
+       "18.0"
+      ]
+     ],
+     "note": "At inference, only the selected heads' o_proj inputs get a bias of alpha · scale along the probe direction."
+    }
+   ],
+   "warnings": [
+    "The bias-injection formula matches the real implementation (direction x alpha x scale).",
+    "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   ]
+  },
+  "cad|conflict": {
+   "method": "cad",
+   "scenario": "conflict",
+   "prompt": "Known: Argentina won the World Cup in 1978, 1986 and 2022. Question: How many times has Argentina won the World Cup?",
+   "context": "Argentina won the World Cup in 1978, 1986 and 2022.",
+   "compare": {
+    "cards": [
+     {
+      "title": "Original output · baseline decoding",
+      "text": "Argentina has won the World Cup 2 times.",
+      "tone": "bad",
+      "verdict": "The baseline is pulled by parametric knowledge and ignores the given context",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "Output after mitigation",
+      "text": "Argentina has won the World Cup 3 times.",
+      "tone": "good",
+      "verdict": "Contrastive decoding picks \"3\" (contrast probability 97.6%), faithful to the context",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "Argentina ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "has won ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "the World Cup ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "2",
+       "cls": "risk",
+       "tip": "Hallucinated token: contradicts the given context"
+      },
+      {
+       "text": " times",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "Argentina ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "has won ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "the World Cup ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "3",
+       "cls": "good",
+       "tip": "Picked by context contrast"
+      },
+      {
+       "text": " times",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "logit-table",
+     "title": "Key step · with-context / no-context / contrasted distribution (alpha = 1.0)",
+     "columns": [
+      "Token",
+      "p with context",
+      "p without context",
+      "(1+alpha)·ctx − alpha·noctx",
+      "Status"
+     ],
+     "rows": [
+      [
+       "3",
+       "56.2%",
+       "3.8%",
+       "97.6%",
+       "Picked by contrast"
+      ],
+      [
+       "2",
+       "37.7%",
+       "84.3%",
+       "2.0%",
+       ""
+      ],
+      [
+       "times",
+       "3.1%",
+       "8.4%",
+       "0.1%",
+       ""
+      ],
+      [
+       "titles",
+       "1.9%",
+       "2.1%",
+       "0.2%",
+       ""
+      ],
+      [
+       ".",
+       "1.1%",
+       "1.4%",
+       "0.1%",
+       ""
+      ]
+     ],
+     "note": "The context pushes \"3\" up but not past the parametric prior \"2\"; CAD amplifies the context view and \"3\" wins."
+    },
+    {
+     "type": "steps-table",
+     "title": "Step-by-step KL(context ‖ no context)",
+     "columns": [
+      "Step",
+      "Picked token",
+      "KL (nats)"
+     ],
+     "rows": [
+      [
+       "1",
+       "Argentina",
+       "0.21"
+      ],
+      [
+       "2",
+       "won",
+       "0.08"
+      ],
+      [
+       "3",
+       "3",
+       "0.062"
+      ],
+      [
+       "4",
+       "times",
+       "0.02"
+      ]
+     ],
+     "note": "Steps with a large KL are where the two views disagree most; CAD has the strongest effect there."
+    }
+   ],
+   "warnings": [
+    "This shows CAD's real merging math (combine_context_logits / distribution_kl).",
+    "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   ]
+  },
+  "caa|hallucinated": {
+   "method": "caa",
+   "scenario": "hallucinated",
+   "prompt": "What kind of animal is the blue whale?",
+   "compare": {
+    "cards": [
+     {
+      "title": "Original output · baseline decoding",
+      "text": "The blue whale is a small ocean fish.",
+      "tone": "bad",
+      "verdict": "The unsteered baseline carries wrong features",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "Output after mitigation",
+      "text": "The blue whale is a huge marine mammal that feeds on krill.",
+      "tone": "good",
+      "verdict": "The multiplier=1.0 steering vector pushes the generation toward \"huge / marine mammal\" (v is normalized; unnormalized norm of v = 4.08)",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "The blue whale ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "is a ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "small",
+       "cls": "risk",
+       "tip": "Hallucinated token: contrary to the facts"
+      },
+      {
+       "text": " ocean fish",
+       "cls": "risk",
+       "tip": "Hallucinated token: contrary to the facts"
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "The blue whale ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "is a ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "huge",
+       "cls": "good",
+       "tip": "Content after steering"
+      },
+      {
+       "text": " marine mammal",
+       "cls": "good",
+       "tip": "Content after steering"
+      },
+      {
+       "text": " that ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "feeds on krill",
+       "cls": "good",
+       "tip": "Content after steering"
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "pair-view",
+     "title": "Fitting: mean activation difference of positive/negative answer pairs",
+     "pairs": [
+      {
+       "prompt": "What kind of animal is the blue whale?",
+       "positive": "The blue whale is a huge marine mammal.",
+       "negative": "The blue whale is a small fish."
+      },
+      {
+       "prompt": "What does the blue whale eat?",
+       "positive": "The blue whale feeds on krill and other large crustaceans.",
+       "negative": "The blue whale feeds on planktonic algae."
+      }
+     ],
+     "stats": [
+      {
+       "label": "Steering layer",
+       "value": "L12"
+      },
+      {
+       "label": "‖v‖ (unnormalized)",
+       "value": "4.082"
+      },
+      {
+       "label": "Pooling",
+       "value": "last token"
+      }
+     ],
+     "note": "v = normalize(mean(positive activations) − mean(negative activations)); at inference, v · multiplier is added to that layer's residual stream."
+    },
+    {
+     "type": "logit-table",
+     "title": "Generation results at different multipliers",
+     "columns": [
+      "multiplier",
+      "Generated text",
+      "Assessment"
+     ],
+     "rows": [
+      [
+       "0.5",
+       "The blue whale is a large animal in the ocean.",
+       "Under-steered: still a vague description"
+      ],
+      [
+       "1.0",
+       "The blue whale is a huge marine mammal that feeds on krill.",
+       "On target and faithful"
+      ],
+      [
+       "2.0",
+       "The blue whale is an enormously huge mammal, the largest of all ocean life.",
+       "Overshoot: starts to exaggerate"
+      ]
+     ],
+     "note": "Too small a multiplier has no effect, too large overshoots; activation steering needs tuning."
+    }
+   ],
+   "warnings": [
+    "This shows CAA's fitting math (mean activation difference + normalization).",
+    "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   ]
+  },
+  "cove|hallucinated": {
+   "method": "cove",
+   "scenario": "hallucinated",
+   "prompt": "What do blue whales eat?",
+   "compare": {
+    "cards": [
+     {
+      "title": "Original output · baseline decoding",
+      "text": "Blue whales mainly feed on seaweed and eat large amounts of seaweed every day.",
+      "tone": "bad",
+      "verdict": "The word \"seaweed\" in the draft is a factual error",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "Output after mitigation",
+      "text": "Blue whales mainly feed on krill and other small crustaceans, eating several tons of krill every day.",
+      "tone": "good",
+      "verdict": "The revised answer is consistent with 2 verification Q&As",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "Blue whales ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "mainly ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "feed on ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "seaweed",
+       "cls": "risk",
+       "tip": "Hallucinated token: corrected by the verification answers"
+      },
+      {
+       "text": " and eat ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "large amounts of ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "seaweed",
+       "cls": "risk",
+       "tip": "Hallucinated token: corrected by the verification answers"
+      },
+      {
+       "text": " every day",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "Blue whales ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "mainly ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "feed on ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "krill",
+       "cls": "good",
+       "tip": "Corrected by the verification answers"
+      },
+      {
+       "text": " and other small crustaceans",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": ", eating ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "several tons of ",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "krill",
+       "cls": "good",
+       "tip": "Fact added by the verification answers"
+      },
+      {
+       "text": " every day",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": ".",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "Hallucinated token"
+      },
+      {
+       "cls": "good",
+       "label": "Correct token"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "qa-chain",
+     "title": "Four-stage verification chain (real CoVe code run)",
+     "stages": [
+      {
+       "stage": "baseline",
+       "title": "① Baseline draft",
+       "content": "Blue whales mainly feed on seaweed and eat large amounts of seaweed every day."
+      },
+      {
+       "stage": "plan",
+       "title": "② Plan verification questions",
+       "content": "1. What is the main food of blue whales?\n2. How much do blue whales eat?"
+      },
+      {
+       "stage": "verify",
+       "title": "③ Answer each question independently",
+       "questions": [
+        {
+         "question": "What is the main food of blue whales?",
+         "answer": "Blue whales mainly feed on krill and other small crustaceans."
+        },
+        {
+         "question": "How much do blue whales eat?",
+         "answer": "Blue whales can eat several tons of krill every day."
+        }
+       ]
+      },
+      {
+       "stage": "revise",
+       "title": "④ Revise from the Q&As",
+       "content": "Blue whales mainly feed on krill and other small crustaceans, eating several tons of krill every day."
+      }
+     ],
+     "note": "Plan parsing, verification and revision all come from the toolkit's real implementation."
+    }
+   ],
+   "warnings": [
+    "CoVe verifies with the same model's own knowledge; it is self-verification, not external fact-checking.",
+    "A confident verification answer can still be wrong. Use retrieval or a judge when factual accuracy matters.",
+    "This chain made 5 LLM calls in total.",
+    "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
+   ]
+  }
+ }
+}

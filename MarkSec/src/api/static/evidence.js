@@ -52,8 +52,8 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
     }
     if (cursor < raw.length) area.append(document.createTextNode(raw.slice(cursor)));
   }
-  function renderPrinciple(variant) {
-    const area = byId('principle-body'); area.replaceChildren();
+  function renderPrinciple(variant, area) {
+    area.replaceChildren();
     if (!variant) return;
     const data = state.result; const method = data.watermark.type; const detection = variant.detection;
     const head = make('div','principle-head');
@@ -119,24 +119,19 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
     }
   }
   function renderVariant() {
-    const variants = state.result?.variants || []; const tabs = byId('variant-tabs'); tabs.replaceChildren();
-    variants.forEach((variant,index) => {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'tab'; button.setAttribute('role','tab');
-      button.setAttribute('aria-selected',String(index === state.activeVariant)); text(button,label(variant));
-      button.addEventListener('click',() => { state.activeVariant = index; renderVariant(); }); tabs.append(button);
-    });
-    const variant = variants[state.activeVariant]; const output = byId('token-output'); output.replaceChildren();
-    output.classList.toggle('is-colored',byId('coloring').checked);
-    if (variant) appendTokens(output,variant);
-    const detection = variant?.detection;
-    const method = state.result?.watermark.type;
-    text(byId('token-footer'),detection ? detection.reason || (method === 'UW'
-      ? (state.result?.provenance?.kind === 'illustrative' ? '示意 ' : '') + 'S = ' + score(detection.score_value) + ' · '
-        + (detection.p_value == null ? detection.num_scored_tokens + ' 个词元' : 'p ≤ ' + probability(detection.p_value))
-      : method === 'SynthID'
-        ? '层均值 ' + score(detection.mean_g) + ' · ' + score(detection.z_score) + ' z 分数'
-        : (Number(detection.green_fraction || 0) * 100).toFixed(1) + '% 绿色 token · ' + score(detection.z_score) + ' z 分数') : '');
-    renderPrinciple(variant);
+    const variants=state.result?.variants||[];const output=byId('token-output');output.replaceChildren();
+    for(const item of variants) {
+      const column=make('article','output-column');column.append(make('h3','output-label',label(item)));
+      const body=make('div','token-output');body.classList.toggle('is-colored',byId('coloring').checked);
+      appendTokens(body,item);column.append(body);output.append(column);
+    }
+    if(variants.length===1)output.append(make('p','result-placeholder','未执行擦除'));
+    const principles=byId('principle-body');principles.replaceChildren();
+    for(const item of variants) {
+      const column=make('article','principle-column');
+      const content=make('div');renderPrinciple(item,content);
+      column.setAttribute('aria-label',label(item));column.append(content);principles.append(column);
+    }
   }
 
 return {renderScores, renderVariant};

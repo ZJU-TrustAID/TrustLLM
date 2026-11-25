@@ -18,7 +18,7 @@ from worker_lifecycle import spawn_worker, terminate_worker
 
 
 @pytest.fixture(params=["serve.server", "toolkit_server"])
-def api(request, tmp_path, monkeypatch):
+def api(request, tmp_path, monkeypatch, install_corpus):
     module = importlib.import_module(request.param)
     toolkit = tmp_path / "toolkit"
     toolkit.mkdir()
@@ -29,7 +29,8 @@ def api(request, tmp_path, monkeypatch):
     monkeypatch.setattr(module, "JOBS", {})
     monkeypatch.setattr(module, "STOPPING", threading.Event())
     base = toolkit / "base.json"
-    base.write_text(json.dumps({"audit": {"fpr": 0.05}, "model": {}, "methods": {}}))
+    base.write_text(json.dumps({"audit": {"fpr": 0.05}, "model": {}, "methods": {},
+                                "dataset": install_corpus(toolkit)}))
     monkeypatch.setattr(module, "BASE_CONFIG", base)
     monkeypatch.setattr(module, "RADIO_CONFIG", base)
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), module.Handler)

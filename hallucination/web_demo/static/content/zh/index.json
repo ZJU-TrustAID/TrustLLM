@@ -1,0 +1,13 @@
+{
+ "language": "zh",
+ "files": {
+  "demo": "demo.json",
+  "catalog": "catalog.json",
+  "scenarios": "scenarios.json",
+  "fixtures": "fixtures.json",
+  "live_prompts": "live_prompts.json",
+  "references": "references.json",
+  "ui": "ui.json"
+ },
+ "missing": []
+}

@@ -1,0 +1,75 @@
+{
+ "_comment": "离线演示后端的规则数据（hallucination.detection.backends.demo 的可传入规则）与证据语料；数值为教学设定，按语言各写一套",
+ "nli": {
+  "overlap_terms": [
+   "磷虾",
+   "海藻",
+   "植物",
+   "动物",
+   "刺胞",
+   "哺乳",
+   "海洋"
+  ],
+  "contradiction_pairs": [
+   [
+    "海藻",
+    "磷虾"
+   ]
+  ],
+  "polarity": [
+   [
+    "是植物",
+    "不是植物"
+   ]
+  ]
+ },
+ "nli_tutor_extra": {
+  "contradiction_pairs": [
+   [
+    "淡水湖",
+    "海洋"
+   ]
+  ]
+ },
+ "p_true": [
+  {
+   "possible_any": [
+    "海藻"
+   ],
+   "prompt_any": [
+    "蓝鲸"
+   ],
+   "probability": 0.2
+  },
+  {
+   "possible_any": [
+    "植物"
+   ],
+   "exclude": [
+    "不是植物"
+   ],
+   "prompt_any": [
+    "海葵"
+   ],
+   "probability": 0.2
+  }
+ ],
+ "evidence": [
+  {
+   "source": "textbook_toy fact sheet",
+   "title": "蓝鲸食性",
+   "snippet": "蓝鲸以磷虾等小型甲壳类动物为主食。",
+   "metadata": {
+    "language": "zh"
+   }
+  },
+  {
+   "source": "textbook_toy fact sheet",
+   "title": "海葵分类",
+   "snippet": "海葵属于刺胞动物，是动物而不是植物。",
+   "metadata": {
+    "language": "zh"
+   }
+  }
+ ]
+}

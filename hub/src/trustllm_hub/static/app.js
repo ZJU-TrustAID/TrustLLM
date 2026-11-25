@@ -3,7 +3,9 @@
 
 const HUB = {
   async api(path, options) {
-    const response = await fetch(path, Object.assign({
+    // apiFetch 由 lang.js 提供：与 fetch 相同，并带上当前语言（请求头 X-TrustLLM-Lang），
+    // /api/chapters 等接口据此返回本地化后的章节文案。
+    const response = await apiFetch(path, Object.assign({
       headers: { "Content-Type": "application/json" },
     }, options || {}));
     let payload = null;
@@ -19,6 +21,26 @@ const HUB = {
     return this.api(path, { method: "POST", body: JSON.stringify(body || {}) });
   },
 };
+
+/* ---- 章节文案 ----
+   标题与简介由服务端按请求语言返回：清单自带该语言的覆盖层（chapter.<lang>.yaml）时就是覆盖层里的文字，
+   languages 列出该章自己提供文案的语言。
+   当前语言没有覆盖层的章节，查 hub 的兜底表（lang/chapters.en.js）；表里也没有就显示基准（中文）文案。
+   运行详情页拿到的是会话状态，只带 toolkit 与中文基准标题：按 toolkit 到已加载的章节目录里找。 */
+function chapterText(item, field) {
+  const listed = (Shell.chapters || []).find((chapter) => chapter.toolkit === item.toolkit);
+  const chapter = listed || item;
+  if ((chapter.languages || ["zh"]).includes(lang())) return chapter[field] || "";
+  const key = `chapter.${chapter.toolkit}.${field}`;
+  const fallback = t(key);
+  return fallback !== key ? fallback : (chapter[field] || "");
+}
+function chapterTitle(item) {
+  return chapterText(item, "title") || item.toolkit || "";
+}
+function chapterBrief(chapter) {
+  return chapterText(chapter, "brief");
+}
 
 /* ---- 公共参数（localStorage 持久化，跨页面共享） ---- */
 const CommonStore = {

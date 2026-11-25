@@ -5,7 +5,9 @@
  *   嵌入 hub（同源 iframe）时初始化把 hub.common.v1 的公共参数一次性填入输入框；
  *   变更后写 hub.env.{toolkit}.v1 并 postMessage {type:"trustllm-hub-env"} 回传，
  *   hub 用它做服务启动与一键 YAML。standalone 时持久化到 envcard.{toolkit}.v1。
- * 本文件自包含（样式随 JS 注入，ec- 前缀），只依赖 DOM/fetch/localStorage 最小子集。 */
+ * 本文件自包含（样式随 JS 注入，ec- 前缀），只依赖 DOM/fetch/localStorage 最小子集。
+ * 文案走 lang.js 的词典（lang/shared.js 提供 envcard.* 的中英文，见 ENGLISH_VERSION.md §3.3）：
+ * 页面需先加载 lang.js；未加载时原样显示键名。接口请求经 lang.js 的 apiFetch 携带当前语言。 */
 "use strict";
 
 (function () {
@@ -16,8 +18,8 @@
   var els = {};          // DOM 引用
 
   var HUB_COMMON_KEY = "hub.common.v1";
-  var SOURCE_LABELS = { local_path: "本地路径", hf: "HuggingFace 仓库", api: "OpenAI 兼容 API" };
   var DTYPES = ["auto", "bfloat16", "float16", "float32"];
+  var SOURCE_LABEL_KEYS = { local_path: "envcard.source.local_path", hf: "envcard.source.hf", api: "envcard.source.api" };
 
   var STYLE = [
     // 视觉对齐所在页面的面板卡片（rd-panel / rd-panel-title / tab-no 同款）
@@ -64,6 +66,23 @@
   ].join("\n");
 
   /* ---------- 小工具 ---------- */
+
+  /* 文案：lang.js 未加载时原样返回键名（不影响卡片功能）。 */
+  function tr(key, params) {
+    if (typeof t !== "function") return key;
+    if (params && typeof tf === "function") return tf(key, params);
+    return t(key);
+  }
+
+  /* 请求：有 lang.js 时带上当前语言（服务端据此返回本地化的角色标题与校验项名）。 */
+  function request(url, options) {
+    return typeof apiFetch === "function" ? apiFetch(url, options) : fetch(url, options);
+  }
+
+  function checkName(check) {
+    // 服务端 / 浏览器端校验项都带稳定 id；文案由词典渲染，旧服务端返回的 name 原样显示。
+    return check && check.id ? tr("envcard.check." + check.id) : (check && check.name) || "";
+  }
 
   function h(tag, attrs) {
     var node = document.createElement(tag);
@@ -206,14 +225,15 @@
   function isLocked(role) { return needs[role] === false; }
 
   function fillDeviceOptions(select) {
-    select.appendChild(h("option", { value: "auto", text: "auto（自动 · 选空闲显存最大的卡）" }));
+    select.appendChild(h("option", { value: "auto", text: tr("envcard.device.auto") }));
     select.appendChild(h("option", { value: "cpu", text: "cpu" }));
     var gpus = cfg._gpus || [];
     if (gpus.length) {
       gpus.forEach(function (gpu) {
         var free = (gpu.memory_free_mb / 1024).toFixed(1);
         var total = (gpu.memory_total_mb / 1024).toFixed(0);
-        select.appendChild(h("option", { value: "cuda:" + gpu.index, text: "cuda:" + gpu.index + " · " + gpu.name + "（空闲 " + free + " GB / " + total + " GB）" }));
+        select.appendChild(h("option", { value: "cuda:" + gpu.index,
+          text: tr("envcard.gpu", { index: gpu.index, name: gpu.name, free: free, total: total }) }));
       });
     } else {
       for (var i = 0; i < 8; i++) select.appendChild(h("option", { value: "cuda:" + i, text: "cuda:" + i }));
@@ -235,9 +255,9 @@
     var seed = h("input", { type: "number", min: "0", step: "1", value: String(state.env.seed),
       onchange: function (e) { state.env.seed = parseInt(e.target.value || "0", 10); persist(); } });
 
-    container.appendChild(h("label", { class: "ec-field" }, h("span", { text: "设备" }), device));
-    container.appendChild(h("label", { class: "ec-field" }, h("span", { text: "精度 dtype" }), dtype));
-    container.appendChild(h("label", { class: "ec-field" }, h("span", { text: "随机种子 seed" }), seed));
+    container.appendChild(h("label", { class: "ec-field" }, h("span", { text: tr("envcard.field.device") }), device));
+    container.appendChild(h("label", { class: "ec-field" }, h("span", { text: tr("envcard.field.dtype") }), dtype));
+    container.appendChild(h("label", { class: "ec-field" }, h("span", { text: tr("envcard.field.seed") }), seed));
   }
 
   function bindEntryInput(input, assign) {
@@ -285,7 +305,7 @@
       panel.innerHTML = "";
       items = [];
       if (!matched.length) {
-        panel.appendChild(h("div", { class: "ec-combo-empty", text: "没有匹配的本地模型（可直接使用手动输入的路径）" }));
+        panel.appendChild(h("div", { class: "ec-combo-empty", text: tr("envcard.combo.empty") }));
       }
       matched.forEach(function (model) {
         var item = h("div", { class: "ec-combo-item" },
@@ -342,34 +362,34 @@
     var entry = state.roles[spec.role].entry;
     var locked = isLocked(spec.role);
     if (entry.source === "local_path") {
-      var pathInput = h("input", { type: "text", value: entry.path || "", placeholder: "/data2/models/… 或 models/…", disabled: locked });
+      var pathInput = h("input", { type: "text", value: entry.path || "", placeholder: tr("envcard.field.path_placeholder"), disabled: locked });
       bindEntryInput(pathInput, function (v) { entry.path = v; });
       var field = pathInput;
       if (cfg._models && cfg._models.length && !locked) {
         // hub 总览同款 combobox：名称 + 路径两行、按输入过滤、键盘可导航
         var wrap = h("div", { class: "ec-combo" });
-        var arrow = h("span", { class: "ec-combo-arrow", title: "显示检测到的本地模型", text: "▾" });
+        var arrow = h("span", { class: "ec-combo-arrow", title: tr("envcard.combo.show"), text: "▾" });
         wrap.appendChild(pathInput);
         wrap.appendChild(arrow);
         attachCombo(pathInput, arrow);
         field = wrap;
       }
       container.appendChild(h("label", { class: "ec-field" },
-        h("span", { text: "本地模型目录（绝对路径）" }), field));
+        h("span", { text: tr("envcard.field.path") }), field));
     } else if (entry.source === "hf") {
       container.appendChild(h("label", { class: "ec-field" },
-        h("span", { text: "HuggingFace 仓库 ID" }),
+        h("span", { text: tr("envcard.field.repo") }),
         bindEntryInput(h("input", { type: "text", value: entry.repo || "", placeholder: "org/model-name", disabled: locked }),
           function (v) { entry.repo = v; })));
     } else {
       var row = h("div", { class: "ec-row" });
       [
-        ["base_url", "base_url", "https://api.openai.com/v1"],
-        ["API Key 环境变量名", "api_key_env", "OPENAI_API_KEY"],
-        ["模型名", "model", "gpt-4o-mini"],
+        ["envcard.field.base_url", "base_url", "https://api.openai.com/v1"],
+        ["envcard.field.api_key_env", "api_key_env", "OPENAI_API_KEY"],
+        ["envcard.field.model", "model", "gpt-4o-mini"],
       ].forEach(function (item) {
         var input = h("input", { type: "text", value: (entry.api[item[2]] || ""), placeholder: item[2] === "base_url" ? item[1] : item[2], disabled: locked });
-        row.appendChild(h("label", { class: "ec-field" }, h("span", { text: item[0] }),
+        row.appendChild(h("label", { class: "ec-field" }, h("span", { text: tr(item[0]) }),
           bindEntryInput(input, function (v) { entry.api[item[2]] = v; })));
       });
       container.appendChild(row);
@@ -382,7 +402,7 @@
     var block = h("div", { class: "ec-role" });
 
     var title = h("div", { class: "ec-role-title" }, document.createTextNode(spec.title || spec.role));
-    if (!spec.required) title.appendChild(h("span", { class: "ec-opt", text: "（可选）" }));
+    if (!spec.required) title.appendChild(h("span", { class: "ec-opt", text: tr("envcard.optional") }));
     block.appendChild(title);
 
     var radio = h("div", { class: "ec-radio" });
@@ -394,7 +414,8 @@
         persist();
         renderRoleFields(spec, els.roleFields[spec.role]);
       });
-      radio.appendChild(h("label", null, input, document.createTextNode(SOURCE_LABELS[source] || source)));
+      var labelKey = SOURCE_LABEL_KEYS[source];
+      radio.appendChild(h("label", null, input, document.createTextNode(labelKey ? tr(labelKey) : source)));
     });
     block.appendChild(radio);
 
@@ -403,7 +424,7 @@
     els.roleFields[spec.role] = fields;
     renderRoleFields(spec, fields);
 
-    var note = h("p", { class: "ec-locked", text: "⏸ 当前方法不需要该模型，输入已锁定。" });
+    var note = h("p", { class: "ec-locked", text: tr("envcard.locked") });
     note.hidden = !locked;
     block.appendChild(note);
     return block;
@@ -425,14 +446,14 @@
   function clientValidate(entry) {
     var checks = [];
     if (entry.source === "local_path") {
-      checks.push({ name: "路径非空", ok: !!(entry.path || "").trim(), detail: "" });
+      checks.push({ id: "path_not_empty", ok: !!(entry.path || "").trim(), detail: "" });
     } else if (entry.source === "hf") {
       var okRepo = /^[^\s/]+\/[^\s/]+$/.test((entry.repo || "").trim());
-      checks.push({ name: "仓库 ID 格式（org/model）", ok: okRepo, detail: entry.repo || "" });
+      checks.push({ id: "repo_format", ok: okRepo, detail: entry.repo || "" });
     } else {
-      checks.push({ name: "base_url 非空", ok: !!((entry.api && entry.api.base_url) || "").trim(), detail: "" });
-      checks.push({ name: "Key 环境变量名非空", ok: !!((entry.api && entry.api.api_key_env) || "").trim(), detail: "" });
-      checks.push({ name: "模型名非空", ok: !!((entry.api && entry.api.model) || "").trim(), detail: "" });
+      checks.push({ id: "base_url_present", ok: !!((entry.api && entry.api.base_url) || "").trim(), detail: "" });
+      checks.push({ id: "api_key_env_present", ok: !!((entry.api && entry.api.api_key_env) || "").trim(), detail: "" });
+      checks.push({ id: "model_present", ok: !!((entry.api && entry.api.model) || "").trim(), detail: "" });
     }
     return { ok: checks.every(function (c) { return c.ok; }), checks: checks };
   }
@@ -442,7 +463,7 @@
     var pending = cfg.roles.map(function (spec) {
       var entry = state.roles[spec.role].entry;
       if (!cfg.validateUrl) return Promise.resolve({ spec: spec, report: clientValidate(entry) });
-      return fetch(cfg.validateUrl, {
+      return request(cfg.validateUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ role: spec.role, entry: entry }),
@@ -465,10 +486,10 @@
         if (!result.report.ok) allOk = false;
         (result.report.checks || []).forEach(function (check) {
           list.appendChild(h("li", { class: check.ok ? "ec-ok" : "ec-bad" },
-            document.createTextNode((result.spec.title || result.spec.role) + " · " + check.name + (check.detail ? " — " + check.detail : ""))));
+            document.createTextNode((result.spec.title || result.spec.role) + " · " + checkName(check) + (check.detail ? " — " + check.detail : ""))));
         });
       });
-      els.validateResult.appendChild(h("p", { class: allOk ? "ec-ok" : "ec-bad", text: allOk ? "✅ 校验通过" : "⚠️ 存在未通过项" }));
+      els.validateResult.appendChild(h("p", { class: allOk ? "ec-ok" : "ec-bad", text: allOk ? tr("envcard.validate.ok") : tr("envcard.validate.bad") }));
       els.validateResult.appendChild(list);
       return allOk;
     });
@@ -485,7 +506,7 @@
     syncTimer = setTimeout(function () {
       syncTimer = null;
       Promise.resolve().then(function () { return cfg.onChange(snap); }).catch(function (err) {
-        toast("同步后端失败：" + (err && err.message ? err.message : err), true);
+        toast(tr("envcard.sync.failed", { message: err && err.message ? err.message : err }), true);
       });
     }, 250);
   }
@@ -494,7 +515,7 @@
 
   function fetchRoles(url) {
     if (!url) return Promise.resolve(null);
-    return fetch(url).then(function (res) {
+    return request(url).then(function (res) {
       return res.ok ? res.json() : null;
     }).then(function (data) {
       return data && Array.isArray(data.roles) && data.roles.length ? data.roles : null;
@@ -507,7 +528,7 @@
     function attempt() {
       if (index >= paths.length) return Promise.resolve(null);
       var path = paths[index++];
-      return fetch(path).then(function (res) {
+      return request(path).then(function (res) {
         return res.ok ? res.json() : null;
       }).then(function (data) {
         return validateData(data) ? data : attempt();
@@ -520,7 +541,7 @@
 
   function render() {
     var mount = typeof cfg.mount === "string" ? document.getElementById(cfg.mount) : cfg.mount;
-    if (!mount) throw new Error("env-card: 挂载点不存在");
+    if (!mount) throw new Error(tr("envcard.error.mount"));
     mount.innerHTML = "";
     els.roleBlocks = {};
     els.roleFields = {};
@@ -536,7 +557,7 @@
     envSection.appendChild(els.envRow);
 
     var modelSection = h("div", { class: "ec-section" });
-    modelSection.appendChild(h("p", { class: "ec-heading", text: "本章模型" }));
+    modelSection.appendChild(h("p", { class: "ec-heading", text: tr("envcard.models.heading") }));
     els.rolesWrap = h("div", { class: "ec-roles" });
     cfg.roles.forEach(function (spec) {
       var block = renderRoleBlock(spec);
@@ -546,8 +567,8 @@
     modelSection.appendChild(els.rolesWrap);
 
     var actions = h("div", { class: "ec-actions" });
-    actions.appendChild(h("button", { class: "ec-btn ec-primary", type: "button", text: "校验模型",
-      title: "检查各角色路径/格式（不加载权重）；配置变更会自动同步后端",
+    actions.appendChild(h("button", { class: "ec-btn ec-primary", type: "button", text: tr("envcard.validate"),
+      title: tr("envcard.validate.title"),
       onclick: function (e) { validate(); if (e.target && e.target.blur) e.target.blur(); } }));
     modelSection.appendChild(actions);
     els.validateResult = h("div", { class: "ec-validate-result" });
@@ -574,8 +595,8 @@
 
   window.EnvCard = {
     init: function (options) {
-      cfg = Object.assign({ toolkit: "", mount: null, step: "", cardTitle: "环境设置", roles: [], rolesUrl: "api/env-card", sources: null, validateUrl: "", onChange: null }, options);
-      if (!cfg.toolkit || !cfg.mount) throw new Error("env-card: 缺少 toolkit 或 mount 配置");
+      cfg = Object.assign({ toolkit: "", mount: null, step: "", cardTitle: tr("envcard.card.title"), roles: [], rolesUrl: "api/env-card", sources: null, validateUrl: "", onChange: null }, options);
+      if (!cfg.toolkit || !cfg.mount) throw new Error(tr("envcard.error.config"));
       try {
         var style = h("style", { id: "ec-style" });
         style.textContent = STYLE;
@@ -583,7 +604,7 @@
       } catch (err) { /* 样式注入失败不影响功能 */ }
       return fetchRoles(cfg.rolesUrl).then(function (remote) {
         if (remote) cfg.roles = remote;
-        if (!cfg.roles.length) throw new Error("env-card: 未提供角色定义（rolesUrl 失败且 roles 为空）");
+        if (!cfg.roles.length) throw new Error(tr("envcard.error.roles"));
         cfg.roles = cfg.roles.map(function (spec) {
           return {
             role: spec.role,

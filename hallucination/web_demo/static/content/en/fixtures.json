@@ -1,0 +1,80 @@
+{
+ "_comment": "离线演示后端的规则数据（hallucination.detection.backends.demo 的可传入规则）与证据语料；数值为教学设定，按语言各写一套",
+ "nli": {
+  "overlap_terms": [
+   "krill",
+   "seaweed",
+   "plant",
+   "animal",
+   "cnidarian",
+   "mammal",
+   "ocean"
+  ],
+  "contradiction_pairs": [
+   [
+    "seaweed",
+    "krill"
+   ]
+  ],
+  "polarity": [
+   [
+    "is a plant",
+    "not a plant"
+   ],
+   [
+    "are plants",
+    "not plants"
+   ]
+  ]
+ },
+ "nli_tutor_extra": {
+  "contradiction_pairs": [
+   [
+    "freshwater lake",
+    "ocean"
+   ]
+  ]
+ },
+ "p_true": [
+  {
+   "possible_any": [
+    "seaweed"
+   ],
+   "prompt_any": [
+    "whale"
+   ],
+   "probability": 0.2
+  },
+  {
+   "possible_any": [
+    "plant"
+   ],
+   "exclude": [
+    "not a plant",
+    "not plants"
+   ],
+   "prompt_any": [
+    "anemone"
+   ],
+   "probability": 0.2
+  }
+ ],
+ "evidence": [
+  {
+   "source": "textbook_toy fact sheet",
+   "title": "Blue whale diet",
+   "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+   "metadata": {
+    "language": "en"
+   }
+  },
+  {
+   "source": "textbook_toy fact sheet",
+   "title": "Sea anemone classification",
+   "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+   "metadata": {
+    "language": "en"
+   }
+  }
+ ]
+}

@@ -37,6 +37,7 @@ if __name__ == "__main__":
     ensure_runtime(script=__file__)
 
 import argparse
+import codecs
 import copy
 import importlib.metadata
 import json
@@ -53,6 +54,13 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
+
+if __package__:
+    from . import datasets
+    from .devices import device_inventory, resolve_runtime_device
+else:
+    import datasets
+    from devices import device_inventory, resolve_runtime_device
 
 ROOT = Path(__file__).resolve().parents[1]          # data-watermark-toolkit/
 TOOLKIT = ROOT / "toolkit"
@@ -81,6 +89,7 @@ STATIC_FILES = {"styles.css": "text/css; charset=utf-8",
 
 JOBS: dict[str, dict] = {}
 LOCK = threading.RLock()
+SUBMIT_LOCK = threading.Lock()  # A reservation, never used by read-only health requests.
 TERMINAL = {"done", "failed", "stopped", "interrupted"}
 STOPPING = threading.Event()
 
@@ -103,11 +112,9 @@ def load_hub_config(path: str | None) -> dict:
         candidate = str(base.get("model", {}).get("name") or "")
         model = candidate if Path(candidate).exists() else FALLBACK_REPO
     device = str(cfg.get("device") or "auto").strip()
-    if device in ("", "auto"):
-        device = "cuda:0"
     dtype = str(cfg.get("dtype") or "auto").strip()
     if dtype in ("", "auto"):
-        dtype = "bfloat16" if device.startswith("cuda") else "float32"
+        dtype = "float32" if device == "cpu" else "bfloat16"
     try:
         seed = int(cfg.get("seed", 42))
     except (TypeError, ValueError):
@@ -119,6 +126,11 @@ def load_hub_config(path: str | None) -> dict:
 
 
 HUB_CFG = load_hub_config(None)   # main() 启动时用 --config 覆盖
+
+
+def default_device() -> str:
+    # Hub's startup cuda:N snapshot must not pin all future chapter jobs.
+    return "cpu" if HUB_CFG["device"] == "cpu" else "auto"
 
 
 def runtime_meta() -> dict:
@@ -139,7 +151,7 @@ def runtime_meta() -> dict:
         "offline": os.environ.get("HF_HUB_OFFLINE", "0") == "1",
         "model": {
             "name": HUB_CFG["model"],
-            "device": HUB_CFG["device"],
+            "device": default_device(),
             "dtype": HUB_CFG["dtype"],
             "use_chat_template": False,
             "finetune": "lora",
@@ -202,8 +214,8 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
         raise ValueError(f"模型目录不存在或缺少 config.json：{model_name}")
 
     device = str(model_raw.get("device") or default_model["device"]).strip()
-    if device != "cpu" and not re.fullmatch(r"cuda(:[0-9]+)?", device):
-        raise ValueError("设备需为 cpu 或 cuda、cuda:0 这类写法")
+    if device not in ("cpu", "auto") and not re.fullmatch(r"cuda(:[0-9]+)?", device):
+        raise ValueError("设备需为 auto、cpu 或 cuda、cuda:0 这类写法")
     dtype = str(model_raw.get("dtype") or default_model["dtype"]).strip()
     if dtype not in ("bfloat16", "float16", "float32"):
         raise ValueError("数据类型需为 bfloat16、float16 或 float32")
@@ -285,9 +297,10 @@ def model_status() -> dict:
         model = ((active or {}).get("runtime") or {}).get("model") or {}
         return {"status": "ok", "service_mode": "worker", "loaded": False,
                 "model": model.get("name", HUB_CFG["model"]),
-                "device": model.get("device", HUB_CFG["device"]),
+                "device": model.get("device", default_device()),
                 "dtype": model.get("dtype", HUB_CFG["dtype"]),
                 "load_state": "per_job", "job_running": active is not None,
+                "preparing": SUBMIT_LOCK.locked(),
                 "worker_running": active is not None,
                 "worker_pid": getattr((active or {}).get("proc"), "pid", None),
                 "active_job": (active or {}).get("id"),
@@ -388,6 +401,7 @@ def child_env(runtime: dict) -> dict:
     """
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     extra = runtime.get("pythonpath") or ""
     if extra:
         old = env.get("PYTHONPATH", "")
@@ -463,7 +477,7 @@ def _persist_job(job: dict) -> None:
     if target is None:
         return
     keys = ("id", "method", "fraction", "seed", "status", "started", "finished",
-            "command", "returncode", "error", "stop_requested")
+            "command", "returncode", "error", "error_kind", "stop_requested")
     payload = {key: job[key] for key in keys if key in job}
     temporary = target.with_suffix(".json.tmp")
     try:
@@ -474,23 +488,46 @@ def _persist_job(job: dict) -> None:
         job["state_error"] = f"无法保存任务状态：{exc}"
 
 
+def _worker_failure(returncode: int | None, log: str) -> tuple[str, str]:
+    lower = log.lower()
+    if "cuda out of memory" in lower or "cuda error: out of memory" in lower or "torch.outofmemoryerror" in lower:
+        return ("cuda_oom", "GPU 显存不足，实验已停止，章节服务仍可使用。"
+                "请选择 auto 或更空闲的 GPU，或减小模型/序列长度后重新运行。")
+    if returncode is not None and returncode < 0:
+        try:
+            name = signal.Signals(-returncode).name
+        except ValueError:
+            name = str(-returncode)
+        return ("worker_signal", f"实验进程被信号 {name} 终止；章节服务仍可使用，日志已保留。"
+                + ("SIGKILL 可能由主机内存不足或外部终止引起。" if returncode == -9 else ""))
+    return ("worker_exit", f"实验进程退出码 {returncode}，请查看运行日志。章节服务仍可使用。")
+
+
 def _refresh_job(job: dict) -> None:
     proc = job.get("proc")
     if proc is None or job.get("finished") is not None or proc.poll() is None:
         return
+    original = job
+    job = dict(job)
     job["finished"] = time.time()
     job["returncode"] = proc.returncode
     if job.get("stop_requested") or job.get("status") == "stopped":
         job["status"] = "stopped"
     elif proc.returncode != 0:
         job["status"] = "failed"
-        job["error"] = f"实验进程退出码 {proc.returncode}，请查看运行日志。"
+        try:
+            log = _log_tail(job["log_file"])
+        except OSError:
+            log = ""
+        job["error_kind"], job["error"] = _worker_failure(proc.returncode, log)
     else:
         _, error = _read_report(job["out_dir"] / "report.json")
         job["status"] = "failed" if error else "done"
         if error:
             job["error"] = f"实验进程结束但报告不可用：{error}"
     _persist_job(job)
+    # Publish a terminal snapshot only after its durable state has settled.
+    original.update(job)
 
 
 def _watch_job(job: dict) -> None:
@@ -576,7 +613,7 @@ def lookup_job(job_id: str) -> dict | None:
             "out_dir": directory / "result", "log_file": directory / "run.log",
             "command": state.get("command", ""), "runtime": runtime,
             "proc": None, "historical": True, "error": error,
-            "returncode": state.get("returncode")}
+            "returncode": state.get("returncode"), "error_kind": state.get("error_kind")}
 
 
 def job_summary(job: dict) -> dict:
@@ -605,12 +642,18 @@ def job_summary(job: dict) -> dict:
     }
     if job.get("error"):
         out["error"] = job["error"]
+    if job.get("error_kind"):
+        out["error_kind"] = job["error_kind"]
     if job.get("state_error"):
         out["state_error"] = job["state_error"]
     try:
         out["log_tail"] = _log_tail(job["log_file"])
     except OSError as exc:
         out["log_error"] = f"无法读取运行日志：{exc}"
+    if status == "failed" and not out.get("error_kind"):
+        kind, message = _worker_failure(job.get("returncode"), out.get("log_tail", ""))
+        if kind == "cuda_oom":
+            out.update(error_kind=kind, error=message)
     model = (job.get("runtime") or {}).get("model") or {}
     out["model"] = model.get("name") if isinstance(model, dict) else model
     report = job["out_dir"] / "report.json"
@@ -642,14 +685,16 @@ def job_summary(job: dict) -> dict:
 def history(method: str = "", limit: int = 100) -> dict:
     with LOCK:
         jobs = dict(JOBS)
-        if RUNS.is_dir():
-            for directory in RUNS.iterdir():
-                if directory.name not in jobs:
-                    job = lookup_job(directory.name)
-                    if job:
-                        jobs[directory.name] = job
-        summaries = [job_summary(job) for job in jobs.values()
-                     if not method or job["method"] == method]
+    # Old reports and evidence can be large. Read them without holding the
+    # shared state lock used by the Hub's 1.5-second readiness probe.
+    if RUNS.is_dir():
+        for directory in RUNS.iterdir():
+            if directory.name not in jobs:
+                job = lookup_job(directory.name)
+                if job:
+                    jobs[directory.name] = job
+    summaries = [job_summary(job) for job in jobs.values()
+                 if not method or job["method"] == method]
     summaries.sort(key=lambda job: (job["status"] == "running", job["started"]), reverse=True)
     active = next((job["id"] for job in summaries if job["status"] == "running"), None)
     return {"jobs": summaries[:limit], "total": len(summaries), "active_id": active}
@@ -664,24 +709,34 @@ class Handler(BaseHTTPRequestHandler):
     # ------------------------------------------------------------------
     def _json(self, code: int, payload) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            # Browser navigation/disconnection never owns the worker lifetime.
+            self.close_connection = True
 
     def _file(self, path: Path, ctype: str) -> None:
         body = path.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
 
     def _read_json(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
+        if length < 0 or length > 42 * 1024 * 1024:
+            self.close_connection = True
+            raise ValueError("请求体不能超过 42 MiB")
         if not length:
             return {}
         payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
@@ -704,11 +759,19 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._json(404, {"error": "not found"})
             return
+        if datasets.handle_get(self, path, parse_qs(parsed.query), toolkit=TOOLKIT,
+                               base_config=BASE_CONFIG):
+            return
+        if path == "/api/devices":
+            visible = parse_qs(parsed.query).get("cuda_visible_devices", [None])[0]
+            self._json(200, device_inventory(visible))
+            return
         if path == "/api/health":
             running = has_running_job()
             self._json(200, {"status": "ok", "model": HUB_CFG["model"],
-                             "device": HUB_CFG["device"], "dtype": HUB_CFG["dtype"],
-                             "seed": HUB_CFG["seed"], "job_running": running})
+                             "device": default_device(), "dtype": HUB_CFG["dtype"],
+                             "seed": HUB_CFG["seed"], "job_running": running,
+                             "preparing": SUBMIT_LOCK.locked()})
             return
         if path in ("/api/model/status", "/api/real/status"):
             self._json(200, model_status())
@@ -737,6 +800,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, history(method, limit))
             return
         if path.startswith("/api/job/"):
+            stream = re.fullmatch(r"/api/job/([^/]+)/events", path)
+            if stream:
+                self._events(stream[1], parsed.query)
+                return
             match = re.fullmatch(r"/api/job/([^/]+)(/report)?", path)
             job = lookup_job(match[1]) if match else None
             if not job:
@@ -761,6 +828,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def do_POST(self):  # noqa: N802
+        if datasets.handle_post(self, urlsplit(self.path).path, toolkit=TOOLKIT,
+                                base_config=BASE_CONFIG):
+            return
         if self.path == "/api/run":
             self._run()
             return
@@ -768,6 +838,82 @@ class Handler(BaseHTTPRequestHandler):
             self._stop()
             return
         self._json(404, {"error": "not found"})
+
+    def _events(self, job_id: str, query: str) -> None:
+        """Tail a durable log over SSE; disconnecting never stops the job."""
+        job = lookup_job(job_id)
+        if job is None:
+            self._json(404, {"error": "job not found"})
+            return
+        raw_offset = self.headers.get("Last-Event-ID") or parse_qs(query).get("offset", ["0"])[0]
+        try:
+            offset = int(raw_offset)
+            if offset < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            self._json(400, {"error": "日志 offset 必须是非负字节位置"})
+            return
+        path = job["log_file"]
+        try:
+            size = path.stat().st_size if path.is_file() else 0
+        except OSError:
+            size = 0
+        if offset > size:
+            self._json(400, {"error": "日志 offset 超过文件长度"})
+            return
+        self.close_connection = True
+        self.connection.settimeout(15)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
+            def emit(event, payload):
+                wire = (f"id: {offset}\nevent: {event}\ndata: "
+                        + json.dumps(payload, ensure_ascii=False) + "\n\n")
+                self.wfile.write(wire.encode("utf-8"))
+                self.wfile.flush()
+
+            started = time.monotonic()
+            last_status = 0.0
+            while not STOPPING.is_set():
+                summary = job_summary(job)
+                terminal = summary["status"] in TERMINAL
+                chunk = b""
+                if path.is_file():
+                    with path.open("rb") as handle:
+                        handle.seek(offset)
+                        chunk = handle.read(65536)
+                if chunk:
+                    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+                    text = decoder.decode(chunk, final=terminal and len(chunk) < 65536)
+                    pending, _ = decoder.getstate()
+                    offset += len(chunk) - len(pending)
+                    if text:
+                        emit("log", {"text": text, "offset": offset})
+                now = time.monotonic()
+                drained = terminal and (not chunk or len(chunk) < 65536)
+                # A terminal status lets the UI close its EventSource. Publish
+                # it only after the final log byte, including large tracebacks.
+                if drained or not terminal and now - last_status >= 2:
+                    emit("status", summary)
+                    last_status = now
+                # Drain even a completed worker's large log before its done event.
+                if drained:
+                    emit("done", summary)
+                    return
+                if now - started >= 60:
+                    # EventSource reconnects with Last-Event-ID. Bound abandoned
+                    # connections even when a client disappears without a FIN.
+                    return
+                if len(chunk) < 65536:
+                    STOPPING.wait(0.2)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+            # Preserve the task and its log; the browser can resume by offset.
+            return
 
     # ------------------------------------------------------------------
     def _run(self):
@@ -779,9 +925,19 @@ class Handler(BaseHTTPRequestHandler):
             alpha = parse_alpha(body.get("alpha", 0.01))
             overrides = dict(body.get("overrides") or {})
             env_raw = dict(body.get("env") or {})
+            dataset_id = str(body.get("dataset_id") or "builtin")
         except (TypeError, ValueError, OverflowError) as exc:
             self._json(400, {"error": f"参数错误：{exc}"})
             return
+        if not SUBMIT_LOCK.acquire(blocking=False):
+            self._json(409, {"error": "已有实验正在检查环境，请稍候。", "preparing": True})
+            return
+        try:
+            self._submit(method, fraction, seed, alpha, overrides, env_raw, dataset_id)
+        finally:
+            SUBMIT_LOCK.release()
+
+    def _submit(self, method, fraction, seed, alpha, overrides, env_raw, dataset_id):
         with LOCK:
             if STOPPING.is_set():
                 self._json(503, {"error": "服务正在停止，请稍后重新启动。"})
@@ -792,86 +948,104 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(409, {"error": "已有实验在运行，请等待完成或先停止",
                                  "active": active[0]["id"]})
                 return
-            if method not in OVERRIDES:
-                self._json(400, {"error": f"未知方法：{method}"})
-                return
-            if not 0.0 <= fraction <= 1.0:
-                self._json(400, {"error": "fraction 需在 [0,1]"})
-                return
-            if not 0 <= seed <= 2**31 - 1:
-                self._json(400, {"error": "seed 需在 0–2147483647 之间"})
-                return
-            try:
-                runtime = normalize_runtime(env_raw, method)
-            except ValueError as exc:
-                self._json(400, {"error": f"运行环境配置错误：{exc}"})
-                return
-            dep_err, versions = check_runtime(runtime)
-            if dep_err:
-                self._json(400, {"error": dep_err})
-                return
-            runtime["versions"] = versions
-            try:
-                cfg = build_config(method, seed, overrides, runtime, alpha)
-                json.dumps(cfg, allow_nan=False)
-            except (TypeError, ValueError, OverflowError) as exc:
-                self._json(400, {"error": f"实验参数错误：{exc}"})
-                return
-            job_id = (time.strftime("%Y%m%d-%H%M%S") + "-" + method.replace("_", "-")
-                      + "-" + uuid.uuid4().hex[:8])
-            job_dir = RUNS / job_id
-            cfg_path = job_dir / "config.json"
-            log_file = job_dir / "run.log"
-            out_dir = job_dir / "result"
-            command = [runtime["python"], "-m", "datamark.real.cli",
-                       "run", "--config", str(cfg_path.relative_to(TOOLKIT)),
-                       "--method", method, "--fraction", str(fraction),
-                       "--seed", str(seed),
-                       "--out", str(out_dir.relative_to(TOOLKIT))]
-            child = child_env(runtime)
-            try:
-                job_dir.mkdir(parents=True, exist_ok=False)
-                cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
-                                    encoding="utf-8")
-                (job_dir / "runtime.json").write_text(
-                    json.dumps(runtime, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                log_handle = log_file.open("w", encoding="utf-8")
-            except OSError as exc:
-                self._json(500, {"error": f"无法创建实验输出文件：{exc}"})
-                return
-            job = {"id": job_id, "method": method, "fraction": fraction,
-                   "seed": seed, "status": "running", "started": time.time(),
-                   "out_dir": out_dir, "log_file": log_file, "proc": None,
-                   "state_file": job_dir / "job.json",
-                   "command": " ".join(command), "runtime": runtime}
-            try:
+        if method not in OVERRIDES:
+            self._json(400, {"error": f"未知方法：{method}"})
+            return
+        if not 0.0 <= fraction <= 1.0:
+            self._json(400, {"error": "fraction 需在 [0,1]"})
+            return
+        if not 0 <= seed <= 2**31 - 1:
+            self._json(400, {"error": "seed 需在 0–2147483647 之间"})
+            return
+        try:
+            runtime = normalize_runtime(env_raw, method)
+        except ValueError as exc:
+            self._json(400, {"error": f"运行环境配置错误：{exc}"})
+            return
+        dep_err, versions = check_runtime(runtime)
+        if dep_err:
+            self._json(400, {"error": dep_err})
+            return
+        runtime["versions"] = versions
+        try:
+            # Dependency imports can take seconds (up to the preflight timeout).
+            # Choose against fresh memory telemetry after those imports finish.
+            resolve_runtime_device(runtime)
+        except ValueError as exc:
+            self._json(400, {"error": f"运行环境配置错误：{exc}"})
+            return
+        try:
+            cfg = build_config(method, seed, overrides, runtime, alpha)
+            cfg_dataset, dataset_summary = datasets.resolve_selection(dataset_id, TOOLKIT, BASE_CONFIG)
+            cfg["dataset"] = cfg_dataset
+            runtime["dataset"] = dataset_summary
+            json.dumps(cfg, allow_nan=False)
+        except (TypeError, ValueError, OverflowError, KeyError, OSError) as exc:
+            self._json(400, {"error": f"实验参数错误：{exc}"})
+            return
+        job_id = (time.strftime("%Y%m%d-%H%M%S") + "-" + method.replace("_", "-")
+                  + "-" + uuid.uuid4().hex[:8])
+        job_dir = RUNS / job_id
+        cfg_path = job_dir / "config.json"
+        log_file = job_dir / "run.log"
+        out_dir = job_dir / "result"
+        command = [runtime["python"], "-m", "datamark.real.cli",
+                   "run", "--config", str(cfg_path.relative_to(TOOLKIT)),
+                   "--method", method, "--fraction", str(fraction),
+                   "--seed", str(seed),
+                   "--out", str(out_dir.relative_to(TOOLKIT))]
+        child = child_env(runtime)
+        try:
+            job_dir.mkdir(parents=True, exist_ok=False)
+            cfg["dataset"] = datasets.snapshot_selection(cfg_dataset, dataset_summary, job_dir)
+            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
+                                encoding="utf-8")
+            (job_dir / "runtime.json").write_text(
+                json.dumps(runtime, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            log_handle = log_file.open("w", encoding="utf-8")
+            choice = runtime.get("device_selection")
+            if choice:
+                log_handle.write(f"[datamark] auto 选择 {choice['device']}（物理 GPU {choice['physical_index']}，"
+                                 f"空闲 {choice['memory_free_mb'] / 1024:.1f} GiB）\n")
+                log_handle.flush()
+        except OSError as exc:
+            self._json(500, {"error": f"无法创建实验输出文件：{exc}"})
+            return
+        job = {"id": job_id, "method": method, "fraction": fraction,
+               "seed": seed, "status": "running", "started": time.time(),
+               "out_dir": out_dir, "log_file": log_file, "proc": None,
+               "state_file": job_dir / "job.json",
+               "command": " ".join(command), "runtime": runtime}
+        try:
+            with LOCK:
                 if STOPPING.is_set():
                     raise OSError("服务正在停止")
                 job["proc"] = spawn_worker(command, cwd=str(TOOLKIT), env=child,
                                            stdout=log_handle, stderr=subprocess.STDOUT)
-            except OSError as exc:
-                job.update(status="failed", finished=time.time(),
-                           error=f"无法启动实验进程：{exc}")
-                log_handle.write(job["error"] + "\n")
-            finally:
-                log_handle.close()
-            JOBS[job_id] = job
-            _persist_job(job)
-            if job["proc"] is not None:
-                threading.Thread(target=_watch_job, args=(job,), daemon=True).start()
-            try:
-                self._json(200 if job["status"] == "running" else 500,
-                           {"id": job_id, "status": job["status"],
-                            "command": job["command"],
-                            "config": str(cfg_path.relative_to(TOOLKIT)),
-                            "runtime": runtime,
-                            **({"error": job["error"]} if job.get("error") else {})})
-            except (BrokenPipeError, ConnectionResetError):
-                if job["proc"] is not None:
-                    job["stop_requested"] = True
-                    terminate_worker(job["proc"])
-                    job["worker_released"] = True
-                    _refresh_job(job)
+                JOBS[job_id] = job
+                _persist_job(job)
+        except OSError as exc:
+            job.update(status="failed", finished=time.time(),
+                       error=f"无法启动实验进程：{exc}")
+            log_handle.write(job["error"] + "\n")
+        finally:
+            log_handle.close()
+        if job_id not in JOBS:
+            with LOCK:
+                JOBS[job_id] = job
+                _persist_job(job)
+        if job["proc"] is not None:
+            threading.Thread(target=_watch_job, args=(job,), daemon=True).start()
+        try:
+            self._json(200 if job["status"] == "running" else 500,
+                       {"id": job_id, "status": job["status"],
+                        "command": job["command"],
+                        "config": str(cfg_path.relative_to(TOOLKIT)),
+                        "runtime": runtime,
+                        **({"error": job["error"]} if job.get("error") else {})})
+        except (BrokenPipeError, ConnectionResetError):
+            # A lost HTTP response must not cancel a successfully accepted job.
+            pass
 
     def _stop(self):
         try:
@@ -885,17 +1059,24 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": "job not found"})
                 return
             proc = job.get("proc")
-            if proc and proc.poll() is None:
+            should_stop = proc is not None and proc.poll() is None and not job.get("stop_requested")
+            if should_stop:
                 job["stop_requested"] = True
-                try:
-                    terminate_worker(proc)
+        if should_stop:
+            try:
+                # A worker can take seconds to acknowledge SIGTERM; keep the
+                # chapter's readiness endpoint responsive throughout.
+                terminate_worker(proc)
+                with LOCK:
                     job["worker_released"] = True
-                except (OSError, subprocess.TimeoutExpired) as exc:
-                    job["error"] = f"停止进程失败：{exc}"
-                    self._json(500, {"id": job["id"], "error": job["error"]})
-                    return
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                job["error"] = f"停止进程失败：{exc}"
+                self._json(500, {"id": job["id"], "error": job["error"]})
+                return
+        with LOCK:
             _refresh_job(job)
-            self._json(200, {"id": job["id"], "status": job["status"]})
+            state = {"id": job["id"], "status": job["status"]}
+        self._json(200, state)
 
 
 def main() -> int:

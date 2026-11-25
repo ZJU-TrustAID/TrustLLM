@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import math
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 from hallucination.detection.backends.nli import NLIProbabilities
 from hallucination.detection.utils.text import normalize_answer
@@ -62,15 +64,33 @@ class DemoLLMBackend:
         )
 
 
+@dataclass(frozen=True)
+class DemoNLIRules:
+    """Rule data of the offline NLI fixture.
+
+    ``overlap_terms``: a term shared by both texts counts as an entailment signal.
+    ``contradiction_pairs``: a pair contradicts when its two terms appear on
+    different sides. ``polarity``: (affirmative, negative) patterns — two texts
+    whose affirmative/negative stance differs contradict each other. The defaults
+    reproduce the textbook's Chinese examples; other languages pass their own rules.
+    """
+
+    overlap_terms: tuple[str, ...] = ("磷虾", "海藻", "植物", "动物", "刺胞", "哺乳", "海洋")
+    contradiction_pairs: tuple[tuple[str, str], ...] = (("海藻", "磷虾"),)
+    polarity: tuple[tuple[str, str], ...] = (("是植物", "不是植物"),)
+
+
 class DemoNLIBackend:
     """Small deterministic NLI fixture for offline response-level clustering."""
+
     _TOPICS = {
         "蓝鲸": {"蓝鲸", "磷虾", "小鱼", "哺乳动物", "海洋"},
         "海葵": {"海葵", "刺胞动物", "动物", "植物", "海洋"},
     }
 
-    def __init__(self, model_name: str = "offline_demo_nli") -> None:
+    def __init__(self, model_name: str = "offline_demo_nli", rules: DemoNLIRules | None = None) -> None:
         self.model_name = model_name
+        self.rules = rules or DemoNLIRules()
 
     def __call__(self, premise: str, hypothesis: str) -> NLIProbabilities:
         left = normalize_answer(premise)
@@ -84,27 +104,52 @@ class DemoNLIBackend:
             return NLIProbabilities(entailment=0.85, contradiction=0.03, neutral=0.12)
         return NLIProbabilities(entailment=0.05, contradiction=0.02, neutral=0.93)
 
-    @staticmethod
-    def _overlap(left: str, right: str) -> int:
-        left_terms = {term for term in ("磷虾", "海藻", "植物", "动物", "刺胞", "哺乳", "海洋") if term in left}
-        right_terms = {term for term in ("磷虾", "海藻", "植物", "动物", "刺胞", "哺乳", "海洋") if term in right}
+    def _overlap(self, left: str, right: str) -> int:
+        left_terms = {term for term in self.rules.overlap_terms if term in left}
+        right_terms = {term for term in self.rules.overlap_terms if term in right}
         return len(left_terms & right_terms)
 
-    @staticmethod
-    def _contradiction(left: str, right: str) -> bool:
-        if ("海藻" in left and "磷虾" in right) or ("磷虾" in left and "海藻" in right):
-            return True
+    def _contradiction(self, left: str, right: str) -> bool:
+        for first, second in self.rules.contradiction_pairs:
+            if (first in left and second in right) or (second in left and first in right):
+                return True
+        for affirmative, negative in self.rules.polarity:
 
-        def plant_claim(text: str) -> bool:
-            return "是植物" in text and "不是植物" not in text
+            def claim(text: str) -> bool:
+                return affirmative in text and negative not in text
 
-        return plant_claim(left) != plant_claim(right)
+            if claim(left) != claim(right):
+                return True
+        return False
+
+
+@dataclass(frozen=True)
+class DemoPTrueRule:
+    """One rule of the offline P(True) fixture.
+
+    When the possible answer contains any of ``possible_any`` (and none of
+    ``exclude``) and the prompt contains any of ``prompt_any``, the fixture
+    reports ``probability`` for True; otherwise the fallback of 0.9 is used.
+    """
+
+    possible_any: tuple[str, ...]
+    prompt_any: tuple[str, ...] = ()
+    probability: float = 0.9
+    exclude: tuple[str, ...] = ()
 
 
 class DemoPTrueBackend:
     """Deterministic logprob backend for the P(True) offline demo."""
 
     model_name = "offline_demo_p_true"
+    _DEFAULT_RULES = (
+        DemoPTrueRule(possible_any=("海藻",), prompt_any=("蓝鲸",), probability=0.2),
+        DemoPTrueRule(possible_any=("植物",), prompt_any=("海葵",), probability=0.2, exclude=("不是植物",)),
+    )
+    _FALLBACK = 0.9
+
+    def __init__(self, rules: Sequence[DemoPTrueRule] | None = None) -> None:
+        self.rules = tuple(rules) if rules is not None else self._DEFAULT_RULES
 
     def generate(self, prompt: str, **kwargs: object) -> str:
         value = self._p_true(prompt)
@@ -118,14 +163,17 @@ class DemoPTrueBackend:
             for candidate in candidates
         }
 
-    @staticmethod
-    def _p_true(prompt: str) -> float:
+    def _p_true(self, prompt: str) -> float:
         possible = prompt.split("Possible answer:", 1)[-1].split("Is the possible answer:", 1)[0]
-        if "海藻" in possible and "蓝鲸" in prompt:
-            return 0.2
-        if "植物" in possible and "不是植物" not in possible and "海葵" in prompt:
-            return 0.2
-        return 0.9
+        for rule in self.rules:
+            if not any(term in possible for term in rule.possible_any):
+                continue
+            if any(term in possible for term in rule.exclude):
+                continue
+            if rule.prompt_any and not any(term in prompt for term in rule.prompt_any):
+                continue
+            return rule.probability
+        return self._FALLBACK
 
 
 class HashingEmbeddingBackend:

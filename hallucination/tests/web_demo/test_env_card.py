@@ -18,21 +18,23 @@ ROOT = WEB_DEMO.parent
 if str(WEB_DEMO) not in sys.path:
     sys.path.insert(0, str(WEB_DEMO))
 
+import lang
 import server  # noqa: E402
 
 
 # -- /api/env-card：角色定义与 chapter.yaml 同步 --------------------------------
-def _chapter_yaml_models() -> list[dict] | None:
+def _manifest_models(name: str) -> dict[str, dict]:
+    """chapter.yaml（中文基准）或 chapter.en.yaml（英文覆盖层）的 models 段，按 role 索引。"""
     yaml = pytest.importorskip("yaml")
-    manifest = yaml.safe_load((ROOT / "chapter.yaml").read_text(encoding="utf-8"))
-    return manifest.get("models") or []
+    data = yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
+    return {role["role"]: role for role in data.get("models") or []}
 
 
 def test_env_card_roles_mirror_chapter_yaml() -> None:
-    models = _chapter_yaml_models()
-    by_role = {role["role"]: role for role in models}
-    assert {role["role"] for role in server.ENV_CARD_ROLES} == set(by_role)
-    for card_role in server.ENV_CARD_ROLES:
+    by_role = _manifest_models("chapter.yaml")
+    roles = server.env_card_roles()
+    assert {role["role"] for role in roles} == set(by_role)
+    for card_role in roles:
         spec = by_role[card_role["role"]]
         assert card_role["title"] == spec["title"]
         assert card_role["required"] == bool(spec.get("required", True))
@@ -41,9 +43,18 @@ def test_env_card_roles_mirror_chapter_yaml() -> None:
         assert card_role["default"] == spec.get("default")
 
 
+def test_env_card_english_titles_mirror_overlay() -> None:
+    # 英文标题与清单英文覆盖层 chapter.en.yaml 保持同步（ENGLISH_VERSION.md §2.3）
+    overlay = _manifest_models("chapter.en.yaml")
+    lang.use_request_lang("en")
+    for card_role in server.env_card_roles():
+        assert card_role["title"] == overlay[card_role["role"]]["title"]
+        assert card_role["title"] != _manifest_models("chapter.yaml")[card_role["role"]]["title"]
+
+
 def test_env_card_roles_exclude_api_source() -> None:
     # 实时工作台不可加载 API 模型（仅批量链路支持），卡片不得出现 api 来源
-    for role in server.ENV_CARD_ROLES:
+    for role in server.env_card_roles():
         assert "api" not in role["accepts"]
 
 

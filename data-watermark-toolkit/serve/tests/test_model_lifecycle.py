@@ -21,13 +21,14 @@ from worker_lifecycle import spawn_worker, terminate_worker
 
 
 @pytest.fixture()
-def isolated(tmp_path, monkeypatch):
+def isolated(tmp_path, monkeypatch, install_corpus):
     monkeypatch.setattr(srv, "ROOT", tmp_path)
     monkeypatch.setattr(srv, "TOOLKIT", tmp_path / "toolkit")
     monkeypatch.setattr(srv, "RUNS", tmp_path / "toolkit/work/toolkit_runs")
     monkeypatch.setattr(srv, "JOBS", {})
     monkeypatch.setattr(srv, "STOPPING", threading.Event())
     srv.RUNS.mkdir(parents=True)
+    install_corpus(srv.TOOLKIT)
     replay = tmp_path / "demo/llm/webdemo/real_demo.json"
     replay.parent.mkdir(parents=True)
     replay.write_text(json.dumps({"meta": {"model": "snapshot"}, "methods": {}}))

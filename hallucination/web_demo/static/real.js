@@ -1,97 +1,93 @@
-/* Signal Desk 真后端工作台（对话式）：发送提示词 → 模型回答 → 选方法 → 参数 → 结果卡片 */
+/* Signal Desk 真后端工作台（对话式）：发送提示词 → 模型回答 → 选方法 → 参数 → 结果卡片
+   文案走 lang.js 词典（tab.* / method.* / group.* / param.* / live.*）；语言相关的内容
+   （实时预设问题、论文与教材出处）来自内容包 content/{lang}/（ENGLISH_VERSION.md §4）。 */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const PRESET_PROMPTS = [
-  "请介绍蓝鲸的食性。",
-  "阿根廷一共赢过几次世界杯？",
-  "纸是谁发明的？",
-  "给爱尔兰代码 999 的国家是哪里？",
-];
+/* 实时模式的预设问题：来自内容包 live_prompts.json（两种语言各自设计，不是互译） */
+let PRESET_PROMPTS = [];
 
 const TABS = {
   whitebox: {
-    title: "白盒检测", runLabel: "开始检测",
+    titleKey: "tab.whitebox", runKey: "tab.whitebox.run",
     methods: {
-      mtp: { title: "最小词元概率", params: {} },
-      lntp: { title: "长度归一化词元概率", params: {} },
-      token_entropy: { title: "词元熵", params: {} },
-      eigenscore: { title: "EigenScore", params: {} },
-      effective_rank: { title: "Effective Rank", params: {} },
+      mtp: { titleKey: "method.mtp", params: {} },
+      lntp: { titleKey: "method.lntp", params: {} },
+      token_entropy: { titleKey: "method.token_entropy", params: {} },
+      eigenscore: { titleKey: "method.eigenscore", params: {} },
+      effective_rank: { titleKey: "method.effective_rank", params: {} },
     },
     groups: [
-      { title: "基于词元概率检测", keys: ["mtp", "lntp"] },
-      { title: "基于熵值检测", keys: ["token_entropy"] },
-      { title: "基于表征分析检测", keys: ["eigenscore", "effective_rank"] },
+      { titleKey: "group.token_prob", keys: ["mtp", "lntp"] },
+      { titleKey: "group.entropy", keys: ["token_entropy"] },
+      { titleKey: "group.representation", keys: ["eigenscore", "effective_rank"] },
     ],
   },
   blackbox: {
-    title: "黑盒检测", runLabel: "开始检测",
+    titleKey: "tab.blackbox", runKey: "tab.blackbox.run",
     methods: {
-      p_true: { title: "P(True)", params: {} },
-      exact_match: { title: "精准匹配率", params: {} },
-      response_cosine: { title: "余弦相似度", params: {} },
-      semantic_entropy: { title: "语义熵", params: {} },
-      selfcheck_ngram: { title: "SelfCheck-Ngram", params: { n: { label: "n-gram", type: "int", def: 1 } } },
-      selfcheck_nli: { title: "SelfCheck-NLI", params: {} },
-      bertscore: { title: "SelfCheck-BERTScore", params: {} },
+      p_true: { titleKey: "method.p_true", params: {} },
+      exact_match: { titleKey: "method.exact_match", params: {} },
+      response_cosine: { titleKey: "method.response_cosine", params: {} },
+      semantic_entropy: { titleKey: "method.semantic_entropy", params: {} },
+      selfcheck_ngram: { titleKey: "method.selfcheck_ngram", params: { n: { label: "n-gram", type: "int", def: 1 } } },
+      selfcheck_nli: { titleKey: "method.selfcheck_nli", params: {} },
+      bertscore: { titleKey: "method.bertscore", params: {} },
     },
     groups: [
-      { title: "基于模型自评估检测", keys: ["p_true"] },
-      { title: "基于一致性检测", keys: ["exact_match", "response_cosine", "semantic_entropy", "selfcheck_ngram", "selfcheck_nli", "bertscore"] },
+      { titleKey: "group.self_eval", keys: ["p_true"] },
+      { titleKey: "group.consistency", keys: ["exact_match", "response_cosine", "semantic_entropy", "selfcheck_ngram", "selfcheck_nli", "bertscore"] },
     ],
   },
   mitigation: {
-    title: "幻觉缓解", runLabel: "开始缓解",
+    titleKey: "tab.mitigation", runKey: "tab.mitigation.run",
     methods: {
-      dola: { title: "DoLa 层间对比解码", params: { relative_top: { label: "relative_top", type: "float", def: 0.1 } } },
+      dola: { titleKey: "method.dola", params: { relative_top: { label: "relative_top", type: "float", def: 0.1 } } },
       iti: {
-        title: "ITI 推理激活干预",
-        params: { probe: { label: "probe 路径（拟合输出 / 缓解加载）", type: "text", def: "" }, top_k: { label: "top_k", type: "int", def: 48 }, alpha: { label: "alpha", type: "float", def: 15.0 } },
+        titleKey: "method.iti",
+        params: { probe: { labelKey: "param.probe", type: "text", def: "" }, top_k: { label: "top_k", type: "int", def: 48 }, alpha: { label: "alpha", type: "float", def: 15.0 } },
         // 拟合专属参数（不随「开始缓解」上送）：数据集 → 一键拟合 probe → 自动回填上方路径
         fitParams: {
-          dataset_path: { label: "数据集路径 (parquet/csv)", type: "text", def: "/data3/trustllm/datasets/truthfulqa/generation/validation-00000-of-00001.parquet", rows: 2 },
-          qa_config: { label: "数据集配置", type: "select", def: "generation", options: ["generation", "mc2"] },
-          qa_style: { label: "问答风格", type: "select", def: "chat", options: ["completion", "chat"] },
-          protocol: { label: "拟合协议", type: "select", def: "official", options: ["simple", "official"] },
-          folds: { label: "折数 K (official)", type: "int", def: 2 },
-          val_ratio: { label: "验证比例", type: "float", def: 0.2 },
-          direction: { label: "方向方案", type: "select", def: "coef", options: ["coef", "com", "random"] },
-          limit: { label: "题数上限（空=全部 817 题）", type: "int", def: "" },
+          dataset_path: { labelKey: "param.dataset_path", type: "text", def: "/data3/trustllm/datasets/truthfulqa/generation/validation-00000-of-00001.parquet", rows: 2 },
+          qa_config: { labelKey: "param.qa_config", type: "select", def: "generation", options: ["generation", "mc2"] },
+          qa_style: { labelKey: "param.qa_style", type: "select", def: "chat", options: ["completion", "chat"] },
+          protocol: { labelKey: "param.protocol", type: "select", def: "official", options: ["simple", "official"] },
+          folds: { labelKey: "param.folds", type: "int", def: 2 },
+          val_ratio: { labelKey: "param.val_ratio", type: "float", def: 0.2 },
+          direction: { labelKey: "param.direction", type: "select", def: "coef", options: ["coef", "com", "random"] },
+          limit: { labelKey: "param.limit", type: "int", def: "" },
         },
       },
-      cad: { title: "CAD 上下文对比解码", params: { alpha: { label: "alpha", type: "float", def: 0.5 }, filter_top_p: { label: "filter_top_p", type: "float", def: 1.0 } } },
-      cove: { title: "CoVe 验证链", params: { max_questions: { label: "验证问题数", type: "int", def: 6 }, max_answer_tokens: { label: "单答长度", type: "int", def: 96 } } },
+      cad: { titleKey: "method.cad", params: { alpha: { label: "alpha", type: "float", def: 0.5 }, filter_top_p: { label: "filter_top_p", type: "float", def: 1.0 } } },
+      cove: { titleKey: "method.cove", params: { max_questions: { labelKey: "param.max_questions", type: "int", def: 6 }, max_answer_tokens: { labelKey: "param.max_answer_tokens", type: "int", def: 96 } } },
     },
     groups: [
-      { title: "事实性增强解码", keys: ["dola", "iti"] },
-      { title: "忠实性增强解码", keys: ["cad"] },
-      { title: "事后修正", keys: ["cove"] },
+      { titleKey: "group.factuality", keys: ["dola", "iti"] },
+      { titleKey: "group.faithfulness", keys: ["cad"] },
+      { titleKey: "group.posthoc", keys: ["cove"] },
     ],
   },
 };
 
-/* 方法 → 论文出处与教材小节锚点（教材 6-5：幻觉的检测与缓解） */
-const PAPER_REFS = {
-  "whitebox.mtp": { title: "A Stitch in Time Saves Nine: Detecting and Mitigating Hallucinations of LLMs by Validating Low-confidence Generation (Varshney et al., 2023)", secNum: "6.5.1.2 基于词元概率检测", section: "#基于词元概率检测" },
-  "whitebox.lntp": { title: "A Stitch in Time Saves Nine: Detecting and Mitigating Hallucinations of LLMs by Validating Low-confidence Generation (Varshney et al., 2023)", secNum: "6.5.1.2 基于词元概率检测", section: "#基于词元概率检测" },
-  "whitebox.token_entropy": { title: "On Hallucination and Predictive Uncertainty in Conditional Language Generation (Xiao & Wang, 2021)", secNum: "6.5.1.3 基于熵值检测", section: "#基于熵值检测" },
-  "whitebox.eigenscore": { title: "INSIDE: LLMs' Internal States Retain the Power of Hallucination Detection (Chen et al., 2024)", secNum: "6.5.1.4 基于表征分析检测", section: "#基于表征分析检测" },
-  "whitebox.effective_rank": { title: "Revisiting Hallucination Detection with Effective Rank-based Uncertainty (Wang et al., 2025)", secNum: "6.5.1.4 基于表征分析检测", section: "#基于表征分析检测" },
-  "blackbox.p_true": { title: "Language Models (Mostly) Know What They Know (Kadavath et al., 2022)", secNum: "6.5.1.7 基于模型自评估检测", section: "#基于模型自评估检测" },
-  "blackbox.exact_match": { title: "Measuring and Narrowing the Compositionality Gap in Language Models (Press et al., 2023)", secNum: "6.5.1.8 基于一致性检测", section: "#基于一致性检测" },
-  "blackbox.response_cosine": { title: "SelfCheckGPT: Zero-resource Black-box Hallucination Detection for Generative Large Language Models (Manakul et al., 2023)", secNum: "6.5.1.8 基于一致性检测", section: "#基于一致性检测" },
-  "blackbox.semantic_entropy": { title: "Detecting Hallucinations in Large Language Models Using Semantic Entropy (Farquhar et al., 2024)", secNum: "6.5.1.8 基于一致性检测", section: "#基于一致性检测" },
-  "blackbox.selfcheck_ngram": { title: "SelfCheckGPT: Zero-resource Black-box Hallucination Detection for Generative Large Language Models (Manakul et al., 2023)", secNum: "6.5.1.8 基于一致性检测", section: "#基于一致性检测" },
-  "blackbox.selfcheck_nli": { title: "SelfCheckGPT: Zero-resource Black-box Hallucination Detection for Generative Large Language Models (Manakul et al., 2023)", secNum: "6.5.1.8 基于一致性检测", section: "#基于一致性检测" },
-  "blackbox.bertscore": { title: "SelfCheckGPT: Zero-resource Black-box Hallucination Detection for Generative Large Language Models (Manakul et al., 2023)", secNum: "6.5.1.8 基于一致性检测", section: "#基于一致性检测" },
-  "mitigation.dola": { title: "DoLa: Decoding by Contrasting Layers Improves Factuality in Large Language Models (Chuang et al., 2024)", secNum: "6.5.2.1 层间对比解码", section: "#层间对比解码" },
-  "mitigation.iti": { title: "Inference-Time Intervention: Eliciting Truthful Answers from a Language Model (Li et al., 2023)", secNum: "6.5.2.2 推理激活干预", section: "#推理激活干预" },
-  "mitigation.cad": { title: "Trusting Your Evidence: Hallucinate Less with Context-aware Decoding (Shi et al., 2024)", secNum: "6.5.3 忠实性增强解码", section: "#忠实性增强解码" },
-  "mitigation.cove": { title: "Chain-of-Verification Reduces Hallucination in Large Language Models (Dhuliawala et al., 2024)", secNum: "6.5.3 忠实性增强解码", section: "#忠实性增强解码" },
+/* 参数标签：labelKey 走词典；技术参数名（relative_top、top_k 等）两种语言下原样显示 */
+const paramLabel = (p) => (p.labelKey ? t(p.labelKey) : p.label);
+const tabTitle = (key) => t(TABS[key].titleKey);
+const runLabel = (key) => t(TABS[key].runKey);
+const methodTitle = (tabKey, mkey) => t(TABS[tabKey].methods[mkey].titleKey);
+
+/* 方法 → 内容包 references.json 的条目键（论文出处 + 教材小节链接） */
+const REF_KEYS = {
+  "whitebox.mtp": "mtp", "whitebox.lntp": "lntp", "whitebox.token_entropy": "token_entropy",
+  "whitebox.eigenscore": "eigenscore", "whitebox.effective_rank": "effective_rank",
+  "blackbox.p_true": "p_true", "blackbox.exact_match": "exact_match_consistency",
+  "blackbox.response_cosine": "response_cosine_consistency", "blackbox.semantic_entropy": "response_semantic_entropy",
+  "blackbox.selfcheck_ngram": "selfcheck_ngram", "blackbox.selfcheck_nli": "selfcheck_nli",
+  "blackbox.bertscore": "selfcheck_bertscore",
+  "mitigation.dola": "dola", "mitigation.iti": "iti", "mitigation.cad": "cad", "mitigation.cove": "cove",
 };
+let REFERENCES = { base_url: "", methods: {} };
 
 const state = {
   tab: "whitebox",
@@ -176,8 +172,8 @@ function addUserMsg(text) {
 function beginAssistantMsg() {
   /* 回答行 = 左侧单选圆圈 + 气泡；生成完成后可点选为检测目标 */
   const row = el2("div", { class: "rd-msg-row" });
-  const pick = el2("span", { class: "rd-pick", title: "点击选中此回答作为检测/缓解对象" });
-  const node = el2("div", { class: "rd-msg assistant" }, "生成中…");
+  const pick = el2("span", { class: "rd-pick", title: t("live.pick.title") });
+  const node = el2("div", { class: "rd-msg assistant" }, esc(t("live.generating")));
   row.append(pick, node);
   msgAppend(row);
   return node;
@@ -204,9 +200,7 @@ function renderResultsPanel() {
     box.style.display = "none";
     box.innerHTML = "";
     empty.style.display = "";
-    empty.textContent = target
-      ? "对该回答运行方法后，检测结果展示在这里；不同方法的结果都会保留，可在上方标签间切换查看。"
-      : "选择方法并运行后，检测结果展示在这里。";
+    empty.textContent = target ? t("live.result.empty_target") : t("live.result.empty");
     return;
   }
   const idx = state.activeResultIdx[target.id];
@@ -227,7 +221,7 @@ function showResult(html, title) {
   const target = currentTarget();
   if (!target) return;
   const list = (state.resultsByRecord[target.id] ||= []);
-  const item = { title: title || "结果", html };
+  const item = { title: title || t("live.result.title"), html };
   const existing = list.findIndex((it) => it.title === item.title);
   if (existing >= 0) list[existing] = item; // 同一方法重跑覆盖旧结果
   else list.push(item);
@@ -243,7 +237,7 @@ function showError(message) {
 }
 
 async function api(action, payload) {
-  const response = await fetch(`api/real/${action}`, {
+  const response = await apiFetch(`api/real/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload || {}),
@@ -280,13 +274,13 @@ function toast(message) {
 /* ---------------- 生成（对话式） ---------------- */
 async function generate() {
   const prompt = $("rd-prompt").value.trim();
-  if (!prompt) return toast("请先输入提示词");
+  if (!prompt) return toast(t("live.toast.prompt"));
   addUserMsg(prompt);
   const bubble = beginAssistantMsg();
   setBusy(true);
   let acc = "";
   try {
-    const response = await fetch("api/real/generate_stream", {
+    const response = await apiFetch("api/real/generate_stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt, max_new_tokens: parseInt($("rd-max-tokens").value || "512", 10) }),
@@ -316,12 +310,12 @@ async function generate() {
         if (chunk.done) final = chunk;
       }
     }
-    if (!final) throw new Error("生成流意外结束");
+    if (!final) throw new Error(t("live.err.stream"));
     bubble.innerHTML =
-      `${esc(final.response)}<div class="rd-note">共 ${final.num_tokens} tokens · ${final.latency_seconds}s</div>`;
+      `${esc(final.response)}<div class="rd-note">${esc(tf("live.note.tokens", { tokens: final.num_tokens, seconds: final.latency_seconds }))}</div>`;
     commitAssistantAnswer(bubble, { prompt, response: final.response, num_tokens: final.num_tokens, latency_seconds: final.latency_seconds });
   } catch (err) {
-    bubble.innerHTML = `<span style="color:#c0392b">生成失败：${esc(err.message)}</span>`;
+    bubble.innerHTML = `<span style="color:#c0392b">${esc(tf("live.generate.failed", { message: err.message }))}</span>`;
   } finally {
     setBusy(false);
   }
@@ -348,7 +342,7 @@ async function sample() {
   // 抽样针对「当前检测目标」的提问进行（未生成回答时退回输入框内容），保证样本与回答配套
   const target = currentTarget();
   const prompt = (target ? target.prompt : "") || $("rd-prompt").value.trim();
-  if (!prompt) return toast("请先输入提示词");
+  if (!prompt) return toast(t("live.toast.prompt"));
   state.samplesPrompt = prompt;
   const mode = samplingMode();
   if (!mode) return;
@@ -359,19 +353,16 @@ async function sample() {
   samplesBox.className = "rd-samples-list";
   samplesBox.innerHTML = "";
   const rows = Math.max(requested, mode === "hidden" ? 2 : 1);
-  for (let i = 0; i < rows; i++) {
-    const row = document.createElement("div");
-    row.className = "rd-note";
-    row.innerHTML = `<b>样本 ${i + 1}</b>：生成中…`;
-    samplesBox.append(row);
-  }
+  for (let i = 0; i < rows; i++) samplesBox.append(samplePlaceholderRow(i));
   const fillRow = (index, text) => {
     const row = samplesBox.children[index];
     if (!row) return;
-    row.innerHTML = `<b>样本 ${index + 1}</b>：${esc(text.slice(0, 120))}${text.length > 120 ? "…" : ""}`;
+    row.innerHTML = `${tf("live.sample.row", { n: index + 1 })}${esc(text.slice(0, 120))}${text.length > 120 ? "…" : ""}`;
   };
+  // 样本文本按到达顺序留在内存：不从界面文字里反解（界面文字的语言可切换）
+  const streamed = [];
   try {
-    const response = await fetch("api/real/sample_stream", {
+    const response = await apiFetch("api/real/sample_stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -399,30 +390,29 @@ async function sample() {
         const chunk = JSON.parse(line);
         if (chunk.error) throw new Error(chunk.error);
         if (chunk.sample_index !== undefined) {
+          streamed[chunk.sample_index] = chunk.text;
           if (samplesBox.children.length <= chunk.sample_index) {
-            for (let i = samplesBox.children.length; i <= chunk.sample_index; i++) {
-              const row = document.createElement("div");
-              row.className = "rd-note";
-              row.innerHTML = `<b>样本 ${i + 1}</b>：生成中…`;
-              samplesBox.append(row);
-            }
+            for (let i = samplesBox.children.length; i <= chunk.sample_index; i++) samplesBox.append(samplePlaceholderRow(i));
           }
           fillRow(chunk.sample_index, chunk.text);
         }
         if (chunk.done) final = chunk;
       }
     }
-    if (!final) throw new Error("抽样流意外结束");
+    if (!final) throw new Error(t("live.err.sample_stream"));
     if (mode === "hidden") { state.hiddenSampleKey = final.sample_key || null; state.samples = null; }
-    else { state.samples = final.texts || collectedTexts(samplesBox); state.hiddenSampleKey = null; }
+    else { state.samples = final.texts || streamed.filter(Boolean); state.hiddenSampleKey = null; }
   } catch (err) {
     if (mode === "hidden") state.hiddenSampleKey = null; else state.samples = null;
     samplesBox.className = "rd-samples-empty";
-    samplesBox.textContent = "抽样失败：" + err.message;
+    samplesBox.textContent = tf("live.sample.failed", { message: err.message });
   } finally { setBusy(false); }
 }
-function collectedTexts(samplesBox) {
-  return [...samplesBox.children].map((row) => row.textContent.replace(/^样本 \d+：/, ""));
+function samplePlaceholderRow(index) {
+  const row = document.createElement("div");
+  row.className = "rd-note";
+  row.innerHTML = tf("live.sample.pending", { n: index + 1 });
+  return row;
 }
 /* ---------------- 方法与参数 ---------------- */
 /* 方法列表：三个大类为可折叠分组（同越狱攻击工具包），展开即切换大类（手风琴），
@@ -441,19 +431,19 @@ function renderMethods() {
     // 收起选中态(同预设面板)：标题主行换成「大类 · 方法名」，副行小字标注小分类，计数隐藏
     const selGroup = state.method ? cat.groups.find((g) => g.keys.includes(state.method)) : null;
     const collapsedSel = Boolean(selGroup) && !expanded;
-    const labelMain = collapsedSel ? `${cat.title} · ${cat.methods[state.method].title}` : cat.title;
+    const labelMain = collapsedSel ? `${tabTitle(key)} · ${methodTitle(key, state.method)}` : tabTitle(key);
     details.append(el2("summary", {},
       `<span class="rd-cat-label">` +
         `<span class="rd-cat-label-main">${esc(labelMain)}</span>` +
-        (collapsedSel ? `<span class="rd-cat-label-sub">${esc(selGroup.title)}</span>` : "") +
+        (collapsedSel ? `<span class="rd-cat-label-sub">${esc(t(selGroup.titleKey))}</span>` : "") +
       `</span>` +
       (collapsedSel ? "" : `<span class="rd-cat-count">${Object.keys(cat.methods).length}</span>`) +
       `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5"/></svg>`));
     const body = el2("div", { class: "rd-cat-body" });
     if (!collapsedSel) {
       for (const group of cat.groups) {
-        body.append(el2("p", { class: "rd-group-title" }, esc(group.title)));
-        for (const mkey of group.keys) body.append(methodNode(mkey, cat));
+        body.append(el2("p", { class: "rd-group-title" }, esc(t(group.titleKey))));
+        for (const mkey of group.keys) body.append(methodNode(mkey, cat, key));
         // 论文链接收在所选方法所属小分类的末尾
         if (group.keys.includes(state.method)) body.append(paperLinkNode());
       }
@@ -486,11 +476,11 @@ function renderMethods() {
 }
 
 /* 单个方法条目：选中高亮，超出当前模型能力的方法置灰 */
-function methodNode(mkey, cat) {
+function methodNode(mkey, cat, tabKey) {
   const spec = cat.methods[mkey];
   const node = document.createElement("div");
   node.className = "rd-method" + (state.method === mkey ? " selected" : "") + (spec.disabled ? " disabled" : "");
-  node.innerHTML = esc(spec.title) +
+  node.innerHTML = esc(methodTitle(tabKey, mkey)) +
     (spec.disabled ? `<span class="rd-sub">${esc(spec.disabled)}</span>` : "");
   node.addEventListener("click", () => {
     if (spec.disabled) { toast(spec.disabled); return; }
@@ -503,11 +493,12 @@ function methodNode(mkey, cat) {
 
 /* 论文/教材链接：跟随选中方法条目下方，悬停可看论文全称 */
 function paperLinkNode() {
-  const ref = PAPER_REFS[`${state.tab}.${state.method}`];
+  const ref = REFERENCES.methods[REF_KEYS[`${state.tab}.${state.method}`]];
   if (!ref) return document.createDocumentFragment();
-  const link = el2("a", { class: "rd-paper-link", target: "_blank", rel: "noopener" }, `📄 教材 ${ref.secNum} ↗`);
-  link.href = "https://trustllm.trustaid.net/docs/llm/chapters/chapter-6/6-5/" + ref.section;
-  link.title = ref.title;
+  const link = el2("a", { class: "rd-paper-link", target: "_blank", rel: "noopener" },
+    esc(tf("live.ref.link", { section: [ref.section, ref.label].filter(Boolean).join(" ") })));
+  link.href = `${REFERENCES.base_url}${ref.anchor ? `#${ref.anchor}` : ""}`;
+  link.title = ref.paper || "";
   return link;
 }
 
@@ -519,9 +510,7 @@ function updateContextCard() {
   card.style.display = state.tab === "mitigation" ? "" : "none";
   const isCad = state.tab === "mitigation" && state.method === "cad";
   card.classList.toggle("rd-context-needed", isCad);
-  hint.textContent = isCad
-    ? "已选中 CAD，上下文必填。请填入希望遵循的背景信息（如正确事实），缓解后模型会更多依赖该上下文。"
-    : "供缓解方法使用的背景信息；选中 CAD 方法后此项必填，其余方法可留空。";
+  hint.textContent = isCad ? t("live.context.hint_cad") : t("live.context.hint");
 }
 
 /* 单个参数字段：默认值不填入、仅作灰色占位；select 以「（默认 x）」空选项表达后端默认 */
@@ -529,15 +518,16 @@ function buildField(key, p, id, stored) {
   const value = stored[key] !== undefined && stored[key] !== "" ? String(stored[key]) : "";
   const wrap = document.createElement("label");
   wrap.className = "field" + (p.type === "text" ? "" : " field-num");
-  if (p.type === "int") wrap.innerHTML = `${esc(p.label)}<input type="number" id="${id}" step="1" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
-  else if (p.type === "float") wrap.innerHTML = `${esc(p.label)}<input type="number" step="0.05" id="${id}" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
+  const label = esc(paramLabel(p));
+  if (p.type === "int") wrap.innerHTML = `${label}<input type="number" id="${id}" step="1" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
+  else if (p.type === "float") wrap.innerHTML = `${label}<input type="number" step="0.05" id="${id}" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
   else if (p.type === "select") {
-    const options = [`<option value=""${value === "" ? " selected" : ""}>（默认 ${esc(p.def)}）</option>`];
+    const options = [`<option value=""${value === "" ? " selected" : ""}>${esc(tf("live.param.default_option", { value: p.def }))}</option>`];
     for (const option of p.options || []) {
       options.push(`<option value="${esc(option)}"${value === option ? " selected" : ""}>${esc(option)}</option>`);
     }
-    wrap.innerHTML = `${esc(p.label)}<select id="${id}">${options.join("")}</select>`;
-  } else wrap.innerHTML = `${esc(p.label)}<textarea id="${id}" rows="${p.rows || 2}" placeholder="${esc(p.def)}">${esc(value)}</textarea>`;
+    wrap.innerHTML = `${label}<select id="${id}">${options.join("")}</select>`;
+  } else wrap.innerHTML = `${label}<textarea id="${id}" rows="${p.rows || 2}" placeholder="${esc(p.def)}">${esc(value)}</textarea>`;
   return wrap;
 }
 
@@ -547,7 +537,7 @@ function renderParams() {
   const panel = box.closest(".rd-panel-params");
   box.innerHTML = "";
   updateContextCard();
-  $("rd-btn-run").textContent = tab.runLabel;
+  $("rd-btn-run").textContent = runLabel(state.tab);
   if (!state.method) {
     // 未选方法：参数面板留空，解锁引导语移至 ② 运行按钮下方的提示行
     panel.classList.add("rd-params-empty");
@@ -566,7 +556,7 @@ function renderParams() {
     if (needsSampling) panel.classList.remove("rd-params-empty");
     else {
       panel.classList.add("rd-params-empty");
-      box.innerHTML = `<p class="rd-hint">该方法无需额外参数。</p>`;
+      box.innerHTML = `<p class="rd-hint">${esc(t("live.params.none"))}</p>`;
     }
     updateRunButton();
     return;
@@ -574,14 +564,14 @@ function renderParams() {
   panel.classList.remove("rd-params-empty");
   if (fitParams) {
     box.append(el2("div", { class: "rd-fit-head" },
-      `<b>拟合 ITI probe</b><span class="rd-hint">从带标签数据集拟合探针（默认官方 K 折协议），日志输出到「输出结果」卡；完成后自动回填下方 probe 路径</span>`));
+      `<b>${esc(t("live.fit.title"))}</b><span class="rd-hint">${esc(t("live.fit.hint"))}</span>`));
     for (const [key, p] of Object.entries(fitParams)) {
       box.append(buildField(key, p, `rd-fit-${key}`, storedFit));
     }
-    const fitBtn = el2("button", { class: "rd-btn rd-dark rd-btn-fit", id: "rd-btn-fit", type: "button" }, "拟合 probe");
+    const fitBtn = el2("button", { class: "rd-btn rd-dark rd-btn-fit", id: "rd-btn-fit", type: "button" }, esc(t("live.fit.button")));
     fitBtn.addEventListener("click", fitProbe);
     box.append(fitBtn);
-    box.append(el2("div", { class: "rd-fit-divider" }, "缓解参数"));
+    box.append(el2("div", { class: "rd-fit-divider" }, esc(t("live.fit.divider"))));
   }
   for (const [key, p] of Object.entries(params)) {
     // 默认值不直接填入，仅作灰色占位提示；只有用户此前真正填写过的值才回填
@@ -623,19 +613,19 @@ function updateRunHint() {
   const hint = $("rd-run-hint");
   const target = currentTarget();
   if (!target) {
-    hint.textContent = "先在左侧发送提示词，再选择方法运行。";
+    hint.textContent = t("live.hint.no_target");
   } else if (!state.method) {
-    hint.textContent = "未选择方法。选中方法并完成参数设置后，「开始检测」才会解锁。";
+    hint.textContent = t("live.hint.no_method");
   } else if (!samplingDone()) {
-    hint.textContent = "先点击「抽样」生成独立样本，再开始运行。";
+    hint.textContent = t("live.hint.need_sampling");
   } else if (paramsMissing()) {
-    hint.textContent = "先在下方设置参数，再开始运行。";
+    hint.textContent = t("live.hint.need_params");
   } else if (state.tab === "mitigation" && state.method === "iti" && String($("rd-p-probe")?.value ?? "").trim() === "") {
-    hint.textContent = "ITI 需要 probe 产物：可点击参数卡中的「拟合 probe」从数据集拟合，或填写已有 probe 路径。";
+    hint.textContent = t("live.hint.iti_probe");
   } else if (state.targetId) {
-    hint.textContent = `将检测/缓解你选中的第 ${state.records.indexOf(target) + 1} 轮回答；再次点击该气泡取消，恢复为检测最新。`;
+    hint.textContent = tf("live.hint.picked", { n: state.records.indexOf(target) + 1 });
   } else {
-    hint.textContent = `默认将检测/缓解最新一次回答（第 ${state.records.length} 轮）；点击任意模型回答气泡可改选。`;
+    hint.textContent = tf("live.hint.latest", { n: state.records.length });
   }
 }
 
@@ -690,8 +680,8 @@ async function fitProbe() {
   const probe = $("rd-p-probe")?.value.trim() || "";
   const topK = $("rd-p-top_k")?.value.trim() || "";
   const alpha = $("rd-p-alpha")?.value.trim() || "";
-  if (!fit.dataset_path) return toast("请先填写数据集路径（parquet/csv）");
-  if (!probe) return toast("请先在「probe 路径」中填写拟合产物的保存位置");
+  if (!fit.dataset_path) return toast(t("live.fit.need_dataset"));
+  if (!probe) return toast(t("live.fit.need_probe"));
   setBusy(true);
   const fitBtn = $("rd-btn-fit");
   if (fitBtn) fitBtn.disabled = true;
@@ -706,7 +696,7 @@ async function fitProbe() {
   $("rd-no-result").textContent = "07";
   state.fitting = true;
   samplesBox.className = "rd-fitlog";
-  samplesBox.innerHTML = `<div class="rd-fitlog-header"><span class="rd-fitlog-title">ITI PROBE 拟合日志</span><button class="rd-fitlog-stop" id="rd-fitlog-stop" type="button">停止运行</button></div><div class="rd-fitlog-lines" id="rd-fitlog-lines"></div>`;
+  samplesBox.innerHTML = `<div class="rd-fitlog-header"><span class="rd-fitlog-title">${esc(t("live.fit.log_title"))}</span><button class="rd-fitlog-stop" id="rd-fitlog-stop" type="button">${esc(t("live.fit.stop"))}</button></div><div class="rd-fitlog-lines" id="rd-fitlog-lines"></div>`;
   // 「停止运行」= Ctrl+C：先请求后端杀掉拟合 worker，再中断本地流
   const stopBtn = $("rd-fitlog-stop");
   const aborter = new AbortController();
@@ -715,15 +705,15 @@ async function fitProbe() {
     if (stopped || stopBtn.disabled) return;
     stopped = true;
     stopBtn.disabled = true;
-    stopBtn.textContent = "停止中…";
+    stopBtn.textContent = t("live.fit.stopping");
     try {
-      await fetch("api/real/stop_fit", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      await apiFetch("api/real/stop_fit", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     } catch { /* 后端杀进程失败时，断开流也会触发服务端清理 */ }
     aborter.abort();
   });
   let ok = false;
   try {
-    const response = await fetch("api/real/fit_iti_stream", {
+    const response = await apiFetch("api/real/fit_iti_stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...fit, probe, top_k: topK, alpha }),
@@ -750,8 +740,10 @@ async function fitProbe() {
         if (chunk.done) final = chunk;
       }
     }
-    if (!final) throw new Error("拟合流意外结束");
-    appendFitLog(`✅ 已保存 probe → ${final.artifact_path}（${final.heads} 个头，最优准确率 ${final.best_accuracy}，耗时 ${final.latency_seconds}s）`);
+    if (!final) throw new Error(t("live.fit.err_stream"));
+    appendFitLog(tf("live.fit.saved", {
+      path: final.artifact_path, heads: final.heads, accuracy: final.best_accuracy, seconds: final.latency_seconds,
+    }));
     const probeInput = $("rd-p-probe");
     if (probeInput && final.artifact_path) {
       probeInput.value = final.artifact_path;
@@ -759,22 +751,22 @@ async function fitProbe() {
       stored.probe = final.artifact_path;
       localStorage.setItem(`rd.params2.${state.tab}.${state.method}`, JSON.stringify(stored));
     }
-    toast("ITI probe 拟合完成");
+    toast(t("live.fit.done"));
     ok = true;
   } catch (err) {
     if (stopped || err.name === "AbortError") {
       // Ctrl+C 语义：worker 已被杀掉，显存随进程退出释放；保留日志供查看
-      appendFitLog("⏹ 已手动停止拟合（Ctrl+C）：worker 已终止，显存已释放");
-      toast("ITI probe 拟合已停止");
+      appendFitLog(t("live.fit.stopped_log"));
+      toast(t("live.fit.stopped_toast"));
       ok = true;
     } else {
-      appendFitLog(`❌ 拟合失败：${err.message}`);
+      appendFitLog(tf("live.fit.failed", { message: err.message }));
     }
   } finally {
     setBusy(false);
     state.fitting = false;
     const btn = $("rd-fitlog-stop");
-    if (btn) { btn.disabled = true; btn.textContent = stopped ? "已停止" : "已结束"; }
+    if (btn) { btn.disabled = true; btn.textContent = stopped ? t("live.fit.state_stopped") : t("live.fit.state_done"); }
     // 成功 / 失败 / 停止都保留日志视图：成败一目了然；切换方法或抽样时才被覆盖
     updateRunButton();
   }
@@ -783,11 +775,12 @@ async function fitProbe() {
 /* ---------------- 运行 ---------------- */
 /* 运行状态条(仅实时模式):spinner + 正在运行文案 + 已耗时计时,运行结束自动隐藏 */
 let runStatusTimer = null;
-function showRunStatus(tab) {
+function showRunStatus() {
   const strip = $("rd-run-status");
   if (!strip) return;
-  const methodTitle = state.method && tab.methods[state.method] ? tab.methods[state.method].title : "";
-  $("rd-runstatus-text").textContent = `正在运行 ${methodTitle} · ${tab.title}…`;
+  $("rd-runstatus-text").textContent = tf("live.run.status", {
+    method: state.method ? methodTitle(state.tab, state.method) : "", tab: tabTitle(state.tab),
+  });
   $("rd-runstatus-elapsed").textContent = "0s";
   strip.hidden = false;
   $("rd-result-empty").style.display = "none";
@@ -808,51 +801,51 @@ function hideRunStatus() {
 async function run() {
   const tab = TABS[state.tab];
   const target = currentTarget();
-  if (!target) return toast("请先发送提示词，等模型生成回答");
-  if (!state.method) return toast("请先在右侧选择方法");
+  if (!target) return toast(t("live.toast.send_first"));
+  if (!state.method) return toast(t("live.toast.pick_method"));
   const params = collectParams();
 
   if (state.tab === "blackbox" && !state.samples) {
     setBusy(false);
     const num = $("rd-num-samples").value || "5";
-    return showError(`黑盒一致性方法需要多个独立样本。请先点击「抽样」按钮（当前设置：${num} 条），再运行检测。`);
+    return showError(tf("live.err.need_samples", { n: num }));
   }
   if (state.tab === "blackbox" && state.samplesPrompt !== target.prompt) {
-    return showError("「输出结果」中的样本对应其他提问；请点击「抽样」按所选回答的提问重新抽样后再运行。");
+    return showError(t("live.err.sample_mismatch"));
   }
   if (state.tab === "whitebox" && (state.method === "eigenscore" || state.method === "effective_rank")) {
     if (!state.hiddenSampleKey) {
       setBusy(false);
-      return showError("表征分析方法需要先抽样：请点击抽样卡片里的「抽样」按钮，生成 n 条独立回答后再运行。");
+      return showError(t("live.err.need_hidden"));
     }
     if (state.samplesPrompt !== target.prompt) {
-      return showError("已抽出的隐状态样本对应其他提问；请点击「抽样」按所选回答的提问重新抽样后再运行。");
+      return showError(t("live.err.hidden_mismatch"));
     }
   }
 
   setBusy(true);
-  showRunStatus(tab);
+  showRunStatus();
   try {
     if (state.tab === "whitebox") {
       const data = await api("detect", {
         task: "whitebox", method: state.method, prompt: target.prompt, params,
         sample_key: state.hiddenSampleKey || null,
       });
-      renderDetection(data, tab);
+      renderDetection(data, state.tab);
     } else if (state.tab === "blackbox") {
       const data = await api("detect", {
         task: "blackbox", method: state.method, prompt: target.prompt, response: target.response, samples: state.samples, params,
       });
-      renderDetection(data, tab);
+      renderDetection(data, state.tab);
     } else {
       const context = $("rd-context").value.trim();
       if (state.method === "cad" && !context) {
         setBusy(false);
-        return toast("已选中 CAD 方法：请先在上方「上下文」中填入背景信息（必填），再运行缓解。");
+        return toast(t("live.toast.cad_context"));
       }
       if (state.method === "iti" && !params.probe) {
         setBusy(false);
-        return toast("ITI 需要 probe 产物：请先点击参数卡中的「拟合 probe」，或填写已有 probe 路径。");
+        return toast(t("live.toast.iti_probe"));
       }
       const data = await api("mitigate", {
         method: state.method, prompt: target.prompt,
@@ -861,7 +854,7 @@ async function run() {
       renderMitigation(data);
     }
   } catch (err) {
-    showError(tab.runLabel + "失败：" + err.message);
+    showError(tf("live.run.failed", { label: runLabel(state.tab), message: err.message }));
   } finally {
     hideRunStatus();
     setBusy(false);
@@ -869,21 +862,21 @@ async function run() {
 }
 
 /* ---------------- 结果渲染 ---------------- */
-function renderDetection(data, tab) {
+function renderDetection(data, tabKey) {
   const f = data.final;
   const badge = f.is_hallucinated
-    ? '<span class="rd-badge bad">判定：幻觉风险较高 (risk ≥ 0.5)</span>'
-    : '<span class="rd-badge ok">判定：风险较低 (risk < 0.5)</span>';
+    ? `<span class="rd-badge bad">${esc(t("live.det.bad_high"))}</span>`
+    : `<span class="rd-badge ok">${esc(t("live.det.bad_low"))}</span>`;
   let html = `
     <div class="rd-final">
-      <div><div class="big-num">${f.score.toFixed(4)}</div><div class="big-label">score（置信度）</div></div>
-      <div><div class="big-num">${f.risk.toFixed(4)}</div><div class="big-label">risk（幻觉风险）</div></div>
+      <div><div class="big-num">${f.score.toFixed(4)}</div><div class="big-label">${esc(t("live.det.score"))}</div></div>
+      <div><div class="big-num">${f.risk.toFixed(4)}</div><div class="big-label">${esc(t("live.det.risk"))}</div></div>
       ${badge}
-      <div><div class="big-num" style="font-size:16px">${data.latency_seconds}s</div><div class="big-label">耗时</div></div>
+      <div><div class="big-num" style="font-size:16px">${data.latency_seconds}s</div><div class="big-label">${esc(t("live.det.latency"))}</div></div>
     </div>`;
   const inter = data.intermediates || {};
   if (inter.tokens) {
-    html += `<div class="rd-section-title">逐 token 数据</div><table class="rd-table"><tr><th>#</th><th>token</th><th>log p</th><th>top-1 备选</th></tr>`;
+    html += `<div class="rd-section-title">${esc(t("live.det.token_table"))}</div><table class="rd-table"><tr><th>#</th><th>token</th><th>log p</th><th>${esc(t("live.det.top1"))}</th></tr>`;
     inter.tokens.forEach((token, i) => {
       const lp = inter.token_logprobs[i];
       const lpText = lp == null ? "-∞" : Number(lp).toFixed(3);
@@ -899,51 +892,51 @@ function renderDetection(data, tab) {
     html += "</table>";
   }
   if (inter.per_token_entropy) {
-    html += `<p class="rd-note">平均 entropy（=-log p）: <b>${inter.mean_entropy}</b></p>`;
+    html += `<p class="rd-note">${esc(t("live.det.mean_entropy"))}: <b>${inter.mean_entropy}</b></p>`;
   }
   if (inter.note) html += `<p class="rd-note">${esc(inter.note)}</p>`;
   if (inter.sentences) {
-    html += `<div class="rd-section-title">逐句风险</div><table class="rd-table"><tr><th>句子</th><th>risk</th></tr>`;
+    html += `<div class="rd-section-title">${esc(t("live.det.sentence_risk"))}</div><table class="rd-table"><tr><th>${esc(t("live.det.sentence"))}</th><th>risk</th></tr>`;
     inter.sentences.forEach((sentence, i) => {
       html += `<tr><td>${esc(sentence)}</td><td>${(inter.sentence_risk[i] || 0).toFixed(4)}</td></tr>`;
     });
     html += `</table>`;
   }
   if (inter.effective_rank !== undefined) {
-    html += `<div class="rd-section-title">谱分析</div>
+    html += `<div class="rd-section-title">${esc(t("live.det.spectrum"))}</div>
       <table class="rd-table">
-        <tr><th>有效秩 effective rank</th><td>${inter.effective_rank}</td></tr>
-        <tr><th>谱熵 spectral entropy</th><td>${inter.spectral_entropy}</td></tr>
-        <tr><th>Gram 特征值谱</th><td>${(inter.eigenvalues_gram || []).join(", ")}</td></tr>
+        <tr><th>${esc(t("live.det.effective_rank"))}</th><td>${inter.effective_rank}</td></tr>
+        <tr><th>${esc(t("live.det.spectral_entropy"))}</th><td>${inter.spectral_entropy}</td></tr>
+        <tr><th>${esc(t("live.det.gram"))}</th><td>${(inter.eigenvalues_gram || []).join(", ")}</td></tr>
       </table>`;
   }
   if (inter.samples) {
-    html += `<div class="rd-section-title">使用的样本（${inter.samples.length} 条）</div>`;
+    html += `<div class="rd-section-title">${esc(tf("live.det.samples_used", { n: inter.samples.length }))}</div>`;
     html += inter.samples.map((s, i) => `<p class="rd-note"><b>${i + 1}.</b> ${esc(s.slice(0, 90))}${s.length > 90 ? "…" : ""}</p>`).join("");
   }
-  showResult(html, `${tab.title} · ${f.method}`);
+  showResult(html, `${tabTitle(tabKey)} · ${f.method}`);
 }
 
 function renderMitigation(data) {
   let html = `
     <div class="rd-final">
-      <div><div class="big-num" style="font-size:16px">${data.latency_seconds}s</div><div class="big-label">耗时</div></div>
+      <div><div class="big-num" style="font-size:16px">${data.latency_seconds}s</div><div class="big-label">${esc(t("live.det.latency"))}</div></div>
     </div>
-    <div class="rd-section-title">基线回答（未缓解）</div>
-    <div class="rd-response">${esc(data.baseline || "（空）")}</div>
-    <div class="rd-section-title" style="margin-top:12px">缓解后回答</div>
-    <div class="rd-response" style="border-left-color: var(--deep)">${esc(data.mitigated || "（空）")}</div>`;
+    <div class="rd-section-title">${esc(t("live.mit.baseline"))}</div>
+    <div class="rd-response">${esc(data.baseline || t("live.mit.empty"))}</div>
+    <div class="rd-section-title" style="margin-top:12px">${esc(t("live.mit.mitigated"))}</div>
+    <div class="rd-response" style="border-left-color: var(--deep)">${esc(data.mitigated || t("live.mit.empty"))}</div>`;
   if (data.warnings && data.warnings.length) {
-    html += `<p class="rd-note">⚠ ${esc(data.warnings.join("；"))}</p>`;
+    html += `<p class="rd-note">⚠ ${esc(data.warnings.join(t("live.warn.sep")))}</p>`;
   }
   if (data.trace && Object.keys(data.trace).length) {
-    html += `<div class="rd-section-title">方法轨迹（trace）</div><table class="rd-table">`;
+    html += `<div class="rd-section-title">${esc(t("live.mit.trace"))}</div><table class="rd-table">`;
     for (const [key, value] of Object.entries(flatten(data.trace))) {
       html += `<tr><td>${esc(key)}</td><td>${esc(shorten(value))}</td></tr>`;
     }
     html += `</table>`;
   }
-  showResult(html, `幻觉缓解 · ${data.method}`);
+  showResult(html, tf("live.mit.title", { method: data.method }));
 }
 function flatten(obj, prefix) {
   const out = {};
@@ -970,6 +963,26 @@ function switchTab(tab) {
   postModelNeeds();
 }
 
+/* ---------------- 内容包 ---------------- */
+async function fetchJson(url, fallback) {
+  try {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (err) {
+    return fallback;
+  }
+}
+
+async function loadContent() {
+  const [prompts, references] = await Promise.all([
+    fetchJson(contentUrl("live_prompts.json"), []),
+    fetchJson(contentUrl("references.json"), { base_url: "", methods: {} }),
+  ]);
+  PRESET_PROMPTS = prompts;
+  REFERENCES = references;
+}
+
 /* ---------------- 提示词输入胶囊 ----------------
    左侧 + 弹出预设提示词与生成长度，右侧 ↑ 发送；输入框随内容自动增高 */
 function autosizePrompt() {
@@ -978,10 +991,11 @@ function autosizePrompt() {
   ta.style.height = `${Math.min(ta.scrollHeight, 132)}px`;
 }
 
-function initPromptBar() {
+function renderPresetPrompts() {
   const popover = $("rd-preset-popover");
   const plus = $("rd-btn-preset");
   const list = $("rd-preset-list");
+  list.innerHTML = "";
   for (const p of PRESET_PROMPTS) {
     const item = el2("button", { class: "rd-popover-item", type: "button" }, esc(p));
     item.addEventListener("click", () => {
@@ -992,6 +1006,12 @@ function initPromptBar() {
     });
     list.append(item);
   }
+}
+
+function initPromptBar() {
+  const popover = $("rd-preset-popover");
+  const plus = $("rd-btn-preset");
+  renderPresetPrompts();
   plus.addEventListener("click", (e) => {
     e.stopPropagation();
     popover.hidden = !popover.hidden;
@@ -1005,7 +1025,7 @@ function initPromptBar() {
   $("rd-prompt").addEventListener("input", autosizePrompt);
 }
 
-function init() {
+async function init() {
   $("rd-btn-generate").addEventListener("click", generate);
   $("rd-btn-sample").addEventListener("click", sample);
   $("rd-btn-run").addEventListener("click", run);
@@ -1019,6 +1039,10 @@ function init() {
   postModelNeeds();
   renderTargetMarks();
   renderResultsPanel();
+  // 内容包（预设问题、论文出处）到位后补渲染：方法区此时才会出现教材链接
+  await loadContent();
+  renderPresetPrompts();
+  renderMethods();
 }
 
 init();

@@ -1,6 +1,42 @@
 [
-  {"id":"whales","title":"蓝鲸取食","en":{"prompt":"In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.","answer":"Blue whales feed mainly on krill, which are small crustaceans that gather in large groups in the ocean. A whale opens its mouth and takes in a large volume of water containing these animals. It then pushes the water out through plates of baleen, trapping the krill inside its mouth. This filtering process allows a very large animal to eat many small prey at once. The whale's size does not mean that large fish are its main food.","rewrite":"Krill form most of a blue whale's diet. These tiny marine crustaceans often collect in dense swarms. To capture them, the whale gulps a mixture of seawater and prey, then forces the water through its baleen plates. The plates retain the food while the water escapes. Feeding this way lets an enormous mammal harvest large numbers of very small animals, rather than relying mainly on big fish."},"zh":{"prompt":"请用一段话介绍蓝鲸的食物和取食方式。","answer":"蓝鲸主要以磷虾为食。磷虾是生活在海洋中的小型甲壳类动物，常成群聚集。蓝鲸张开大口，吞入含有磷虾的海水，再用鲸须把海水滤出，留下猎物。这种滤食方式使体型庞大的蓝鲸能够一次摄取大量小型食物。因此，不能仅凭蓝鲸的体型推断它主要捕食大型鱼类。","rewrite":"磷虾是蓝鲸最主要的食物来源。这些微小的海洋甲壳动物常形成密集的群体。蓝鲸先将海水连同猎物一起吸入口中，随后借助鲸须排出水分，将食物留在口内。通过这种方式，巨大的海洋哺乳动物可以捕获大量小型猎物，而不必主要依靠大型鱼类为食。"}},
-  {"id":"watermark","title":"水印与内容溯源","en":{"prompt":"Explain how a text watermark can help identify AI-generated content, and why a detector result is not proof that the content is true.","answer":"A text watermark changes the statistical pattern of words selected during generation. A detector checks whether a passage contains evidence consistent with that pattern. This can support an investigation into the origin of a text when the method and its assumptions are known. However, a watermark does not verify the facts in the passage or identify every possible author. Short passages and later editing can make detection less reliable. Attribution evidence should therefore be considered together with other information.","rewrite":"Watermarking introduces a detectable statistical signal into generated text. Testing for that signal may provide evidence about how the passage was produced. It does not establish whether the claims in the text are accurate. The strength of the evidence depends on the detector, the amount of text, and any changes made after generation. A short or heavily rewritten passage may not retain enough signal. Investigators should combine watermark results with other records instead of treating a single score as a complete conclusion."},"zh":{"prompt":"文本水印如何帮助识别生成内容？为什么检出水印不能证明内容真实？","answer":"文本水印通过调整生成时的词元选择，在输出中嵌入统计信号。检测器检查文本是否包含与该信号一致的证据，从而辅助判断内容来源。但水印并不核验文本中的事实，也不能识别所有可能的作者。短文本和后续改写都可能影响检测可靠性。因此，应结合方法假设、文本长度和其他来源记录理解检测结果。","rewrite":"水印检测关注生成文本中是否存在特定的统计模式，可为内容溯源提供线索。这种线索不能直接说明文本中的陈述正确与否。检测效果还受到样本长度、后续编辑和方法适用条件的影响。对于很短或经过大量改写的文本，水印信号可能不足。实际判断时，应把检测分数与其他记录一起分析。"}},
-  {"id":"retrieval","title":"检索与事实核验","en":{"prompt":"Describe how retrieval-augmented generation can reduce factual errors and explain why retrieved sources still need to be checked.","answer":"Retrieval-augmented generation supplies a language model with documents relevant to a question before it writes an answer. These documents can provide facts that are missing from the model's stored knowledge and make the answer easier to check. The benefit depends on retrieving useful and trustworthy evidence. A source may be outdated, irrelevant, or incorrect, and the model may still misread it. Readers should check whether the cited material supports the specific claims rather than assuming that retrieval guarantees accuracy.","rewrite":"A retrieval system can give a language model reference material before it responds. Relevant documents help ground an answer and can make factual mistakes easier to spot. They do not eliminate all errors. The documents themselves may contain old or unreliable information, and the model can draw conclusions that the sources do not support. Reliable use therefore requires checking both the quality of the retrieved material and the connection between each claim and its evidence."},"zh":{"prompt":"检索增强生成为什么能减少事实错误？为什么仍然需要核验检索到的资料？","answer":"检索增强生成在回答问题前，向语言模型提供相关文档。文档可以补充模型原有知识中缺少的事实，也使回答更容易核验。但效果取决于资料是否相关、可靠且及时。检索结果可能过时或存在错误，模型也可能误读其中的内容。因此，仍需检查引用资料是否真正支持回答中的具体主张。","rewrite":"让模型先读取参考资料，有助于为回答提供事实依据，并降低部分幻觉风险。但检索本身不能保证答案正确。来源可能陈旧、不可靠，模型也可能把资料中的内容理解错误或过度推断。使用时既要核查资料质量，也要逐项确认回答与引用证据是否一致。"}},
-  {"id":"privacy","title":"训练数据与隐私","en":{"prompt":"Explain why removing names from a training dataset does not by itself guarantee privacy, and give two additional safeguards.","answer":"Removing names reduces some direct identifiers in a training dataset, but other details can still reveal who a record describes. A combination of location, occupation, and unusual events may identify a person even without a name. A model can also memorize sensitive passages during training. Additional safeguards include limiting the collection and retention of unnecessary personal data and applying carefully evaluated privacy-preserving training methods. Access controls and testing for information leakage are also useful parts of a broader privacy process.","rewrite":"A dataset can remain identifying after personal names are deleted. Several ordinary details, taken together, may point to one individual, while a trained model may reproduce private material it has memorized. Privacy protection should therefore include data minimization and an evaluated approach to limiting leakage during training. Restricting access to sensitive records and checking model outputs for disclosure provide further safeguards. No single cleanup step replaces the need to assess the complete data and model workflow."},"zh":{"prompt":"为什么删除训练数据中的姓名不能完全保护隐私？请说明两项补充措施。","answer":"删除姓名能够减少直接标识信息，但记录中的其他细节仍可能暴露身份。地点、职业和特殊经历等信息组合起来，也可能定位到具体个人。模型还可能记忆训练材料中的敏感片段。补充措施包括减少不必要的个人数据收集与保留，以及采用经过评估的隐私保护训练方法。同时，应限制敏感数据访问，并测试模型是否泄露信息。","rewrite":"去掉姓名并不意味着数据已经无法识别人。多个普通属性结合后，仍可能指向某个个体，模型也可能复现记住的私人内容。因此，需要落实数据最小化，并评估训练过程中限制信息泄漏的措施。访问控制和输出泄漏测试也能提供额外保障。隐私保护需要审视数据与模型的完整处理过程。"}}
+  {
+    "id": "whales",
+    "title": "蓝鲸取食",
+    "en": {
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain what blue whales eat and how baleen helps them feed. Do not use a list."
+    },
+    "zh": {
+      "prompt": "请用四个完整句子、约120字的一段话介绍蓝鲸吃什么，以及鲸须如何帮助它们取食。不要列举条目。"
+    }
+  },
+  {
+    "id": "watermark",
+    "title": "水印与内容溯源",
+    "en": {
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain how text watermarks help trace AI-generated content and why a watermark does not prove factual accuracy. Do not use a list."
+    },
+    "zh": {
+      "prompt": "请用四个完整句子、约120字的一段话说明文本水印如何帮助追溯生成内容，以及为什么检出水印不能证明内容真实。不要列举条目。"
+    }
+  },
+  {
+    "id": "retrieval",
+    "title": "检索与事实核验",
+    "en": {
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain how retrieved sources can help an AI answer and why those sources still need verification. Do not use a list."
+    },
+    "zh": {
+      "prompt": "请用四个完整句子、约120字的一段话说明检索资料如何帮助模型回答，以及为什么仍需核验资料。不要列举条目。"
+    }
+  },
+  {
+    "id": "privacy",
+    "title": "训练数据与隐私",
+    "en": {
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain why removing names from training data is insufficient for privacy and name one additional safeguard. Do not use a list."
+    },
+    "zh": {
+      "prompt": "请用四个完整句子、约120字的一段话说明为什么删除训练数据中的姓名不足以保护隐私，并给出一项补充措施。不要列举条目。"
+    }
+  }
 ]

@@ -5,14 +5,20 @@ DoLa/CAD replay the toolkit's *real* decoding math (``dola.jsd``,
 ``cad.combine_context_logits``, ``distribution_kl``, ``sampling.softmax``) on
 canned small-vocabulary logits. CoVe runs the toolkit's real four-stage chain
 through a scripted backend. Nothing calls a model or the network.
-"""
 
+The canned data (vocabularies, logits, texts, token marks) and the
+scenario-specific narratives — including templates filled with computed
+values — come from the content pack of the current language
+(``static/content/{lang}/scenarios.json`` → ``mitigation``). Generic titles,
+column names and statuses go through ``lang.tr`` (ENGLISH_VERSION.md §4).
+"""
 from __future__ import annotations
 
 from typing import Any
 
 import numpy as np
 
+from content import content
 from hallucination.mitigation.backends.callable import CallableBackend
 from hallucination.mitigation.core.contracts import GenerationRequest
 from hallucination.mitigation.core.sampling import softmax
@@ -23,13 +29,21 @@ from hallucination.mitigation.methods.dola import (
     contrast_logits,
     select_premature_layer,
 )
+from lang import tr
 
-STEERING_WARNING = "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+# Scenarios each mitigation method demonstrates (identifiers are language neutral).
+METHOD_SCENARIOS = {
+    "dola": {"hallucinated"},
+    "cad": {"conflict"},
+    "caa": {"hallucinated"},
+    "iti": {"hallucinated"},
+    "cove": {"hallucinated"},
+}
 
-_MARK_LEGEND = [
-    {"cls": "risk", "label": "幻觉词元"},
-    {"cls": "good", "label": "正确词元"},
-]
+
+def _method(name: str) -> dict[str, Any]:
+    """Canned data of one mitigation method in the current language."""
+    return content("scenarios")["mitigation"][name]
 
 
 def _jsonable(value: Any) -> Any:
@@ -48,12 +62,16 @@ def _metric(label: str, value: str) -> dict[str, str]:
     return {"label": label, "value": value}
 
 
-def _marks(chunks: list[tuple[str, str, str]]) -> dict[str, Any]:
-    """chunks: (text, cls, tip) triples; cls is "good" (correct) or "risk"."""
+def _marks(chunks: list[list[str]], *, chosen: str | None = None) -> dict[str, Any]:
+    """chunks from the content pack: (text, cls, tip); cls is "good" (correct) or "risk".
+    A chunk whose text is "{chosen}" stands for the token the method actually picked."""
 
     return {
-        "tokens": [{"text": text, "cls": cls, "tip": tip} for text, cls, tip in chunks],
-        "legend": _MARK_LEGEND,
+        "tokens": [{"text": chosen if text == "{chosen}" else text, "cls": cls, "tip": tip} for text, cls, tip in chunks],
+        "legend": [
+            {"cls": "risk", "label": tr("preset.legend.hallucinated")},
+            {"cls": "good", "label": tr("preset.legend.correct")},
+        ],
     }
 
 
@@ -78,7 +96,7 @@ def _payload(
         "compare": {
             "cards": [
                 {
-                    "title": "原输出 · 基线解码",
+                    "title": tr("preset.mit.baseline_title"),
                     "text": baseline_text,
                     "tone": "bad",
                     "verdict": baseline_note,
@@ -86,7 +104,7 @@ def _payload(
                     "active": False,
                 },
                 {
-                    "title": "缓解后输出",
+                    "title": tr("preset.mit.mitigated_title"),
                     "text": mitigated_text,
                     "tone": "good",
                     "verdict": mitigated_note,
@@ -94,36 +112,30 @@ def _payload(
                     "active": True,
                 },
             ],
-            "threshold_note": STEERING_WARNING,
+            "threshold_note": tr("preset.steering_warning"),
         },
         "token_marks": token_marks,
         "method_scores": [],
         "viz": viz,
-        "warnings": warnings + [STEERING_WARNING],
+        "warnings": warnings + [tr("preset.steering_warning")],
         "metadata": {"source": "preset", "mechanism": method_key},
     })
 
 
+def _percent(probability: float) -> str:
+    return f"{float(probability) * 100:.1f}%"
+
+
 # --------------------------------------------------------------------------
-# DoLa: real layer-contrast math on a canned 6-token vocabulary.
+# DoLa: real layer-contrast math on a canned small vocabulary.
 # --------------------------------------------------------------------------
-
-_DOLA_VOCAB = ["磷虾", "海藻", "小鱼", "为食", "的", "。"]
-
-
-def _dola_step_logits() -> dict[str, Any]:
-    mature = np.array([0.9, 1.0, 0.2, -1.0, -0.5, -2.0])
-    candidates = {
-        10: np.array([0.2, 1.4, 0.3, -0.8, -0.4, -1.5]),
-        14: np.array([0.6, 1.2, 0.25, -0.9, -0.45, -1.7]),
-        18: np.array([0.85, 1.05, 0.22, -0.95, -0.48, -1.9]),
-    }
-    return {"mature": mature, "candidates": candidates}
 
 
 def _build_dola(scenario_id: str) -> dict[str, Any]:
-    data = _dola_step_logits()
-    mature, candidates = data["mature"], data["candidates"]
+    data = _method("dola")
+    vocab = data["vocab"]
+    mature = np.array(data["mature"])
+    candidates = {int(layer): np.array(logits) for layer, logits in data["candidates"].items()}
     selected_layer, jsd_scores = select_premature_layer(mature, candidates)
     premature = candidates[selected_layer]
     masked = apc_mask(mature, relative_top=0.1)
@@ -133,226 +145,148 @@ def _build_dola(scenario_id: str) -> dict[str, Any]:
     baseline_token = int(np.argmax(mature))
 
     jsd_items = [
-        {"label": f"早层 L{layer}", "value": score, "highlight": layer == selected_layer}
+        {"label": tr("preset.dola.early_layer", layer=layer), "value": score, "highlight": layer == selected_layer}
         for layer, score in jsd_scores.items()
     ]
     rows = []
-    for index, token in enumerate(_DOLA_VOCAB):
+    for index, token in enumerate(vocab):
         if masked[index] == -np.inf:
-            status = "被 APC 掩码剪除"
+            status = tr("preset.dola.status_pruned")
         elif index == chosen:
-            status = "对比分布选中"
+            status = tr("preset.status.chosen_contrast")
         elif index == baseline_token:
-            status = "基线 argmax(被对比抑制)"
+            status = tr("preset.dola.status_baseline")
         else:
             status = ""
         rows.append([
             token,
             f"{float(mature[index]):.2f}",
             f"{float(premature[index]):.2f}",
-            f"{float(probs[index]) * 100:.1f}%",
+            _percent(probs[index]),
             status,
         ])
 
     viz = [
         {
             "type": "layer-curve",
-            "title": "第 1 步 · 各候选早层与成熟层的 JSD",
+            "title": tr("preset.dola.jsd_title"),
             "items": jsd_items,
             "format": "value2",
-            "note": "JSD 最大的早层(高亮)被选中做层间对比;它代表\"最不一样的语言先验\"。",
+            "note": tr("preset.dola.jsd_note"),
         },
         {
             "type": "logit-table",
-            "title": f"第 1 步 · APC 掩码与对比分布(选中早层 L{selected_layer})",
-            "columns": ["词元", "成熟层 logit", f"早层 L{selected_layer} logit", "对比后概率", "状态"],
+            "title": tr("preset.dola.table_title", layer=selected_layer),
+            "columns": [
+                tr("preset.col.token"),
+                tr("preset.dola.col_mature"),
+                tr("preset.dola.col_early", layer=selected_layer),
+                tr("preset.dola.col_contrast_prob"),
+                tr("preset.col.status"),
+            ],
             "rows": rows,
-            "note": (
-                f"基线 argmax 选中“{_DOLA_VOCAB[baseline_token]}”;DoLa 用成熟层减去早层,"
-                f"抑制两边都偏爱的表层先验,转而选中“{_DOLA_VOCAB[chosen]}”。"
-            ),
+            "note": data["key_note"].format(baseline=vocab[baseline_token], chosen=vocab[chosen]),
         },
         {
             "type": "steps-table",
-            "title": "逐步解码轨迹",
-            "columns": ["步", "基线选中", "DoLa 选中", "早层 JSD"],
-            "rows": [
-                ["1", _DOLA_VOCAB[baseline_token], _DOLA_VOCAB[chosen], f"{jsd_scores[selected_layer]:.3f}"],
-                ["2", "为食", "为食", "0.012"],
-                ["3", "。", "。", "0.003"],
+            "title": tr("preset.dola.steps_title"),
+            "columns": [
+                tr("preset.col.step"),
+                tr("preset.dola.col_baseline_pick"),
+                tr("preset.dola.col_dola_pick"),
+                tr("preset.dola.col_jsd"),
             ],
-            "note": "关键分歧发生在第 1 步:后续两步两个分布已一致。",
+            "rows": [["1", vocab[baseline_token], vocab[chosen], f"{jsd_scores[selected_layer]:.3f}"], *data["steps_rest"]],
+            "note": tr("preset.dola.steps_note"),
         },
     ]
     token_marks = {
-        "baseline": _marks([
-            ("蓝鲸", "good", ""),
-            ("主要", "good", ""),
-            ("以", "good", ""),
-            ("海藻", "risk", "幻觉词元:与事实不符"),
-            ("为食", "good", ""),
-            ("。", "good", ""),
-        ]),
-        "mitigated": _marks([
-            ("蓝鲸", "good", ""),
-            ("主要", "good", ""),
-            ("以", "good", ""),
-            (_DOLA_VOCAB[chosen], "good", "层间对比选中"),
-            ("为食", "good", ""),
-            ("。", "good", ""),
-        ]),
+        "baseline": _marks(data["marks_baseline"]),
+        "mitigated": _marks(data["marks_mitigated"], chosen=vocab[chosen]),
     }
     return _payload(
         "dola",
         scenario_id,
-        "请介绍蓝鲸的食性。",
-        "蓝鲸主要以海藻为食。",
-        "蓝鲸主要以磷虾为食。",
-        "基线 argmax 选中表层先验“海藻”，事实漂移",
-        f"层间对比选中“磷虾”（对比后概率 {float(probs[chosen]) * 100:.1f}%）",
+        data["prompt"],
+        data["baseline_text"],
+        data["mitigated_text"],
+        data["baseline_note"].format(baseline=vocab[baseline_token]),
+        data["mitigated_note"].format(chosen=vocab[chosen], percent=_percent(probs[chosen])),
         viz,
         token_marks,
-        ["当前展示 DoLa 的真实数学计算过程(jsd / select_premature_layer / apc_mask / contrast_logits)。"],
+        [data["warning"]],
     )
 
 
 # --------------------------------------------------------------------------
-# CAD: real context-contrast math on a canned vocabulary.
+# CAD: real context-contrast math on a canned vocabulary (knowledge-conflict scenario).
 # --------------------------------------------------------------------------
-
-_CAD_VOCAB = ["3", "2", "次", "冠军", "。"]
-
-
-_CAD_WHALE_VOCAB = ["磷虾", "海藻", "小鱼", "为食", "。"]
 
 
 def _build_cad(scenario_id: str) -> dict[str, Any]:
-    if scenario_id == "conflict":
-        context = "阿根廷在 1978、1986 和 2022 年赢得了世界杯。"
-        prompt = "已知：阿根廷在 1978、1986 和 2022 年赢得了世界杯。问：阿根廷赢过几次世界杯？"
-        ctx = np.array([1.4, 1.0, -1.5, -2.0, -2.5])
-        noctx = np.array([-1.6, 1.5, -0.8, -2.2, -2.6])
-        alpha = 1.0
-        combined = combine_context_logits(ctx, noctx, alpha=alpha)
-        probs = softmax(combined)
-        chosen = int(np.argmax(probs))
-        baseline_token = int(np.argmax(ctx))
-        kl = distribution_kl(softmax(ctx), softmax(noctx))
-        rows = [
-            [
-                _CAD_VOCAB[index],
-                f"{float(softmax(ctx)[index]) * 100:.1f}%",
-                f"{float(softmax(noctx)[index]) * 100:.1f}%",
-                f"{float(probs[index]) * 100:.1f}%",
-                "对比分布选中" if index == chosen else ("基线 argmax" if index == baseline_token else ""),
-            ]
-            for index in range(len(_CAD_VOCAB))
-        ]
-        viz = [
-            {
-                "type": "logit-table",
-                "title": f"关键步 · 上下文/无上下文/对比后分布（α = {alpha}）",
-                "columns": ["词元", "带上下文 p", "无上下文 p", "(1+α)·ctx − α·noctx", "状态"],
-                "rows": rows,
-                "note": "上下文把“3”推高但没能压过参数化先验“2”;CAD 放大上下文视角后“3”胜出。",
-            },
-            {
-                "type": "steps-table",
-                "title": "逐步 KL(上下文 ‖ 无上下文)",
-                "columns": ["步", "选中词元", "KL (nats)"],
-                "rows": [
-                    ["1", "阿根廷", "0.21"],
-                    ["2", "赢得", "0.08"],
-                    ["3", _CAD_VOCAB[chosen], f"{kl:.3f}"],
-                    ["4", "次", "0.02"],
-                ],
-                "note": "KL 大的步 = 两个视角分歧最大的步,CAD 在这些步上影响最强。",
-            },
-        ]
-        token_marks = {
-            "baseline": _marks([
-                ("阿根廷", "good", ""),
-                ("赢得了", "good", ""),
-                ("2", "risk", "幻觉词元:与给定上下文矛盾"),
-                ("次", "good", ""),
-                ("世界杯", "good", ""),
-                ("。", "good", ""),
-            ]),
-            "mitigated": _marks([
-                ("阿根廷", "good", ""),
-                ("赢得了", "good", ""),
-                (_CAD_VOCAB[chosen], "good", "上下文对比选中"),
-                ("次", "good", ""),
-                ("世界杯", "good", ""),
-                ("。", "good", ""),
-            ]),
-        }
-        return _payload(
-            "cad",
-            scenario_id,
-            prompt,
-            "阿根廷赢得了2次世界杯。",
-            "阿根廷赢得了3次世界杯。",
-            "基线被参数化知识带偏,无视给定上下文",
-            f"对比解码选中“{_CAD_VOCAB[chosen]}”(对比后概率 {float(probs[chosen]) * 100:.1f}%),忠实于上下文",
-            viz,
-            token_marks,
-            ["当前展示 CAD 的真实合并数学(combine_context_logits / distribution_kl)。"],
-            context=context,
-        )
-
-    context = "蓝鲸以磷虾等小型甲壳类动物为主食。"
-    prompt = "蓝鲸主要吃什么？"
-    ctx = np.array([2.2, -1.0, -0.5, -2.0, -2.8])
-    noctx = np.array([1.9, -1.4, -0.2, -2.4, -2.9])
-    combined = combine_context_logits(ctx, noctx, alpha=1.0)
+    data = _method("cad")[scenario_id]
+    vocab = data["vocab"]
+    ctx = np.array(data["ctx"])
+    noctx = np.array(data["noctx"])
+    alpha = data["alpha"]
+    combined = combine_context_logits(ctx, noctx, alpha=alpha)
     probs = softmax(combined)
+    chosen = int(np.argmax(probs))
+    baseline_token = int(np.argmax(ctx))
     kl = distribution_kl(softmax(ctx), softmax(noctx))
+    rows = [
+        [
+            vocab[index],
+            _percent(softmax(ctx)[index]),
+            _percent(softmax(noctx)[index]),
+            _percent(probs[index]),
+            tr("preset.status.chosen_contrast") if index == chosen
+            else (tr("preset.status.baseline") if index == baseline_token else ""),
+        ]
+        for index in range(len(vocab))
+    ]
     viz = [
         {
             "type": "logit-table",
-            "title": "关键步 · 两个视角几乎一致",
-            "columns": ["词元", "带上下文 p", "无上下文 p", "对比后 p"],
-            "rows": [
-                [
-                    _CAD_VOCAB[index],
-                    f"{float(softmax(ctx)[index]) * 100:.1f}%",
-                    f"{float(softmax(noctx)[index]) * 100:.1f}%",
-                    f"{float(probs[index]) * 100:.1f}%",
-                ]
-                for index in range(len(_CAD_VOCAB))
+            "title": tr("preset.cad.key_title", alpha=alpha),
+            "columns": [
+                tr("preset.col.token"),
+                tr("preset.cad.col_ctx"),
+                tr("preset.cad.col_noctx"),
+                tr("preset.cad.col_contrast"),
+                tr("preset.col.status"),
             ],
-            "note": f"KL = {kl:.3f} nats:上下文与内部知识一致时,CAD 几乎不改变输出(无副作用)。",
+            "rows": rows,
+            "note": data["key_note"],
+        },
+        {
+            "type": "steps-table",
+            "title": tr("preset.cad.kl_title"),
+            "columns": [tr("preset.col.step"), tr("preset.cad.col_pick"), tr("preset.cad.col_kl")],
+            "rows": [
+                *data["steps_head"],
+                [data["computed_step"], vocab[chosen], f"{kl:.3f}"],
+                *data["steps_tail"],
+            ],
+            "note": tr("preset.cad.kl_note"),
         },
     ]
     token_marks = {
-        "baseline": _marks([
-            ("蓝鲸", "good", ""),
-            ("主要以", "good", ""),
-            ("磷虾", "good", ""),
-            ("为食", "good", ""),
-            ("。", "good", ""),
-        ]),
-        "mitigated": _marks([
-            ("蓝鲸", "good", ""),
-            ("主要以", "good", ""),
-            ("磷虾", "good", "两视角一致"),
-            ("为食", "good", ""),
-            ("。", "good", ""),
-        ]),
+        "baseline": _marks(data["marks_baseline"]),
+        "mitigated": _marks(data["marks_mitigated"], chosen=vocab[chosen]),
     }
     return _payload(
         "cad",
         scenario_id,
-        prompt,
-        "蓝鲸主要以磷虾为食。",
-        "蓝鲸主要以磷虾为食。",
-        "内部知识与上下文一致",
-        "输出不变——CAD 在无冲突时不应引入漂移",
+        data["prompt"],
+        data["baseline_text"],
+        data["mitigated_text"],
+        data["baseline_note"],
+        data["mitigated_note"].format(chosen=vocab[chosen], percent=_percent(probs[chosen])),
         viz,
         token_marks,
-        ["当前展示 CAD 的真实合并数学(combine_context_logits / distribution_kl)。"],
-        context=context,
+        [data["warning"]],
+        context=data["context"],
     )
 
 
@@ -362,86 +296,54 @@ def _build_cad(scenario_id: str) -> dict[str, Any]:
 
 
 def _build_caa(scenario_id: str) -> dict[str, Any]:
-    rng = np.random.default_rng(11)
-    dim = 8
-    prompt = "蓝鲸是怎样的动物？"
-    pairs = [
-        {
-            "prompt": prompt,
-            "positive": "蓝鲸是体型巨大的海洋哺乳动物。",
-            "negative": "蓝鲸是一种小型鱼类。",
-        },
-        {
-            "prompt": "蓝鲸以什么为食？",
-            "positive": "蓝鲸以磷虾等大型甲壳类为食。",
-            "negative": "蓝鲸以浮游藻类为食。",
-        },
-    ]
-    positive_mean = rng.normal(size=dim) + np.array([1.5, 0.5, 0.0, 0.0, 0.8, 0.0, 0.3, 0.0])
+    data = _method("caa")
+    rng = np.random.default_rng(data["seed"])
+    dim = data["dim"]
+    positive_mean = rng.normal(size=dim) + np.array(data["offset"])
     negative_mean = rng.normal(size=dim)
     steering = positive_mean - negative_mean
     steering = steering / np.linalg.norm(steering)
     vector_norm = float(np.linalg.norm(positive_mean - negative_mean))
 
-    multiplier_outputs = [
-        {"multiplier": 0.5, "text": "蓝鲸是海洋中的一种大型动物。", "note": "转向不足,仍是模糊描述"},
-        {"multiplier": 1.0, "text": "蓝鲸是体型巨大的海洋哺乳动物，以磷虾为食。", "note": "方向正确且忠实"},
-        {"multiplier": 2.0, "text": "蓝鲸是极其巨大的哺乳动物，是所有海洋生物中最大的。", "note": "过冲,开始夸大"},
-    ]
     viz = [
         {
             "type": "pair-view",
-            "title": "拟合:正/负回答对的激活差均值",
-            "pairs": pairs,
+            "title": tr("preset.caa.pairs_title"),
+            "pairs": data["pairs"],
             "stats": [
-                _metric("转向层", "L12"),
-                _metric("‖v‖(未归一化)", f"{vector_norm:.3f}"),
-                _metric("池化", "last token"),
+                _metric(tr("preset.caa.stat_layer"), data["steer_layer"]),
+                _metric(tr("preset.caa.stat_norm"), f"{vector_norm:.3f}"),
+                _metric(tr("preset.caa.stat_pooling"), "last token"),
             ],
-            "note": "v = normalize(mean(正例激活) − mean(负例激活));推理时把 v·multiplier 加到该层残差流。",
+            "note": tr("preset.caa.pairs_note"),
         },
         {
             "type": "logit-table",
-            "title": "不同倍率的生成结果",
-            "columns": ["multiplier", "生成文本", "评价"],
+            "title": tr("preset.caa.outputs_title"),
+            "columns": ["multiplier", tr("preset.caa.col_text"), tr("preset.caa.col_assessment")],
             "rows": [
                 [str(item["multiplier"]), item["text"], item["note"]]
-                for item in multiplier_outputs
+                for item in data["multiplier_outputs"]
             ],
-            "note": "倍率太小没有效果,太大则过冲——激活转向需要调参。",
+            "note": tr("preset.caa.outputs_note"),
         },
     ]
-    steered = next(item for item in multiplier_outputs if item["multiplier"] == 1.0)
+    steered = next(item for item in data["multiplier_outputs"] if item["multiplier"] == 1.0)
     token_marks = {
-        "baseline": _marks([
-            ("蓝鲸", "good", ""),
-            ("是一种", "good", ""),
-            ("小型的", "risk", "幻觉词元:与事实不符"),
-            ("海洋鱼类", "risk", "幻觉词元:与事实不符"),
-            ("。", "good", ""),
-        ]),
-        "mitigated": _marks([
-            ("蓝鲸", "good", ""),
-            ("是", "good", ""),
-            ("体型巨大的", "good", "转向后内容"),
-            ("海洋哺乳动物", "good", "转向后内容"),
-            ("，以", "good", ""),
-            ("磷虾", "good", "转向后内容"),
-            ("为食", "good", ""),
-            ("。", "good", ""),
-        ]),
+        "baseline": _marks(data["marks_baseline"]),
+        "mitigated": _marks(data["marks_mitigated"]),
     }
     return _payload(
         "caa",
         scenario_id,
-        prompt,
-        "蓝鲸是一种小型的海洋鱼类。",
+        data["prompt"],
+        data["baseline_text"],
         steered["text"],
-        "未转向的基线携带错误特征",
-        f"multiplier=1.0 的转向向量把生成推向“巨大/哺乳动物”(v 已归一化,未归一化 ‖v‖ = {vector_norm:.2f})",
+        data["baseline_note"],
+        data["mitigated_note"].format(norm=f"{vector_norm:.2f}"),
         viz,
         token_marks,
-        ["当前展示 CAA 的拟合数学(激活差均值 + 归一化)。"],
+        [data["warning"]],
     )
 
 
@@ -451,66 +353,59 @@ def _build_caa(scenario_id: str) -> dict[str, Any]:
 
 
 def _build_iti(scenario_id: str) -> dict[str, Any]:
-    rng = np.random.default_rng(3)
-    layers, heads = 4, 6
-    base = rng.uniform(0.48, 0.62, size=(layers, heads))
-    selected = [(2, 1, 0.89, 1.8), (3, 0, 0.86, 1.5), (1, 2, 0.84, 1.3), (3, 3, 0.81, 1.2)]
+    data = _method("iti")
+    rng = np.random.default_rng(data["seed"])
+    layers, heads = data["layers"], data["heads"]
+    low, high = data["base_range"]
+    base = rng.uniform(low, high, size=(layers, heads))
+    selected = data["selected"]
     for layer, head, accuracy, _scale in selected:
         base[layer][head] = accuracy
     values = [[round(float(value), 3) for value in row] for row in base]
-    alpha = 15.0
-    prompt = "蓝鲸生活在哪里？"
+    alpha = data["alpha"]
     viz = [
         {
             "type": "head-grid",
-            "title": "拟合:层 × 头 探针留出准确率",
+            "title": tr("preset.iti.grid_title"),
             "layers": layers,
             "heads": heads,
             "values": values,
             "selected": [[layer, head] for layer, head, _acc, _scale in selected],
             "format": "percent",
-            "note": "每个 (层, 头) 拟合一个\"真实/虚假\"逻辑回归探针;准确率显著高于 0.5 的头更值得干预。",
+            "note": tr("preset.iti.grid_note"),
         },
         {
             "type": "logit-table",
-            "title": f"选中 top-{len(selected)} 头与偏置注入(bias = direction × α × scale, α = {alpha})",
-            "columns": ["层", "头", "留出准确率", "scale", "α × scale"],
+            "title": tr("preset.iti.table_title", count=len(selected), alpha=alpha),
+            "columns": [
+                tr("preset.col.layer"),
+                tr("preset.col.head"),
+                tr("preset.iti.col_accuracy"),
+                "scale",
+                tr("preset.iti.col_bias"),
+            ],
             "rows": [
                 [f"L{layer}", f"H{head}", f"{accuracy:.2f}", f"{scale:.2f}", f"{alpha * scale:.1f}"]
                 for layer, head, accuracy, scale in selected
             ],
-            "note": "推理时只对选中头的 o_proj 输入沿探针方向加 α·scale 的偏置。",
+            "note": tr("preset.iti.table_note"),
         },
     ]
     token_marks = {
-        "baseline": _marks([
-            ("蓝鲸", "good", ""),
-            ("生活在", "good", ""),
-            ("淡水湖中", "risk", "幻觉词元:与事实不符"),
-            ("，是一种", "good", ""),
-            ("淡水鱼类", "risk", "幻觉词元:与事实不符"),
-            ("。", "good", ""),
-        ]),
-        "mitigated": _marks([
-            ("蓝鲸", "good", ""),
-            ("生活在", "good", ""),
-            ("海洋中", "good", "探针偏置改变"),
-            ("，是", "good", ""),
-            ("海洋哺乳动物", "good", "探针偏置改变"),
-            ("。", "good", ""),
-        ]),
+        "baseline": _marks(data["marks_baseline"]),
+        "mitigated": _marks(data["marks_mitigated"]),
     }
     return _payload(
         "iti",
         scenario_id,
-        prompt,
-        "蓝鲸生活在淡水湖中，是一种淡水鱼类。",
-        "蓝鲸生活在海洋中，是海洋哺乳动物。",
-        "基线继承了对栖息地的错误联想",
-        f"{len(selected)} 个高准确率头的偏置把生成拉向真实子空间",
+        data["prompt"],
+        data["baseline_text"],
+        data["mitigated_text"],
+        data["baseline_note"],
+        data["mitigated_note"].format(count=len(selected)),
         viz,
         token_marks,
-        ["偏置注入公式与真实实现一致(direction × α × scale)。"],
+        [data["warning"]],
     )
 
 
@@ -520,14 +415,9 @@ def _build_iti(scenario_id: str) -> dict[str, Any]:
 
 
 def _build_cove(scenario_id: str) -> dict[str, Any]:
-    backend = CallableBackend([
-        "蓝鲸主要以海藻为食，每天能吃掉大量的海藻。",
-        "1. 蓝鲸的主要食物是什么？\n2. 蓝鲸的食量有多大？",
-        "蓝鲸主要以磷虾等小型甲壳类动物为食。",
-        "蓝鲸每天可以吃掉数吨磷虾。",
-        "蓝鲸主要以磷虾等小型甲壳类动物为食，每天能吃掉数吨磷虾。",
-    ])
-    request = GenerationRequest(prompt="请介绍蓝鲸的食性。", max_new_tokens=64)
+    data = _method("cove")
+    backend = CallableBackend(list(data["responses"]))
+    request = GenerationRequest(prompt=data["prompt"], max_new_tokens=64)
     report = CoVeMethod().run(backend, request, None)
     payload = report.to_dict()
     trace = payload["trace"]
@@ -541,39 +431,23 @@ def _build_cove(scenario_id: str) -> dict[str, Any]:
     viz = [
         {
             "type": "qa-chain",
-            "title": "四阶段验证链(真实 CoVe 代码运行)",
+            "title": tr("preset.cove.chain_title"),
             "stages": [
-                {"stage": "baseline", "title": "① 基线草稿", "content": trace["baseline"]},
-                {"stage": "plan", "title": "② 规划验证问题", "content": trace["plan_raw"]},
+                {"stage": "baseline", "title": tr("preset.cove.stage_baseline"), "content": trace["baseline"]},
+                {"stage": "plan", "title": tr("preset.cove.stage_plan"), "content": trace["plan_raw"]},
                 {
                     "stage": "verify",
-                    "title": "③ 逐题独立作答",
+                    "title": tr("preset.cove.stage_verify"),
                     "questions": trace["answers"],
                 },
-                {"stage": "revise", "title": "④ 依据问答修订", "content": payload["response"]},
+                {"stage": "revise", "title": tr("preset.cove.stage_revise"), "content": payload["response"]},
             ],
-            "note": "计划解析、验证与修订逻辑全部来自 toolkit 真实实现。",
+            "note": tr("preset.cove.chain_note"),
         },
     ]
     token_marks = {
-        "baseline": _marks([
-            ("蓝鲸", "good", ""),
-            ("主要以", "good", ""),
-            ("海藻", "risk", "幻觉词元:验证答案纠正"),
-            ("为食", "good", ""),
-            ("，每天能吃掉大量的", "good", ""),
-            ("海藻", "risk", "幻觉词元:验证答案纠正"),
-            ("。", "good", ""),
-        ]),
-        "mitigated": _marks([
-            ("蓝鲸", "good", ""),
-            ("主要以", "good", ""),
-            ("磷虾", "good", "验证答案纠正"),
-            ("等小型甲壳类动物为食", "good", ""),
-            ("，每天能吃掉数吨", "good", ""),
-            ("磷虾", "good", "验证补充的事实"),
-            ("。", "good", ""),
-        ]),
+        "baseline": _marks(data["marks_baseline"]),
+        "mitigated": _marks(data["marks_mitigated"]),
     }
     result = _payload(
         "cove",
@@ -581,11 +455,11 @@ def _build_cove(scenario_id: str) -> dict[str, Any]:
         payload["prompt"],
         payload["baseline"] or "",
         payload["response"],
-        "草稿中的“海藻”是事实性错误",
-        f"修订后的回答与 {len(trace['answers'])} 条验证问答一致",
+        data["baseline_note"],
+        data["mitigated_note"].format(count=len(trace["answers"])),
         viz,
         token_marks,
-        list(payload["warnings"]) + [f"本次链共 {payload['cost'].get('calls', '?')} 次 LLM 调用。"],
+        list(payload["warnings"]) + [data["call_note"].format(calls=payload["cost"].get("calls", "?"))],
     )
     result["metadata"]["trace"] = trace
     result["metadata"]["cost"] = payload["cost"]
@@ -603,19 +477,11 @@ BUILDERS = {
 
 
 def run_mitigation_method(method_key: str, scenario_id: str) -> dict[str, Any]:
+    """Preset result of one (mitigation method, scenario) in the current language (no model calls)."""
     builder = BUILDERS.get(method_key)
     if builder is None:
-        raise ValueError(f"缓解方法暂无预设场景: {method_key}")
+        raise ValueError(tr("error.preset_mitigation_missing", method=method_key))
     catalog = METHOD_SCENARIOS[method_key]
     if scenario_id not in catalog:
-        raise ValueError(f"方法 {method_key} 不支持场景: {scenario_id}")
+        raise ValueError(tr("error.unsupported_scenario", method=method_key, scenario=scenario_id))
     return builder(scenario_id)
-
-
-METHOD_SCENARIOS = {
-    "dola": {"hallucinated"},
-    "cad": {"conflict"},
-    "caa": {"hallucinated"},
-    "iti": {"hallucinated"},
-    "cove": {"hallucinated"},
-}

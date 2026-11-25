@@ -3,7 +3,7 @@
   "mode": "replay",
   "title": "水印与内容溯源",
   "description": "Computed by MarkSec for this request.",
-  "prompt": "Explain how a text watermark can help identify AI-generated content, and why a detector result is not proof that the content is true.",
+  "prompt": "In one paragraph of four complete sentences (about 100 words), explain how text watermarks help trace AI-generated content and why a watermark does not prove factual accuracy. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
   "watermark": {
     "type": "SynthID",
@@ -14,13 +14,13 @@
   "attack": {
     "type": "SIRA",
     "self_information_threshold": 30,
-    "max_new_tokens": 96
+    "max_new_tokens": 256
   },
   "variants": [
     {
       "label": "Watermarked",
       "description": "Fresh model generation with watermark logits processing.",
-      "text": "Text watermarks can be used to identify AI-generated or synthesized content in several ways. Here's an explanation of how they can help and why a detection result alone isn't definitive proof:\n\n### How Text Watermarks Can Identify AI-Generated Content\n\n1. **Unique Markers**: Text watermarks can embed unique identifiers or markers directly into the text. These markers could be sequences of text, specific formatting styles, or even subtle patterns that are difficult for humans to detect but can be",
+      "text": "Text watermarks can be embedded into AI-generated content to help trace its origins, serving as a digital fingerprint that indicates the creator or platform where the content was produced. This method is useful for copyright enforcement and identifying unauthorized usage but does not guarantee the factual accuracy of the content. A watermark simply marks the source of the data; it cannot assess the reliability of the information generated, as the accuracy of AI outputs depends on the quality and relevance of the training data used, not the identity of the generator. Thus, while watermarks aid in tracking content creation, they do not validate the truthfulness or veracity of the generated material.",
       "tokens": [
         {
           "text": "Text",
@@ -75,2544 +75,6 @@
             1
           ],
           "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " used",
-          "label": "positive",
-          "token_id": 1483,
-          "position": 5,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " to",
-          "label": "positive",
-          "token_id": 311,
-          "position": 6,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.8888888888888888,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " identify",
-          "label": "positive",
-          "token_id": 10542,
-          "position": 7,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " AI",
-          "label": "positive",
-          "token_id": 15235,
-          "position": 8,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "-generated",
-          "label": "negative",
-          "token_id": 16185,
-          "position": 9,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " or",
-          "label": "positive",
-          "token_id": 476,
-          "position": 10,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " synthesized",
-          "label": "positive",
-          "token_id": 91006,
-          "position": 11,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " content",
-          "label": "negative",
-          "token_id": 2213,
-          "position": 12,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " in",
-          "label": "negative",
-          "token_id": 304,
-          "position": 13,
-          "layers": [
-            1,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " several",
-          "label": "positive",
-          "token_id": 3807,
-          "position": 14,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " ways",
-          "label": "positive",
-          "token_id": 5510,
-          "position": 15,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ".",
-          "label": "positive",
-          "token_id": 13,
-          "position": 16,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Here",
-          "label": "positive",
-          "token_id": 5692,
-          "position": 17,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "'s",
-          "label": "negative",
-          "token_id": 594,
-          "position": 18,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " an",
-          "label": "negative",
-          "token_id": 458,
-          "position": 19,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " explanation",
-          "label": "negative",
-          "token_id": 16148,
-          "position": 20,
-          "layers": [
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " of",
-          "label": "negative",
-          "token_id": 315,
-          "position": 21,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " how",
-          "label": "negative",
-          "token_id": 1246,
-          "position": 22,
-          "layers": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.2222222222222222,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " they",
-          "label": "positive",
-          "token_id": 807,
-          "position": 23,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " can",
-          "label": "positive",
-          "token_id": 646,
-          "position": 24,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " help",
-          "label": "negative",
-          "token_id": 1492,
-          "position": 25,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " and",
-          "label": "positive",
-          "token_id": 323,
-          "position": 26,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " why",
-          "label": "negative",
-          "token_id": 3170,
-          "position": 27,
-          "layers": [
-            0,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " a",
-          "label": "positive",
-          "token_id": 264,
-          "position": 28,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " detection",
-          "label": "negative",
-          "token_id": 17984,
-          "position": 29,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " result",
-          "label": "positive",
-          "token_id": 1102,
-          "position": 30,
-          "layers": [
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " alone",
-          "label": "positive",
-          "token_id": 7484,
-          "position": 31,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " isn",
-          "label": "positive",
-          "token_id": 4436,
-          "position": 32,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "'t",
-          "label": "negative",
-          "token_id": 944,
-          "position": 33,
-          "layers": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.2222222222222222,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " definitive",
-          "label": "positive",
-          "token_id": 44713,
-          "position": 34,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " proof",
-          "label": "positive",
-          "token_id": 11064,
-          "position": 35,
-          "layers": [
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ":\n\n",
-          "label": "positive",
-          "token_id": 1447,
-          "position": 36,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "###",
-          "label": "negative",
-          "token_id": 14374,
-          "position": 37,
-          "layers": [
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " How",
-          "label": "negative",
-          "token_id": 2585,
-          "position": 38,
-          "layers": [
-            1,
-            0,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Text",
-          "label": "positive",
-          "token_id": 2918,
-          "position": 39,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Water",
-          "label": "positive",
-          "token_id": 9959,
-          "position": 40,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "marks",
-          "label": "negative",
-          "token_id": 15544,
-          "position": 41,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Can",
-          "label": "positive",
-          "token_id": 2980,
-          "position": 42,
-          "layers": [
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Identify",
-          "label": "positive",
-          "token_id": 64547,
-          "position": 43,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " AI",
-          "label": "negative",
-          "token_id": 15235,
-          "position": 44,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "-",
-          "label": "negative",
-          "token_id": 12,
-          "position": 45,
-          "layers": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "Generated",
-          "label": "negative",
-          "token_id": 15741,
-          "position": 46,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Content",
-          "label": "positive",
-          "token_id": 8883,
-          "position": 47,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "\n\n",
-          "label": "positive",
-          "token_id": 271,
-          "position": 48,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "1",
-          "label": "positive",
-          "token_id": 16,
-          "position": 49,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ".",
-          "label": "positive",
-          "token_id": 13,
-          "position": 50,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " **",
-          "label": "negative",
-          "token_id": 3070,
-          "position": 51,
-          "layers": [
-            0,
-            0,
-            0,
-            0,
-            1,
-            1,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "Unique",
-          "label": "negative",
-          "token_id": 22811,
-          "position": 52,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Mark",
-          "label": "positive",
-          "token_id": 4389,
-          "position": 53,
-          "layers": [
-            0,
-            0,
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "ers",
-          "label": "negative",
-          "token_id": 388,
-          "position": 54,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "**:",
-          "label": "positive",
-          "token_id": 95518,
-          "position": 55,
-          "layers": [
-            1,
-            0,
-            1,
-            1,
-            0,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " Text",
-          "label": "positive",
-          "token_id": 2918,
-          "position": 56,
-          "layers": [
-            1,
-            0,
-            1,
-            1,
-            0,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " water",
-          "label": "positive",
-          "token_id": 3015,
-          "position": 57,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "marks",
-          "label": "negative",
-          "token_id": 15544,
-          "position": 58,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " can",
-          "label": "positive",
-          "token_id": 646,
-          "position": 59,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " embed",
-          "label": "positive",
-          "token_id": 11579,
-          "position": 60,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " unique",
-          "label": "negative",
-          "token_id": 4911,
-          "position": 61,
-          "layers": [
-            1,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " identifiers",
-          "label": "positive",
-          "token_id": 47216,
-          "position": 62,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " or",
-          "label": "positive",
-          "token_id": 476,
-          "position": 63,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " markers",
-          "label": "positive",
-          "token_id": 23962,
-          "position": 64,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.8888888888888888,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " directly",
-          "label": "positive",
-          "token_id": 5961,
-          "position": 65,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.8888888888888888,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " into",
-          "label": "negative",
-          "token_id": 1119,
-          "position": 66,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " the",
-          "label": "positive",
-          "token_id": 279,
-          "position": 67,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " text",
-          "label": "negative",
-          "token_id": 1467,
-          "position": 68,
-          "layers": [
-            0,
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ".",
-          "label": "positive",
-          "token_id": 13,
-          "position": 69,
-          "layers": [
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " These",
-          "label": "negative",
-          "token_id": 4220,
-          "position": 70,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " markers",
-          "label": "positive",
-          "token_id": 23962,
-          "position": 71,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " could",
-          "label": "positive",
-          "token_id": 1410,
-          "position": 72,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " be",
-          "label": "positive",
-          "token_id": 387,
-          "position": 73,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " sequences",
-          "label": "positive",
-          "token_id": 23700,
-          "position": 74,
-          "layers": [
-            1,
-            0,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " of",
-          "label": "negative",
-          "token_id": 315,
-          "position": 75,
-          "layers": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " text",
-          "label": "positive",
-          "token_id": 1467,
-          "position": 76,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ",",
-          "label": "positive",
-          "token_id": 11,
-          "position": 77,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " specific",
-          "label": "positive",
-          "token_id": 3151,
-          "position": 78,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.8888888888888888,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " formatting",
-          "label": "positive",
-          "token_id": 36566,
-          "position": 79,
-          "layers": [
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " styles",
-          "label": "positive",
-          "token_id": 9222,
-          "position": 80,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ",",
-          "label": "negative",
-          "token_id": 11,
-          "position": 81,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " or",
-          "label": "positive",
-          "token_id": 476,
-          "position": 82,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " even",
-          "label": "negative",
-          "token_id": 1496,
-          "position": 83,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " subtle",
-          "label": "positive",
-          "token_id": 26447,
-          "position": 84,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " patterns",
-          "label": "negative",
-          "token_id": 12624,
-          "position": 85,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " that",
-          "label": "positive",
-          "token_id": 429,
-          "position": 86,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.8888888888888888,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " are",
-          "label": "negative",
-          "token_id": 525,
-          "position": 87,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " difficult",
-          "label": "positive",
-          "token_id": 5000,
-          "position": 88,
-          "layers": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " for",
-          "label": "positive",
-          "token_id": 369,
-          "position": 89,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " humans",
-          "label": "positive",
-          "token_id": 12677,
-          "position": 90,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " to",
-          "label": "positive",
-          "token_id": 311,
-          "position": 91,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " detect",
-          "label": "positive",
-          "token_id": 11140,
-          "position": 92,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " but",
-          "label": "negative",
-          "token_id": 714,
-          "position": 93,
-          "layers": [
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " can",
-          "label": "positive",
-          "token_id": 646,
-          "position": 94,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " be",
-          "label": "positive",
-          "token_id": 387,
-          "position": 95,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        }
-      ],
-      "token_spacing": "verbatim",
-      "detection": {
-        "z_score": 2.919201796799047,
-        "score_value": null,
-        "score_kind": "z",
-        "green_fraction": null,
-        "positive_fraction": 0.6521739130434783,
-        "mean_g": 0.5628018975257874,
-        "p_value": null,
-        "p_threshold": null,
-        "num_scored_tokens": 92,
-        "is_watermarked": false,
-        "threshold": 3.0,
-        "reason": null
-      }
-    },
-    {
-      "label": "Attacked",
-      "description": "SIRA 自信息分析与两阶段改写（共享生成模型）。",
-      "text": "Textual signatures can incorporate unique watermarks or other distinctive indicators directly into the text itself. These markers might consist of specific word sequences, distinctive typographic elements, or faint designs that are embedded within the text to help identify whether the content has been generated or manipulated by AI. While these signatures can serve as useful tools for recognizing AI-created content, it's important to note that a detection outcome alone does not conclusively confirm the authenticity of the text.",
-      "tokens": [
-        {
-          "text": "Text",
-          "label": "neutral",
-          "token_id": 1178,
-          "position": 0,
-          "layers": [],
-          "masked": true,
-          "mask_reason": "context"
-        },
-        {
-          "text": "ual",
-          "label": "neutral",
-          "token_id": 928,
-          "position": 1,
-          "layers": [],
-          "masked": true,
-          "mask_reason": "context"
-        },
-        {
-          "text": " signatures",
-          "label": "neutral",
-          "token_id": 32628,
-          "position": 2,
-          "layers": [],
-          "masked": true,
-          "mask_reason": "context"
-        },
-        {
-          "text": " can",
-          "label": "neutral",
-          "token_id": 646,
-          "position": 3,
-          "layers": [],
-          "masked": true,
-          "mask_reason": "context"
-        },
-        {
-          "text": " incorporate",
-          "label": "positive",
-          "token_id": 32335,
-          "position": 4,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " unique",
-          "label": "negative",
-          "token_id": 4911,
-          "position": 5,
-          "layers": [
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.2222222222222222,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " water",
-          "label": "positive",
-          "token_id": 3015,
-          "position": 6,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "marks",
-          "label": "negative",
-          "token_id": 15544,
-          "position": 7,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " or",
-          "label": "negative",
-          "token_id": 476,
-          "position": 8,
-          "layers": [
-            0,
-            0,
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " other",
-          "label": "negative",
-          "token_id": 1008,
-          "position": 9,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " distinctive",
-          "label": "negative",
-          "token_id": 34847,
-          "position": 10,
-          "layers": [
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " indicators",
-          "label": "positive",
-          "token_id": 33724,
-          "position": 11,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " directly",
-          "label": "positive",
-          "token_id": 5961,
-          "position": 12,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " into",
-          "label": "negative",
-          "token_id": 1119,
-          "position": 13,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " the",
-          "label": "positive",
-          "token_id": 279,
-          "position": 14,
-          "layers": [
-            1,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " text",
-          "label": "positive",
-          "token_id": 1467,
-          "position": 15,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            0,
-            1,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " itself",
-          "label": "negative",
-          "token_id": 5086,
-          "position": 16,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            0,
-            1,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ".",
-          "label": "positive",
-          "token_id": 13,
-          "position": 17,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " These",
-          "label": "negative",
-          "token_id": 4220,
-          "position": 18,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " markers",
-          "label": "negative",
-          "token_id": 23962,
-          "position": 19,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.2222222222222222,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " might",
-          "label": "negative",
-          "token_id": 2578,
-          "position": 20,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " consist",
-          "label": "negative",
-          "token_id": 6685,
-          "position": 21,
-          "layers": [
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.2222222222222222,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " of",
-          "label": "positive",
-          "token_id": 315,
-          "position": 22,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " specific",
-          "label": "negative",
-          "token_id": 3151,
-          "position": 23,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.2222222222222222,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " word",
-          "label": "positive",
-          "token_id": 3409,
-          "position": 24,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " sequences",
-          "label": "positive",
-          "token_id": 23700,
-          "position": 25,
-          "layers": [
-            1,
-            0,
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ",",
-          "label": "negative",
-          "token_id": 11,
-          "position": 26,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " distinctive",
-          "label": "negative",
-          "token_id": 34847,
-          "position": 27,
-          "layers": [
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " typ",
-          "label": "negative",
-          "token_id": 3582,
-          "position": 28,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": "ographic",
-          "label": "positive",
-          "token_id": 12679,
-          "position": 29,
-          "layers": [
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " elements",
-          "label": "positive",
-          "token_id": 5424,
-          "position": 30,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": ",",
-          "label": "positive",
-          "token_id": 11,
-          "position": 31,
-          "layers": [
-            1,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " or",
-          "label": "negative",
-          "token_id": 476,
-          "position": 32,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " faint",
-          "label": "positive",
-          "token_id": 37578,
-          "position": 33,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " designs",
-          "label": "negative",
-          "token_id": 14431,
-          "position": 34,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " that",
-          "label": "positive",
-          "token_id": 429,
-          "position": 35,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " are",
-          "label": "negative",
-          "token_id": 525,
-          "position": 36,
-          "layers": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.2222222222222222,
           "masked": false,
           "mask_reason": null
         },
@@ -2620,14 +82,14 @@
           "text": " embedded",
           "label": "positive",
           "token_id": 22864,
-          "position": 37,
+          "position": 5,
           "layers": [
-            0,
-            0,
-            1,
             1,
             0,
             1,
+            0,
+            1,
+            0,
             1,
             0,
             1
@@ -2637,162 +99,62 @@
           "mask_reason": null
         },
         {
-          "text": " within",
-          "label": "negative",
-          "token_id": 2878,
-          "position": 38,
-          "layers": [
-            0,
-            1,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.2222222222222222,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " the",
+          "text": " into",
           "label": "positive",
-          "token_id": 279,
-          "position": 39,
+          "token_id": 1119,
+          "position": 6,
           "layers": [
-            1,
             0,
             0,
             1,
             1,
             0,
             1,
+            0,
             1,
-            0
+            1
           ],
           "mean_g": 0.5555555555555556,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " text",
-          "label": "negative",
-          "token_id": 1467,
-          "position": 40,
+          "text": " AI",
+          "label": "positive",
+          "token_id": 15235,
+          "position": 7,
           "layers": [
             0,
-            0,
-            0,
             1,
-            0,
             1,
-            0,
-            0,
-            0
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
           ],
-          "mean_g": 0.2222222222222222,
+          "mean_g": 0.8888888888888888,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " to",
+          "text": "-generated",
           "label": "positive",
-          "token_id": 311,
-          "position": 41,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " help",
-          "label": "positive",
-          "token_id": 1492,
-          "position": 42,
+          "token_id": 16185,
+          "position": 8,
           "layers": [
             1,
             0,
             1,
             1,
-            1,
-            1,
-            1,
             0,
+            1,
+            1,
+            1,
             1
           ],
           "mean_g": 0.7777777777777778,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " identify",
-          "label": "positive",
-          "token_id": 10542,
-          "position": 43,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " whether",
-          "label": "negative",
-          "token_id": 3425,
-          "position": 44,
-          "layers": [
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " the",
-          "label": "positive",
-          "token_id": 279,
-          "position": 45,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
           "masked": false,
           "mask_reason": null
         },
@@ -2800,14 +162,294 @@
           "text": " content",
           "label": "positive",
           "token_id": 2213,
-          "position": 46,
+          "position": 9,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " to",
+          "label": "negative",
+          "token_id": 311,
+          "position": 10,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " help",
+          "label": "positive",
+          "token_id": 1492,
+          "position": 11,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " trace",
+          "label": "positive",
+          "token_id": 11655,
+          "position": 12,
           "layers": [
             0,
             1,
             1,
             1,
+            0,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " its",
+          "label": "positive",
+          "token_id": 1181,
+          "position": 13,
+          "layers": [
             1,
             0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " origins",
+          "label": "positive",
+          "token_id": 32372,
+          "position": 14,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 15,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " serving",
+          "label": "positive",
+          "token_id": 13480,
+          "position": 16,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " as",
+          "label": "negative",
+          "token_id": 438,
+          "position": 17,
+          "layers": [
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " a",
+          "label": "positive",
+          "token_id": 264,
+          "position": 18,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " digital",
+          "label": "positive",
+          "token_id": 7377,
+          "position": 19,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " fingerprint",
+          "label": "positive",
+          "token_id": 42597,
+          "position": 20,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " that",
+          "label": "negative",
+          "token_id": 429,
+          "position": 21,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " indicates",
+          "label": "positive",
+          "token_id": 14807,
+          "position": 22,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 23,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
             0,
             1,
             0
@@ -2817,79 +459,179 @@
           "mask_reason": null
         },
         {
-          "text": " has",
-          "label": "negative",
-          "token_id": 702,
-          "position": 47,
-          "layers": [
-            1,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " been",
-          "label": "negative",
-          "token_id": 1012,
-          "position": 48,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " generated",
+          "text": " creator",
           "label": "positive",
-          "token_id": 7907,
-          "position": 49,
+          "token_id": 19919,
+          "position": 24,
           "layers": [
             1,
-            1,
-            1,
-            1,
+            0,
             1,
             0,
+            0,
+            1,
             1,
             0,
             1
           ],
-          "mean_g": 0.7777777777777778,
+          "mean_g": 0.5555555555555556,
           "masked": false,
           "mask_reason": null
         },
         {
           "text": " or",
-          "label": "negative",
+          "label": "positive",
           "token_id": 476,
-          "position": 50,
+          "position": 25,
           "layers": [
             1,
             1,
             1,
             0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " platform",
+          "label": "positive",
+          "token_id": 5339,
+          "position": 26,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " where",
+          "label": "positive",
+          "token_id": 1380,
+          "position": 27,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 28,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " content",
+          "label": "negative",
+          "token_id": 2213,
+          "position": 29,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
             0,
             0,
             0,
             0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " was",
+          "label": "negative",
+          "token_id": 572,
+          "position": 30,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " produced",
+          "label": "negative",
+          "token_id": 8947,
+          "position": 31,
+          "layers": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ".",
+          "label": "negative",
+          "token_id": 13,
+          "position": 32,
+          "layers": [
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
             0
           ],
           "mean_g": 0.3333333333333333,
@@ -2897,13 +639,13 @@
           "mask_reason": null
         },
         {
-          "text": " manipulated",
+          "text": " This",
           "label": "positive",
-          "token_id": 54215,
-          "position": 51,
+          "token_id": 1096,
+          "position": 33,
           "layers": [
-            0,
             1,
+            0,
             1,
             0,
             1,
@@ -2917,98 +659,98 @@
           "mask_reason": null
         },
         {
-          "text": " by",
+          "text": " method",
+          "label": "positive",
+          "token_id": 1714,
+          "position": 34,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " is",
           "label": "negative",
-          "token_id": 553,
-          "position": 52,
+          "token_id": 374,
+          "position": 35,
           "layers": [
             0,
             0,
             0,
             1,
+            0,
             1,
             1,
             0,
-            1,
-            0
+            1
           ],
           "mean_g": 0.4444444444444444,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " AI",
-          "label": "negative",
-          "token_id": 15235,
-          "position": 53,
+          "text": " useful",
+          "label": "positive",
+          "token_id": 5390,
+          "position": 36,
           "layers": [
+            1,
             0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
+            1,
+            1,
+            1,
+            1,
+            1,
             1,
             1
           ],
-          "mean_g": 0.2222222222222222,
+          "mean_g": 0.8888888888888888,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": ".",
+          "text": " for",
           "label": "positive",
-          "token_id": 13,
-          "position": 54,
+          "token_id": 369,
+          "position": 37,
           "layers": [
             0,
             1,
-            0,
-            0,
             1,
             1,
-            0,
+            1,
+            1,
+            1,
             1,
             1
           ],
-          "mean_g": 0.5555555555555556,
+          "mean_g": 0.8888888888888888,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " While",
+          "text": " copyright",
           "label": "positive",
-          "token_id": 5976,
-          "position": 55,
+          "token_id": 6920,
+          "position": 38,
           "layers": [
             1,
             1,
             0,
             1,
-            0,
             1,
             0,
             1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " these",
-          "label": "positive",
-          "token_id": 1493,
-          "position": 56,
-          "layers": [
-            0,
-            1,
-            1,
-            1,
-            1,
-            1,
-            0,
             1,
             0
           ],
@@ -3017,14 +759,574 @@
           "mask_reason": null
         },
         {
-          "text": " signatures",
+          "text": " enforcement",
           "label": "positive",
-          "token_id": 32628,
-          "position": 57,
+          "token_id": 13324,
+          "position": 39,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " and",
+          "label": "negative",
+          "token_id": 323,
+          "position": 40,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " identifying",
+          "label": "positive",
+          "token_id": 24588,
+          "position": 41,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " unauthorized",
+          "label": "negative",
+          "token_id": 44471,
+          "position": 42,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " usage",
+          "label": "positive",
+          "token_id": 10431,
+          "position": 43,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " but",
+          "label": "positive",
+          "token_id": 714,
+          "position": 44,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " does",
+          "label": "positive",
+          "token_id": 1558,
+          "position": 45,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " not",
+          "label": "negative",
+          "token_id": 537,
+          "position": 46,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " guarantee",
+          "label": "positive",
+          "token_id": 15440,
+          "position": 47,
+          "layers": [
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 48,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " factual",
+          "label": "negative",
+          "token_id": 59901,
+          "position": 49,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " accuracy",
+          "label": "positive",
+          "token_id": 13403,
+          "position": 50,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 51,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 52,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " content",
+          "label": "negative",
+          "token_id": 2213,
+          "position": 53,
+          "layers": [
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ".",
+          "label": "negative",
+          "token_id": 13,
+          "position": 54,
           "layers": [
             0,
             0,
             1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " A",
+          "label": "positive",
+          "token_id": 362,
+          "position": 55,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " watermark",
+          "label": "negative",
+          "token_id": 88006,
+          "position": 56,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " simply",
+          "label": "negative",
+          "token_id": 4936,
+          "position": 57,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " marks",
+          "label": "positive",
+          "token_id": 15423,
+          "position": 58,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 59,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " source",
+          "label": "negative",
+          "token_id": 2530,
+          "position": 60,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 61,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 62,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " data",
+          "label": "positive",
+          "token_id": 821,
+          "position": 63,
+          "layers": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ";",
+          "label": "negative",
+          "token_id": 26,
+          "position": 64,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " it",
+          "label": "negative",
+          "token_id": 432,
+          "position": 65,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " cannot",
+          "label": "negative",
+          "token_id": 4157,
+          "position": 66,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " assess",
+          "label": "positive",
+          "token_id": 8552,
+          "position": 67,
+          "layers": [
+            0,
+            1,
+            0,
             1,
             1,
             1,
@@ -3037,30 +1339,70 @@
           "mask_reason": null
         },
         {
-          "text": " can",
+          "text": " the",
           "label": "negative",
-          "token_id": 646,
-          "position": 58,
+          "token_id": 279,
+          "position": 68,
           "layers": [
-            0,
-            0,
-            0,
-            1,
-            1,
             1,
             0,
+            1,
             0,
-            1
+            1,
+            0,
+            1,
+            0,
+            0
           ],
           "mean_g": 0.4444444444444444,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " serve",
+          "text": " reliability",
           "label": "positive",
-          "token_id": 8683,
-          "position": 59,
+          "token_id": 30538,
+          "position": 69,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 70,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 71,
           "layers": [
             0,
             1,
@@ -3068,9 +1410,69 @@
             1,
             1,
             1,
-            0,
+            1,
             1,
             0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " information",
+          "label": "negative",
+          "token_id": 1995,
+          "position": 72,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " generated",
+          "label": "positive",
+          "token_id": 7907,
+          "position": 73,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 74,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            1
           ],
           "mean_g": 0.5555555555555556,
           "masked": false,
@@ -3080,96 +1482,76 @@
           "text": " as",
           "label": "positive",
           "token_id": 438,
-          "position": 60,
+          "position": 75,
           "layers": [
             1,
             1,
             1,
             1,
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 76,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " accuracy",
+          "label": "positive",
+          "token_id": 13403,
+          "position": 77,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
             0,
             0,
-            0,
-            0,
-            1
+            1,
+            1,
+            0
           ],
           "mean_g": 0.5555555555555556,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " useful",
+          "text": " of",
           "label": "negative",
-          "token_id": 5390,
-          "position": 61,
-          "layers": [
-            0,
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            0,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " tools",
-          "label": "negative",
-          "token_id": 7375,
-          "position": 62,
-          "layers": [
-            0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            0,
-            0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " for",
-          "label": "negative",
-          "token_id": 369,
-          "position": 63,
-          "layers": [
-            0,
-            1,
-            0,
-            0,
-            0,
-            1,
-            1,
-            0,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " recognizing",
-          "label": "negative",
-          "token_id": 48083,
-          "position": 64,
+          "token_id": 315,
+          "position": 78,
           "layers": [
             1,
             1,
             0,
             0,
             0,
-            0,
-            0,
             1,
+            0,
+            0,
             1
           ],
           "mean_g": 0.4444444444444444,
@@ -3178,15 +1560,115 @@
         },
         {
           "text": " AI",
-          "label": "positive",
+          "label": "negative",
           "token_id": 15235,
-          "position": 65,
+          "position": 79,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " outputs",
+          "label": "negative",
+          "token_id": 16275,
+          "position": 80,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " depends",
+          "label": "positive",
+          "token_id": 13798,
+          "position": 81,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " on",
+          "label": "negative",
+          "token_id": 389,
+          "position": 82,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 83,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " quality",
+          "label": "positive",
+          "token_id": 4271,
+          "position": 84,
           "layers": [
             0,
             0,
             1,
-            0,
             1,
+            0,
             1,
             1,
             1,
@@ -3197,17 +1679,97 @@
           "mask_reason": null
         },
         {
-          "text": "-created",
+          "text": " and",
           "label": "positive",
-          "token_id": 70957,
-          "position": 66,
+          "token_id": 323,
+          "position": 85,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " relevance",
+          "label": "positive",
+          "token_id": 40861,
+          "position": 86,
+          "layers": [
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 87,
           "layers": [
             0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 88,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            1,
             0,
             0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " training",
+          "label": "positive",
+          "token_id": 4862,
+          "position": 89,
+          "layers": [
             1,
+            0,
             1,
+            0,
             1,
+            0,
             0,
             1,
             1
@@ -3217,16 +1779,216 @@
           "mask_reason": null
         },
         {
-          "text": " content",
+          "text": " data",
+          "label": "negative",
+          "token_id": 821,
+          "position": 90,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " used",
           "label": "positive",
-          "token_id": 2213,
-          "position": 67,
+          "token_id": 1483,
+          "position": 91,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 92,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " not",
+          "label": "positive",
+          "token_id": 537,
+          "position": 93,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 94,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " identity",
+          "label": "positive",
+          "token_id": 9569,
+          "position": 95,
           "layers": [
             0,
             1,
             1,
             1,
+            1,
+            1,
+            1,
             0,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 96,
+          "layers": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 97,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " generator",
+          "label": "negative",
+          "token_id": 13823,
+          "position": 98,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 99,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " Thus",
+          "label": "positive",
+          "token_id": 14301,
+          "position": 100,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            1,
             1,
             0,
             1,
@@ -3238,56 +2000,56 @@
         },
         {
           "text": ",",
-          "label": "positive",
+          "label": "negative",
           "token_id": 11,
-          "position": 68,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            1
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " it",
-          "label": "negative",
-          "token_id": 432,
-          "position": 69,
+          "position": 101,
           "layers": [
             0,
+            1,
             0,
             0,
             1,
-            0,
             1,
             1,
             0,
-            1
+            0
           ],
           "mean_g": 0.4444444444444444,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": "'s",
+          "text": " while",
           "label": "positive",
-          "token_id": 594,
-          "position": 70,
+          "token_id": 1393,
+          "position": 102,
           "layers": [
+            0,
+            1,
+            0,
             1,
             1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " water",
+          "label": "positive",
+          "token_id": 3015,
+          "position": 103,
+          "layers": [
             0,
             0,
             1,
             0,
+            1,
+            1,
             0,
             1,
             1
@@ -3297,59 +2059,19 @@
           "mask_reason": null
         },
         {
-          "text": " important",
+          "text": "marks",
           "label": "positive",
-          "token_id": 2989,
-          "position": 71,
+          "token_id": 15544,
+          "position": 104,
           "layers": [
             1,
-            0,
-            1,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " to",
-          "label": "negative",
-          "token_id": 311,
-          "position": 72,
-          "layers": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " note",
-          "label": "positive",
-          "token_id": 5185,
-          "position": 73,
-          "layers": [
-            0,
-            1,
             1,
             1,
             1,
             0,
-            0,
             1,
+            0,
+            0,
             1
           ],
           "mean_g": 0.6666666666666666,
@@ -3357,119 +2079,119 @@
           "mask_reason": null
         },
         {
-          "text": " that",
-          "label": "negative",
-          "token_id": 429,
-          "position": 74,
+          "text": " aid",
+          "label": "positive",
+          "token_id": 12296,
+          "position": 105,
           "layers": [
             1,
-            0,
-            0,
+            1,
+            1,
             1,
             0,
             1,
             0,
+            0,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " in",
+          "label": "positive",
+          "token_id": 304,
+          "position": 106,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
             0,
             0
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " a",
-          "label": "negative",
-          "token_id": 264,
-          "position": 75,
-          "layers": [
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1,
-            1
-          ],
-          "mean_g": 0.3333333333333333,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " detection",
-          "label": "positive",
-          "token_id": 17984,
-          "position": 76,
-          "layers": [
-            1,
-            1,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1
-          ],
-          "mean_g": 0.6666666666666666,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " outcome",
-          "label": "positive",
-          "token_id": 15274,
-          "position": 77,
-          "layers": [
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1
           ],
           "mean_g": 0.5555555555555556,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " alone",
-          "label": "negative",
-          "token_id": 7484,
-          "position": 78,
+          "text": " tracking",
+          "label": "positive",
+          "token_id": 14849,
+          "position": 107,
           "layers": [
             1,
-            0,
-            0,
-            0,
-            0,
             1,
             1,
             0,
+            1,
+            1,
+            1,
+            1,
             0
           ],
-          "mean_g": 0.3333333333333333,
+          "mean_g": 0.7777777777777778,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": " does",
+          "text": " content",
+          "label": "positive",
+          "token_id": 2213,
+          "position": 108,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " creation",
+          "label": "positive",
+          "token_id": 9688,
+          "position": 109,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
           "label": "negative",
-          "token_id": 1558,
-          "position": 79,
+          "token_id": 11,
+          "position": 110,
           "layers": [
             0,
             0,
-            1,
             0,
             1,
             0,
             0,
             0,
+            1,
             0
           ],
           "mean_g": 0.2222222222222222,
@@ -3477,82 +2199,82 @@
           "mask_reason": null
         },
         {
+          "text": " they",
+          "label": "negative",
+          "token_id": 807,
+          "position": 111,
+          "layers": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " do",
+          "label": "positive",
+          "token_id": 653,
+          "position": 112,
+          "layers": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
           "text": " not",
           "label": "negative",
           "token_id": 537,
-          "position": 80,
+          "position": 113,
           "layers": [
             0,
-            0,
-            1,
-            1,
-            1,
-            0,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.4444444444444444,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " conclus",
-          "label": "negative",
-          "token_id": 82982,
-          "position": 81,
-          "layers": [
             1,
             0,
             1,
             0,
             0,
-            1,
             0,
             0,
             1
           ],
-          "mean_g": 0.4444444444444444,
+          "mean_g": 0.3333333333333333,
           "masked": false,
           "mask_reason": null
         },
         {
-          "text": "ively",
+          "text": " validate",
           "label": "positive",
-          "token_id": 3132,
-          "position": 82,
+          "token_id": 9593,
+          "position": 114,
           "layers": [
             0,
-            1,
-            1,
-            1,
-            0,
-            1,
-            0,
-            1,
-            0
-          ],
-          "mean_g": 0.5555555555555556,
-          "masked": false,
-          "mask_reason": null
-        },
-        {
-          "text": " confirm",
-          "label": "positive",
-          "token_id": 7683,
-          "position": 83,
-          "layers": [
-            0,
-            1,
             0,
             1,
             0,
             1,
             1,
-            0,
+            1,
+            1,
             1
           ],
-          "mean_g": 0.5555555555555556,
+          "mean_g": 0.6666666666666666,
           "masked": false,
           "mask_reason": null
         },
@@ -3560,15 +2282,753 @@
           "text": " the",
           "label": "positive",
           "token_id": 279,
-          "position": 84,
+          "position": 115,
+          "layers": [
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " truth",
+          "label": "positive",
+          "token_id": 8046,
+          "position": 116,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "fulness",
+          "label": "negative",
+          "token_id": 30414,
+          "position": 117,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " or",
+          "label": "negative",
+          "token_id": 476,
+          "position": 118,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " ver",
+          "label": "positive",
+          "token_id": 2739,
+          "position": 119,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "acity",
+          "label": "negative",
+          "token_id": 4018,
+          "position": 120,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "negative",
+          "token_id": 315,
+          "position": 121,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 122,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " generated",
+          "label": "positive",
+          "token_id": 7907,
+          "position": 123,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " material",
+          "label": "positive",
+          "token_id": 3684,
+          "position": 124,
           "layers": [
             0,
             1,
             0,
             1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 125,
+          "layers": [
+            0,
+            0,
             0,
             1,
             1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": 3.9835728258708154,
+        "score_value": null,
+        "score_kind": "z",
+        "green_fraction": null,
+        "positive_fraction": 0.680327868852459,
+        "mean_g": 0.5865209698677063,
+        "p_value": null,
+        "p_threshold": null,
+        "num_scored_tokens": 122,
+        "is_watermarked": true,
+        "threshold": 3.0,
+        "reason": null
+      }
+    },
+    {
+      "label": "Attacked",
+      "description": "SIRA 自信息分析与两阶段改写（共享生成模型）。",
+      "text": "Digital identifiers can be used as a means to trace the origin of AI-generated content, indicating the source or platform responsible for the material. However, these watermarks do not guarantee the accuracy or reliability of the information, as the precision of AI outputs depends on the quality and relevance of the training data, rather than the identity of the producer. Therefore, while watermarks help in identifying the creation process, they do not verify the authenticity or accuracy of the generated content.",
+      "tokens": [
+        {
+          "text": "Digital",
+          "label": "neutral",
+          "token_id": 38112,
+          "position": 0,
+          "layers": [],
+          "masked": true,
+          "mask_reason": "context"
+        },
+        {
+          "text": " identifiers",
+          "label": "neutral",
+          "token_id": 47216,
+          "position": 1,
+          "layers": [],
+          "masked": true,
+          "mask_reason": "context"
+        },
+        {
+          "text": " can",
+          "label": "neutral",
+          "token_id": 646,
+          "position": 2,
+          "layers": [],
+          "masked": true,
+          "mask_reason": "context"
+        },
+        {
+          "text": " be",
+          "label": "neutral",
+          "token_id": 387,
+          "position": 3,
+          "layers": [],
+          "masked": true,
+          "mask_reason": "context"
+        },
+        {
+          "text": " used",
+          "label": "positive",
+          "token_id": 1483,
+          "position": 4,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " as",
+          "label": "positive",
+          "token_id": 438,
+          "position": 5,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " a",
+          "label": "negative",
+          "token_id": 264,
+          "position": 6,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " means",
+          "label": "negative",
+          "token_id": 3363,
+          "position": 7,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " to",
+          "label": "positive",
+          "token_id": 311,
+          "position": 8,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " trace",
+          "label": "positive",
+          "token_id": 11655,
+          "position": 9,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 10,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.1111111111111111,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " origin",
+          "label": "positive",
+          "token_id": 6238,
+          "position": 11,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "negative",
+          "token_id": 315,
+          "position": 12,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " AI",
+          "label": "negative",
+          "token_id": 15235,
+          "position": 13,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "-generated",
+          "label": "negative",
+          "token_id": 16185,
+          "position": 14,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " content",
+          "label": "positive",
+          "token_id": 2213,
+          "position": 15,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 16,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " indicating",
+          "label": "positive",
+          "token_id": 18860,
+          "position": 17,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 18,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " source",
+          "label": "positive",
+          "token_id": 2530,
+          "position": 19,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " or",
+          "label": "positive",
+          "token_id": 476,
+          "position": 20,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " platform",
+          "label": "positive",
+          "token_id": 5339,
+          "position": 21,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " responsible",
+          "label": "positive",
+          "token_id": 8480,
+          "position": 22,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " for",
+          "label": "positive",
+          "token_id": 369,
+          "position": 23,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 24,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " material",
+          "label": "positive",
+          "token_id": 3684,
+          "position": 25,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 26,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " However",
+          "label": "positive",
+          "token_id": 4354,
+          "position": 27,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
             0,
             1
           ],
@@ -3577,15 +3037,55 @@
           "mask_reason": null
         },
         {
-          "text": " authenticity",
-          "label": "positive",
-          "token_id": 53248,
-          "position": 85,
+          "text": ",",
+          "label": "negative",
+          "token_id": 11,
+          "position": 28,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " these",
+          "label": "negative",
+          "token_id": 1493,
+          "position": 29,
           "layers": [
             0,
             1,
             1,
+            1,
+            1,
             0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " water",
+          "label": "positive",
+          "token_id": 3015,
+          "position": 30,
+          "layers": [
+            1,
+            0,
+            0,
+            1,
             1,
             0,
             1,
@@ -3597,10 +3097,30 @@
           "mask_reason": null
         },
         {
-          "text": " of",
+          "text": "marks",
+          "label": "positive",
+          "token_id": 15544,
+          "position": 31,
+          "layers": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " do",
           "label": "negative",
-          "token_id": 315,
-          "position": 86,
+          "token_id": 653,
+          "position": 32,
           "layers": [
             0,
             0,
@@ -3617,16 +3137,536 @@
           "mask_reason": null
         },
         {
+          "text": " not",
+          "label": "negative",
+          "token_id": 537,
+          "position": 33,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " guarantee",
+          "label": "negative",
+          "token_id": 15440,
+          "position": 34,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 35,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " accuracy",
+          "label": "positive",
+          "token_id": 13403,
+          "position": 36,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " or",
+          "label": "positive",
+          "token_id": 476,
+          "position": 37,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " reliability",
+          "label": "negative",
+          "token_id": 30538,
+          "position": 38,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.1111111111111111,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "negative",
+          "token_id": 315,
+          "position": 39,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
           "text": " the",
           "label": "negative",
           "token_id": 279,
-          "position": 87,
+          "position": 40,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " information",
+          "label": "negative",
+          "token_id": 1995,
+          "position": 41,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 42,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " as",
+          "label": "negative",
+          "token_id": 438,
+          "position": 43,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 44,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " precision",
+          "label": "positive",
+          "token_id": 16052,
+          "position": 45,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 46,
+          "layers": [
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " AI",
+          "label": "positive",
+          "token_id": 15235,
+          "position": 47,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " outputs",
+          "label": "negative",
+          "token_id": 16275,
+          "position": 48,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " depends",
+          "label": "positive",
+          "token_id": 13798,
+          "position": 49,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " on",
+          "label": "negative",
+          "token_id": 389,
+          "position": 50,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 51,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " quality",
+          "label": "positive",
+          "token_id": 4271,
+          "position": 52,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " and",
+          "label": "positive",
+          "token_id": 323,
+          "position": 53,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " relevance",
+          "label": "positive",
+          "token_id": 40861,
+          "position": 54,
           "layers": [
             1,
             0,
             0,
             1,
             1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 55,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 56,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " training",
+          "label": "positive",
+          "token_id": 4862,
+          "position": 57,
+          "layers": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " data",
+          "label": "negative",
+          "token_id": 821,
+          "position": 58,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "negative",
+          "token_id": 11,
+          "position": 59,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
+            0,
             1,
             0,
             0,
@@ -3637,10 +3677,30 @@
           "mask_reason": null
         },
         {
-          "text": " text",
+          "text": " rather",
           "label": "positive",
-          "token_id": 1467,
-          "position": 88,
+          "token_id": 4751,
+          "position": 60,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " than",
+          "label": "positive",
+          "token_id": 1091,
+          "position": 61,
           "layers": [
             1,
             1,
@@ -3657,10 +3717,210 @@
           "mask_reason": null
         },
         {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 62,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " identity",
+          "label": "negative",
+          "token_id": 9569,
+          "position": 63,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "negative",
+          "token_id": 315,
+          "position": 64,
+          "layers": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 65,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " producer",
+          "label": "negative",
+          "token_id": 16851,
+          "position": 66,
+          "layers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
           "text": ".",
           "label": "negative",
           "token_id": 13,
-          "position": 89,
+          "position": 67,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " Therefore",
+          "label": "positive",
+          "token_id": 15277,
+          "position": 68,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "positive",
+          "token_id": 11,
+          "position": 69,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " while",
+          "label": "negative",
+          "token_id": 1393,
+          "position": 70,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " water",
+          "label": "negative",
+          "token_id": 3015,
+          "position": 71,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "marks",
+          "label": "positive",
+          "token_id": 15544,
+          "position": 72,
           "layers": [
             1,
             0,
@@ -3668,26 +3928,426 @@
             0,
             1,
             0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " help",
+          "label": "positive",
+          "token_id": 1492,
+          "position": 73,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " in",
+          "label": "positive",
+          "token_id": 304,
+          "position": 74,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.8888888888888888,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " identifying",
+          "label": "negative",
+          "token_id": 24588,
+          "position": 75,
+          "layers": [
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 76,
+          "layers": [
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " creation",
+          "label": "negative",
+          "token_id": 9688,
+          "position": 77,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " process",
+          "label": "negative",
+          "token_id": 1882,
+          "position": 78,
+          "layers": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ",",
+          "label": "negative",
+          "token_id": 11,
+          "position": 79,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
             0,
             1,
             1
           ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " they",
+          "label": "positive",
+          "token_id": 807,
+          "position": 80,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " do",
+          "label": "positive",
+          "token_id": 653,
+          "position": 81,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " not",
+          "label": "negative",
+          "token_id": 537,
+          "position": 82,
+          "layers": [
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " verify",
+          "label": "negative",
+          "token_id": 10146,
+          "position": 83,
+          "layers": [
+            1,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
           "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "positive",
+          "token_id": 279,
+          "position": 84,
+          "layers": [
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " authenticity",
+          "label": "negative",
+          "token_id": 53248,
+          "position": 85,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " or",
+          "label": "positive",
+          "token_id": 476,
+          "position": 86,
+          "layers": [
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " accuracy",
+          "label": "negative",
+          "token_id": 13403,
+          "position": 87,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " of",
+          "label": "positive",
+          "token_id": 315,
+          "position": 88,
+          "layers": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.5555555555555556,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " the",
+          "label": "negative",
+          "token_id": 279,
+          "position": 89,
+          "layers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.2222222222222222,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " generated",
+          "label": "negative",
+          "token_id": 7907,
+          "position": 90,
+          "layers": [
+            0,
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": " content",
+          "label": "negative",
+          "token_id": 2213,
+          "position": 91,
+          "layers": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "mean_g": 0.4444444444444444,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": ".",
+          "label": "positive",
+          "token_id": 13,
+          "position": 92,
+          "layers": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "mean_g": 0.7777777777777778,
           "masked": false,
           "mask_reason": null
         }
       ],
       "token_spacing": "verbatim",
       "detection": {
-        "z_score": 0.21566554640687682,
+        "z_score": 0.953998092005724,
         "score_value": null,
         "score_kind": "z",
         "green_fraction": null,
-        "positive_fraction": 0.5116279069767442,
-        "mean_g": 0.4793281853199005,
+        "positive_fraction": 0.550561797752809,
+        "mean_g": 0.5143570303916931,
         "p_value": null,
         "p_threshold": null,
-        "num_scored_tokens": 86,
+        "num_scored_tokens": 89,
         "is_watermarked": false,
         "threshold": 3.0,
         "reason": null
@@ -3697,30 +4357,75 @@
   ],
   "provenance": {
     "backend": "transformers",
-    "device": "cuda:0",
+    "device": "cuda:6",
     "seed": 42,
+    "requested_device": "cuda:6",
+    "dtype": "torch.bfloat16",
     "model_revision": "main",
     "attack": "SIRA",
-    "elapsed_seconds": 6.804,
+    "elapsed_seconds": 18.664,
     "kind": "recorded",
-    "captured_at": "2026-11-11T08:42:49.288611+00:00",
-    "source": "真实本地模型运行记录",
+    "captured_at": "2026-11-24T07:20:56.832870+00:00",
     "source_sha256": {
-      "src/api/engine.py": "d5a0bc8cd5271d36f7f02dab64c2aeb57a4512f7bcc611e24bb1f63d514aa6cf",
+      "src/api/engine.py": "61ca09a97c5aff4d100c682b59cc24793f259932394f5ec8d388a8df640801c6",
       "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
       "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
       "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
       "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
       "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
       "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/api/static/LLMP.json": "d3e02ed5fa825c9901a41b1623fda791471f107489547ddd2db2f5309eb80bec",
+      "src/api/static/SA.json": "72b489e73a0847d022bedde5622f67ed5a55ae1fd6b928f1223c09c51673c64d",
+      "src/api/static/SIRA.json": "3c3b2a10ce9b595973af03a623983b5ca7e22ed9fb0f1a69b2f58cc06884d766",
+      "src/api/static/examples.json": "efe600d8eb4a136c8e674e8031ed255604177ab2eb4ea11135a55c72c3ba45e9",
+      "src/api/static/principles.json": "c8bc8bc5a0d0ec782a260aa0a24c1c540b1cabe722b59c00f271ec4d19692961",
+      "src/api/static/replays.json": "966dd41b6221fa8383c4aa53bcbd59425361d89f0d105cad846de316176a37b6",
+      "src/attack/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/attack/b4/__init__.py": "622ee26deb78cb3ae5d88e559de736dc07cf4a1bda9cd2b064233086625e5571",
+      "src/attack/b4/b4.py": "2b352f35d8cc30c88c0bb752ee47b7a0967624abe627bf1e972e777977d8bf1c",
+      "src/attack/b4/distiller.py": "b54351b2a84f62b113ff5b9a39a77770a155b34814f2f576cbd9f964d3c08e9d",
+      "src/attack/b4/fusion.py": "d708aac1a17716b216f0117acf0203aec6990961a1b0cc669002f127dafcd776",
+      "src/attack/b4/prompts.py": "60249f9627ca8615a29a1ec922e29ce6d62aa6ec91ec341a4aebf30ba64d413b",
+      "src/attack/b4/solver.py": "ff79bfd87af4c273254fd835b20f29451b9573fb5490307aadd62b1558848e0c",
+      "src/attack/b4/train_proxy.py": "d002f28c80c493c9503bf799461bf4589d52e3ee3d2d14220db3a20b6147b7a3",
+      "src/attack/b4/utils.py": "704b1714e98fb77de451c5573f30f2affd645c3f68151a2d2b23e99a729252cb",
+      "src/attack/base.py": "eaa097ccd958c9ee92e1c2a60e2b8c2eadfd729c0c01a0cc2b2ba6db777af4ab",
+      "src/attack/demark/demark.py": "ef307f490dddb143d926104e3c4b90561c67f2d77c25bdb4b6967ef2f786bf64",
+      "src/attack/dipper/__init__.py": "d3c3e40181400460097f34106dc17a7c783ee7d38f0553135b24d2744957aee2",
+      "src/attack/dipper/dipper.py": "4793172bc3fddc60b633da0d53fdbb678611614527d0707a28e2d3f5f7d5414d",
+      "src/attack/dipper/wrapped_paraphrasers.py": "92a7c932f9c99bd53da0e084491aa6fdd3b3da4d98efc5d22bd6d51290f5226c",
+      "src/attack/factory.py": "b6bb9a9aa98df28dc71ac89b1bcb2021d8c4e1f90327cfef361ba4bf4204f3bd",
+      "src/attack/jsv/__init__.py": "36e425f5d518cba6ebcf327e079f27704edb7c7f69deadb956f15c46f5c9fe86",
+      "src/attack/jsv/count_store.py": "ae1fd39bae7b6ac4fbda5152f21192cdc18a63f17d809f7905164a0ccb45de7b",
+      "src/attack/jsv/jsv.py": "c1ab9ba5daaa34eb9b82b005e60927356a572a40948c388f2e229ae15a1c17dc",
+      "src/attack/jsv/processors.py": "f160367ead2984857a17df2acea0758353a13ff3a156cc7d32ee18fb84535145",
       "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/mip/GensimModel.py": "8b36bdf4eec2d34760983f9d071aec44706412dd73431fd0051e2ccfd9ccaab3",
+      "src/attack/mip/__init__.py": "60074d0e0fc20e6eef187750b889dbe0016d42e7c9c63b2463b1d39e6cd7a1b4",
+      "src/attack/mip/greenlist_inversion_base.py": "44235c7af9a15a84117e75ba06a5d80d6e2e8aeb21f3e0879ce8160cd74c2527",
+      "src/attack/mip/greenlist_inversion_plus.py": "03d1f4f1ab4cf2ae5424577fcf2062c704a0f16f48445ec92106923eb67da333",
+      "src/attack/mip/mip.py": "86ab6a9f3151af826e72620a8635c2b95fe00118a39f0080a46987c1517ab2e1",
+      "src/attack/mip/run_removal.py": "2512894c80ca2f3d57d7b6ed60e3de8298890fc1199c659faf0e51e2b37136f7",
+      "src/attack/mip/run_steal.py": "f86d2337425d1ac71a20ac8c69e0a8384096098d5ae3dda18048a42d528142ef",
+      "src/attack/mip/util_mip.py": "a2b755e6d3262f1b7ad3980848a856f3ea2c951cd4004ca1d83d620539503199",
+      "src/attack/mip/wm_wiper.py": "c38efbb9073fa5af4083d4baa81e0a803bc259f41545a75234e0449b46fe0059",
+      "src/attack/rw/RandomWalk.py": "360c7aa3f6801eaba50c113d4b9d2e0cda50aa45ab0eca8f0e71948418589eb1",
+      "src/attack/rw/__init__.py": "c11e51f21639ed2b30375b77e620e9e46eeb822b49ee3195eb713839d58ee022",
+      "src/attack/scts/__init__.py": "ef1c59dfec0eac590ad38a52c826cde681aef7e9345a24ed4d2c9577681b818b",
+      "src/attack/scts/scts.py": "30ca7e13daa119321def4f0220ea5e0fd723a765653221bf32e8c8bde4c1b2ca",
+      "src/attack/sira/__init__.py": "7048fbcf45c8f9e698c8a3f9d38438772cac9d4561d6824030c52e962715fa46",
       "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
-      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+      "src/attack/smoothing/__init__.py": "f05acedf58b809b5b55a1936dc4bdcf469f5ec2418d01e32075f16482c023698",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6",
+      "src/attack/steal_corpus.py": "b0dfb6f6966fc758694af70e730b498e9eacd589f6b3e5e6167c5e43a4ec5caf"
     },
     "checkpoint_metadata_sha256": {
+      "generation_config.json": "3a8f9087e486054c8a4a08dae2e5a3ba62e23da212b5b8c08bc42cb983c3459f",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+      "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
       "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
-      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
-      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
     },
     "uw_key_fingerprint": null
   },
@@ -3731,7 +4436,7 @@
     "chapter": 7,
     "toolkit": "marksec",
     "common": {
-      "device": "cuda:0",
+      "device": "cuda:6",
       "dtype": "bfloat16",
       "seed": 42
     },
@@ -3742,14 +4447,14 @@
       }
     },
     "chapter_params": {
-      "prompt": "Explain how a text watermark can help identify AI-generated content, and why a detector result is not proof that the content is true.",
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain how text watermarks help trace AI-generated content and why a watermark does not prove factual accuracy. Do not use a list.",
       "watermark": "SynthID",
       "attack": "SIRA",
-      "max_new_tokens": 96,
+      "max_new_tokens": 256,
       "ngram_len": 5,
       "z_threshold": 3,
       "self_information_threshold": 30,
-      "attack_max_new_tokens": 96
+      "attack_max_new_tokens": 256
     }
   }
 }

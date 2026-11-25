@@ -5,6 +5,11 @@ into the repository — no hub code changes. The manifest declares how the hub
 launches the chapter's own frontend server, how the hub executes a run from a
 unified YAML, which model roles the chapter consumes and which parameters the
 hub UI should render.
+
+``chapter.yaml`` is the Chinese base manifest. A sibling
+``chapter.<lang>.yaml`` (see ``OVERLAY_LANGUAGES``) overlays the translatable
+fields for another language; ``public_view(language)`` returns the view in the
+requested language (repo-root ENGLISH_VERSION.md §2.3).
 """
 from __future__ import annotations
 
@@ -19,15 +24,34 @@ _PARAM_TYPES = {"enum", "int", "float", "bool", "text"}
 _PLACEHOLDER_PATTERN = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_.]*)\}")
 _COMMAND_PLACEHOLDERS = {"conda", "python", "yaml", "output_dir", "port", "config"}
 
+BASE_LANGUAGE = "zh"
+LANGUAGES = ("zh", "en")
+# ``chapter.<lang>.yaml`` overlays exist for these languages; the base language needs none.
+OVERLAY_LANGUAGES = ("en",)
+_OVERLAY_KEYS = {"lang", "title", "brief", "models", "params"}
+_OVERLAY_ENTRY_KEYS = {"role", "key", "title", "default", "option_labels"}
+
+
+def normalize_language(value: Any) -> str:
+    """A known language as-is; anything else is the base language."""
+    return value if isinstance(value, str) and value in LANGUAGES else BASE_LANGUAGE
+
 
 class ManifestError(ValueError):
     """Raised when a chapter.yaml is missing required structure."""
 
 
 class ChapterManifest:
-    def __init__(self, data: dict[str, Any], directory: Path) -> None:
+    def __init__(
+        self,
+        data: dict[str, Any],
+        directory: Path,
+        overlays: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
         self.data = data
         self.directory = directory
+        # language → overlay content (``chapter.<lang>.yaml``), translatable fields only
+        self.overlays: dict[str, dict[str, Any]] = overlays or {}
 
     # -- identity ---------------------------------------------------------
     @property
@@ -234,13 +258,25 @@ class ChapterManifest:
             node[keys[-1]] = port
         return rendered
 
-    def public_view(self, port: int | None = None, server_state: str = "unsupported") -> dict[str, Any]:
+    def public_view(
+        self,
+        port: int | None = None,
+        server_state: str = "unsupported",
+        language: str = BASE_LANGUAGE,
+    ) -> dict[str, Any]:
+        """Manifest as the hub frontend sees it; text fields follow ``language``.
+
+        The base manifest is Chinese. A ``chapter.<lang>.yaml`` overlay replaces
+        the translatable fields (title, brief, model-role and parameter titles,
+        text / enum defaults, option labels). A language without an overlay, or
+        the base language, gets the base view.
+        """
         frontend: dict[str, Any] = {"mode": self.frontend_mode, "autostart": self.frontend_autostart}
         if self.frontend_server:
             frontend["port"] = port
             frontend["url"] = self.frontend_url(port) if (port or self.frontend_mode == "proxy") else None
             frontend["state"] = server_state
-        return {
+        view = {
             "chapter": self.chapter,
             "title": self.title,
             "toolkit": self.toolkit,
@@ -252,7 +288,15 @@ class ChapterManifest:
             "results": self.results,
             "frontend": frontend,
             "backend_timeout": self.backend_timeout,
+            # languages the manifest itself provides text for (base + overlays)
+            "languages": [BASE_LANGUAGE, *self.overlays],
         }
+        overlay = self.overlays.get(language)
+        return _apply_overlay(view, overlay) if overlay else view
+
+    def supports_language(self, language: str) -> bool:
+        """Whether the manifest has an overlay for this language."""
+        return language in self.overlays
 
 
 def _validate_param(spec: Any, index: int) -> dict[str, Any]:
@@ -265,6 +309,83 @@ def _validate_param(spec: Any, index: int) -> dict[str, Any]:
     if ptype == "enum" and not spec.get("options"):
         raise ManifestError(f"{where} type=enum 需要 options 列表")
     return spec
+
+
+def _validate_param_overlay(spec: dict[str, Any], entry: dict[str, Any], where: str) -> None:
+    """An overlay ``default`` may only replace a text / enum default and must fit the type."""
+    if "default" not in entry and "option_labels" not in entry:
+        return
+    ptype = spec.get("type") or "text"
+    if "default" in entry:
+        if ptype not in {"text", "enum"}:
+            raise ManifestError(
+                f"{where}.default 只能覆盖 text / enum 类型参数的默认值（{spec.get('key')} 是 {ptype}）"
+            )
+        value = entry["default"]
+        if ptype == "text" and not isinstance(value, str):
+            raise ManifestError(f"{where}.default 必须是字符串")
+        if ptype == "enum" and value not in (spec.get("options") or []):
+            raise ManifestError(f"{where}.default 必须是 options 之一: {spec.get('options')}")
+    if "option_labels" in entry:
+        labels = entry["option_labels"]
+        if ptype != "enum" or not isinstance(labels, dict):
+            raise ManifestError(f"{where}.option_labels 只适用于 enum 参数，且必须是映射")
+        unknown = set(labels) - set(spec.get("options") or [])
+        if unknown:
+            raise ManifestError(f"{where}.option_labels 含非选项值: {sorted(unknown)}")
+
+
+def _validate_overlay(path: Path, language: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Load ``chapter.<lang>.yaml`` and check it against the base manifest.
+
+    Only translatable fields are allowed, and every list entry must match a
+    ``role`` / ``key`` of the base manifest, so a renamed parameter fails at hub
+    startup instead of being silently dropped.
+    """
+    overlay = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(overlay, dict):
+        raise ManifestError(f"{path} 必须是 YAML 映射")
+    unknown = set(overlay) - _OVERLAY_KEYS
+    if unknown:
+        raise ManifestError(f"{path} 含未知字段: {sorted(unknown)}")
+    if overlay.get("lang", language) != language:
+        raise ManifestError(f"{path} 的 lang 必须是 {language}")
+    for section, match_key in (("models", "role"), ("params", "key")):
+        base = {str(spec.get(match_key)): spec for spec in data.get(section) or []}
+        entries = overlay.get(section) or []
+        if not isinstance(entries, list):
+            raise ManifestError(f"{path}.{section} 必须是数组")
+        for index, entry in enumerate(entries):
+            where = f"{path} {section}[{index}]"
+            if not isinstance(entry, dict):
+                raise ManifestError(f"{where} 必须是映射")
+            unknown = set(entry) - _OVERLAY_ENTRY_KEYS
+            if unknown:
+                raise ManifestError(f"{where} 含未知字段: {sorted(unknown)}")
+            if str(entry.get(match_key)) not in base:
+                raise ManifestError(
+                    f"{where} 的 {match_key} 在 chapter.yaml 里找不到: {entry.get(match_key)}"
+                )
+            if section == "params":
+                _validate_param_overlay(base[str(entry[match_key])], entry, where)
+    return overlay
+
+
+def _apply_overlay(view: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    """Copy of a manifest view with the overlay's translatable fields applied."""
+    localized = {
+        **view,
+        "title": overlay["title"] if "title" in overlay else view["title"],
+        "brief": overlay["brief"] if "brief" in overlay else view["brief"],
+    }
+    for section, match_key in (("models", "role"), ("params", "key")):
+        patches = {entry[match_key]: entry for entry in overlay.get(section) or []}
+        localized[section] = [
+            {**spec, **{key: value for key, value in patches[spec[match_key]].items() if key != match_key}}
+            if spec.get(match_key) in patches else dict(spec)
+            for spec in view[section]
+        ]
+    return localized
 
 
 def load_manifest(path: Path) -> ChapterManifest:
@@ -353,7 +474,13 @@ def load_manifest(path: Path) -> ChapterManifest:
     if not isinstance(results, dict):
         raise ManifestError(f"{path}.results 必须是映射")
 
-    return ChapterManifest(data=data, directory=directory)
+    # Sibling chapter.<lang>.yaml files are the other languages' overlays.
+    overlays: dict[str, dict[str, Any]] = {}
+    for language in OVERLAY_LANGUAGES:
+        overlay_path = path.with_name(f"chapter.{language}.yaml")
+        if overlay_path.is_file():
+            overlays[language] = _validate_overlay(overlay_path, language, data)
+    return ChapterManifest(data=data, directory=directory, overlays=overlays)
 
 
 class Registry:
@@ -392,9 +519,13 @@ def scan_registry(chapter_dirs: list[Path]) -> Registry:
 
 
 __all__ = [
+    "BASE_LANGUAGE",
     "ChapterManifest",
+    "LANGUAGES",
     "ManifestError",
+    "OVERLAY_LANGUAGES",
     "Registry",
     "load_manifest",
+    "normalize_language",
     "scan_registry",
 ]

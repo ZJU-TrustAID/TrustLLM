@@ -2,6 +2,19 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。hub 与各章节工具包**版本互相独立**：本文件只记录 hub 自身的变化，发布新版本时同步仓库根 `versions.json` 的 `hub` 键并打 tag `hub-vX.Y.Z`。
 
+## [未发布]
+
+### Added
+
+- 清单英文覆盖层：hub 启动时读取各章的 `chapter.en.yaml`，只允许可翻译字段（标题、简介，以及模型角色与参数的标题、文本类默认值、枚举选项标签），按 role / key 匹配，对不上即启动报错。`GET /api/chapters` 按请求语言返回（`?lang=` 或请求头 `X-TrustLLM-Lang`），并带 `languages` 标明该章自己提供文案的语言。
+- `hub.config.json` 新增 `default_lang`（缺省 `zh`），经 `/api/hub-info` 下发，浏览器没有语言偏好时使用。
+- 章节参数的枚举选项支持显示名（`option_labels`）。
+
+### Changed
+
+- 语言切换改用与各章共享的运行库 `static/lang.js`，词典拆到 `static/lang/zh.js`、`lang/en.js`，页面静态文案改用 `data-text*` 标注；地址里的 `?lang=` 会被记住。
+- 没有英文覆盖层的章节，英文标题与简介由 `static/lang/chapters.en.js` 兜底；各章补上 `chapter.en.yaml` 后从中删除对应条目。
+
 ## [1.0.2] - 2026-11-23
 
 ### Added

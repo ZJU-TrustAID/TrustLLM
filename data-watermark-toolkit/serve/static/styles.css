@@ -225,3 +225,55 @@ pre.log-pane { min-height: 160px; overflow-anchor: none; overscroll-behavior: co
   .card-heading { align-items: flex-start; flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Compact configuration: data and methods on the left; every experiment parameter visible on the right. */
+.configuration-grid { grid-template-columns: minmax(260px, .9fr) minmax(0, 1.35fr); align-items: start; gap: 12px; }
+.configuration-left { display: grid; gap: 12px; min-width: 0; }
+.panel-parameters { padding: 14px 16px; }
+.parameter-settings { min-width: 0; }
+.parameter-body { padding-top: 0; border-top: 0; }
+.parameter-sections { grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 14px 0 8px; }
+.parameter-sections h3 { font-size: 12px; padding-bottom: 6px; margin-bottom: 9px; }
+.compact-fields { gap: 9px 12px; }
+.compact-fields .field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+.compact-fields label { font-size: 11.5px; }
+.compact-fields input { width: 100%; min-width: 0; padding: 6px 8px; font-size: 12px; }
+.compact-fields .hint { font-size: 10px; line-height: 1.35; }
+#shared-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.panel-parameters .eyebrow { margin: 3px 0 7px; }
+.panel-parameters .presets { gap: 5px; flex-wrap: wrap; }
+.panel-parameters .chip-btn { padding: 5px 8px; font-size: 11px; }
+.panel-parameters .section-note { margin-bottom: 0; font-size: 10.5px; }
+.panel-data .dataset-overview { margin-top: 9px; }
+.panel-data .dataset-overview h3 { margin-bottom: 2px; font-size: 12px; }
+.panel-data .section-note { margin-top: 4px; margin-bottom: 7px; font-size: 11px; line-height: 1.5; }
+.panel-data .dataset-label { font-size: 11.5px; margin-bottom: 4px; }
+.panel-data > select { font-size: 12px; }
+.dataset-actions { display: flex; gap: 6px; margin-top: 4px; }
+.dataset-actions .btn, .dataset-editor .btn { padding: 5px 9px; font-size: 11px; }
+.dataset-editor { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.dataset-editor > input, .dataset-editor input[type="number"] { width: 100%; min-width: 0; font-size: 12px; }
+.dataset-file { display: grid; gap: 4px; font-size: 11px; color: var(--soft); }
+.dataset-file input { max-width: 100%; font-size: 10.5px; }
+.dataset-editor .grid2 { gap: 8px; }
+.dataset-editor .field label { font-size: 10.5px; }
+.dataset-schema { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; font-size: 10.5px; color: var(--muted); }
+.dataset-schema > summary { color: var(--green); cursor: pointer; font-size: 11px; }
+.dataset-schema p { margin: 8px 0; line-height: 1.6; }
+.dataset-schema pre { padding: 8px; margin: 8px 0; background: var(--paper); white-space: pre-wrap; overflow-wrap: anywhere; font: 10px/1.6 var(--mono); }
+.dataset-downloads { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+.dataset-downloads a { color: var(--green); }
+.panel-methods .card-heading { margin-bottom: 8px; }
+.panel-methods .card-heading h2 { margin-bottom: 0; }
+.method-info { font-size: 10px; margin-top: 8px; line-height: 1.5; }
+.method-actions { margin-top: 10px; padding-top: 10px; }
+.method-actions .run-btn { margin-top: 0; }
+.stream-state { margin-left: auto; color: var(--muted); font-size: 11px; }
+@media (max-width: 800px) {
+  .configuration-grid { grid-template-columns: minmax(0, 1fr); }
+  .configuration-left { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; }
+}
+@media (max-width: 560px) {
+  .configuration-left { grid-template-columns: minmax(0, 1fr); }
+  #shared-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

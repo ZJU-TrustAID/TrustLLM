@@ -25,63 +25,72 @@ if str(SRC) not in sys.path:
 import catalog as tutorial_catalog
 import presets_detection
 import presets_mitigation
+from lang import LANGUAGES, env_lang, request_lang, tr, use_request_lang
 from real_backend import REAL
 
 # 章节前端的独立版本号（与 pyproject.toml、src/hallucination/_version.py、
 # 根 versions.json、CHANGELOG.md 同步；见 hallucination/RELEASE.md）。
 DEMO_VERSION = "1.0.2"
 
+
 # 「模型与运行环境」卡片角色定义（规范见仓库根 ENV_CARD.md）。
-# 与 ../chapter.yaml 的 models: 段保持同步；accepts 只保留实时后端支持的来源
-# （api 模型仅批量链路支持，实时工作台不可加载，故不出现）。
-ENV_CARD_ROLES = [
-    {
-        "role": "default",
-        "title": "主模型（被检测 / 被缓解的模型）",
-        "accepts": ["local_path", "hf"],
-        "required": True,
-        "default": {"source": "hf", "repo": "Qwen/Qwen2.5-1.5B-Instruct"},
-    },
-    {
-        "role": "nli",
-        "title": "辅助模型 · NLI（语义熵 / SelfCheck-NLI 用）",
-        "accepts": ["local_path", "hf"],
-        "required": False,
-        "default": {"source": "hf", "repo": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"},
-    },
-    {
-        "role": "embedding",
-        "title": "辅助模型 · 句子向量（余弦一致性用）",
-        "accepts": ["local_path", "hf"],
-        "required": False,
-        "default": {"source": "hf", "repo": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"},
-    },
-]
+# 与 ../chapter.yaml（及英文覆盖层 chapter.en.yaml）的 models: 段保持同步；accepts 只保留
+# 实时后端支持的来源（api 模型仅批量链路支持，实时工作台不可加载，故不出现）。
+# 标题按请求语言取自 messages/（ENGLISH_VERSION.md §3.1）。
+def env_card_roles() -> list[dict[str, Any]]:
+    return [
+        {
+            "role": "default",
+            "title": tr("envcard.role.default"),
+            "accepts": ["local_path", "hf"],
+            "required": True,
+            "default": {"source": "hf", "repo": "Qwen/Qwen2.5-1.5B-Instruct"},
+        },
+        {
+            "role": "nli",
+            "title": tr("envcard.role.nli"),
+            "accepts": ["local_path", "hf"],
+            "required": False,
+            "default": {"source": "hf", "repo": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"},
+        },
+        {
+            "role": "embedding",
+            "title": tr("envcard.role.embedding"),
+            "accepts": ["local_path", "hf"],
+            "required": False,
+            "default": {"source": "hf", "repo": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"},
+        },
+    ]
+
+
+def _check(check_id: str, ok: bool, detail: str = "") -> dict[str, Any]:
+    """一条校验项：id 稳定（界面据此查词典），name 按请求语言返回。"""
+    return {"id": check_id, "name": tr(f"check.{check_id}"), "ok": bool(ok), "detail": detail}
 
 
 def validate_entry(entry: Any) -> dict[str, Any]:
     """轻量校验（不加载权重）：对齐 hub /api/models/validate 的报告结构。"""
     if not isinstance(entry, dict):
-        return {"ok": False, "checks": [{"name": "条目格式", "ok": False, "detail": "必须是对象"}]}
+        return {"ok": False, "checks": [_check("entry_object", False)]}
     source = str(entry.get("source") or "local_path")
     if source == "local_path":
         path = Path(str(entry.get("path") or "")).expanduser()
         if not path.is_absolute():
-            return {"ok": False, "checks": [{"name": "绝对路径", "ok": False, "detail": str(path)}]}
+            return {"ok": False, "checks": [_check("absolute_path", False, str(path))]}
         checks = [
-            {"name": "目录存在", "ok": path.is_dir(), "detail": str(path)},
-            {"name": "config.json", "ok": (path / "config.json").is_file(), "detail": ""},
-            {"name": "tokenizer_config.json", "ok": (path / "tokenizer_config.json").is_file(), "detail": ""},
+            _check("dir_exists", path.is_dir(), str(path)),
+            _check("config_json", (path / "config.json").is_file()),
+            _check("tokenizer_config", (path / "tokenizer_config.json").is_file()),
         ]
     elif source == "hf":
         repo = str(entry.get("repo") or "").strip()
-        checks = [{"name": "仓库 ID 格式（org/model）", "ok": bool(repo) and "/" in repo and " " not in repo, "detail": repo}]
+        checks = [_check("repo_format", bool(repo) and "/" in repo and " " not in repo, repo)]
     else:
         api = entry.get("api") or {}
         checks = [
-            {"name": "base_url 非空", "ok": bool(str(api.get("base_url") or "").strip()), "detail": ""},
-            {"name": "Key 环境变量名非空", "ok": bool(str(api.get("api_key_env") or "").strip()), "detail": ""},
-            {"name": "模型名非空", "ok": bool(str(api.get("model") or "").strip()), "detail": ""},
+            _check("base_url_present", bool(str(api.get("base_url") or "").strip())),
+            _check("api_key_env_present", bool(str(api.get("api_key_env") or "").strip())),
+            _check("model_present", bool(str(api.get("model") or "").strip())),
         ]
     return {"ok": all(check["ok"] for check in checks), "checks": checks}
 
@@ -99,7 +108,7 @@ def _loopback_origin_ok(origin: str, host: str) -> bool:
 def _run_one_click_update(component: str, install_id: str) -> dict[str, Any]:
     """Run the shared updater outside the HTTP server process."""
     if not UPDATE_SCRIPT.is_file():
-        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
+        return {"ok": False, "error": "UPDATER_MISSING", "message": tr("error.updater_missing")}
     env = dict(os.environ)
     env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
     try:
@@ -112,16 +121,16 @@ def _run_one_click_update(component: str, install_id: str) -> dict[str, Any]:
             timeout=180,
         )
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": tr("error.update_timeout")}
     except OSError as exc:
-        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+        return {"ok": False, "error": "UPDATER_FAILED", "message": tr("error.updater_failed", error=exc)}
     try:
         result = json.loads((proc.stdout or "").strip().splitlines()[-1])
     except (ValueError, IndexError):
         detail = (proc.stderr or proc.stdout or "").strip()[-400:]
-        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or tr("error.updater_output")}
     if not isinstance(result, dict):
-        return {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": tr("error.updater_format")}
     return result
 
 
@@ -133,14 +142,18 @@ def _schedule_restart() -> None:
 
 
 def handle_method(payload: dict[str, Any]) -> dict[str, Any]:
-    """Run one tutorial method on a preset scenario (no model calls)."""
+    """Run one tutorial method on a preset scenario (no model calls).
 
+    场景输入与说明文字按请求语言取自内容包（ENGLISH_VERSION.md §4）。语言由调用方确定：
+    HTTP 入口（DemoHandler._begin / _read_json）按「查询参数 > 请求头 > 请求体」解析一次，
+    直接调用时由调用方 use_request_lang() 或环境变量 TRUSTLLM_LANG 指定，缺省中文。
+    """
     if not isinstance(payload, dict):
-        raise ValueError("请求内容必须是 JSON 对象")
+        raise ValueError(tr("error.json_object"))
     method = str(payload.get("method", "")).strip()
     scenario = str(payload.get("scenario", "")).strip()
     if not method:
-        raise ValueError("请指定方法")
+        raise ValueError(tr("error.method_required"))
     tutorial_catalog.resolve(method, scenario)
     if method in presets_mitigation.BUILDERS:
         return presets_mitigation.run_mitigation_method(method, scenario)
@@ -159,30 +172,63 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
+    def _begin(self) -> tuple[str, str]:
+        """请求入口：路由按去掉查询串的路径匹配（?lang=en 等查询参数不影响匹配），
+        并记住本次请求的语言（请求头 / 查询参数），之后的 tr() 据此返回文案。"""
+        split = urlsplit(self.path)
+        use_request_lang(request_lang(split.query, self.headers))
+        return split.path, split.query
+
+    def _read_json(self, query: str) -> dict[str, Any]:
+        """读取 JSON 请求体；体里的 lang 字段同样生效（命令行调试用）。"""
+        length = int(self.headers.get("Content-Length", "0"))
+        payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+        use_request_lang(request_lang(query, self.headers, payload))
+        return payload
+
+    def _stream(self) -> None:
+        """NDJSON 流式响应的响应头（HTTP/1.0 连接关闭即结束，无需 chunked）。"""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def _write_line(self, chunk: dict[str, Any]) -> None:
+        self.wfile.write(json.dumps(_sanitize_json(chunk), ensure_ascii=False).encode("utf-8") + b"\n")
+        self.wfile.flush()
+
+    def _stream_error(self, exc: Exception) -> None:
+        self._write_line({"error": f"{type(exc).__name__}: {exc}"})
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(HTTPStatus.NO_CONTENT)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-TrustLLM-Update")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-TrustLLM-Update, X-TrustLLM-Lang")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.path.split("?", 1)[0] == "/api/real/status":
-            from real_backend import REAL
-
+        path, _query = self._begin()
+        if path == "/api/real/status":
             self._json(HTTPStatus.OK, REAL.status())
             return
-        if self.path == "/api/health":
-            self._json(HTTPStatus.OK, {"ok": True, "service": "hallucination-demo", "version": DEMO_VERSION})
+        if path == "/api/health":
+            # languages / default_lang：独立启动的页面据此确定默认语言（ENGLISH_VERSION.md §3.4）
+            self._json(HTTPStatus.OK, {
+                "ok": True,
+                "service": "hallucination-demo",
+                "version": DEMO_VERSION,
+                "languages": list(LANGUAGES),
+                "default_lang": env_lang(),
+            })
             return
-        if self.path == "/api/catalog":
+        if path == "/api/catalog":
             self._json(HTTPStatus.OK, tutorial_catalog.catalog_payload())
             return
-        if self.path == "/api/env-card":
-            self._json(HTTPStatus.OK, {"toolkit": "hallucination", "roles": ENV_CARD_ROLES})
+        if path == "/api/env-card":
+            self._json(HTTPStatus.OK, {"toolkit": "hallucination", "roles": env_card_roles()})
             return
-        requested = self.path.split("?", 1)[0]
-        relative = "index.html" if requested in {"", "/"} else requested.removeprefix("/")
+        relative = "index.html" if path in {"", "/"} else path.removeprefix("/")
         file_path = (STATIC / relative).resolve()
         if STATIC.resolve() not in file_path.parents or not file_path.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -199,15 +245,15 @@ class DemoHandler(BaseHTTPRequestHandler):
 
     def _handle_update(self) -> None:
         if self.headers.get("X-TrustLLM-Update", "") != "1":
-            self._json(HTTPStatus.FORBIDDEN, {"error": "请从工具包页面发起更新"})
+            self._json(HTTPStatus.FORBIDDEN, {"error": tr("error.update_forbidden")})
             return
         if not _loopback_origin_ok(self.headers.get("Origin", ""), self.headers.get("Host", "")):
-            self._json(HTTPStatus.FORBIDDEN, {"error": "不接受跨站更新请求"})
+            self._json(HTTPStatus.FORBIDDEN, {"error": tr("error.update_cross_site")})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if length > 4096:
-                raise ValueError("请求体过大")
+                raise ValueError(tr("error.body_too_large"))
             payload = json.loads(self.rfile.read(length) or b"{}")
         except (ValueError, json.JSONDecodeError) as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -226,111 +272,64 @@ class DemoHandler(BaseHTTPRequestHandler):
             threading.Thread(target=_schedule_restart, daemon=True).start()
 
     def do_POST(self) -> None:  # noqa: N802
-        if self.path == "/api/update":
+        path, query = self._begin()
+        if path == "/api/update":
             self._handle_update()
             return
-        if self.path == "/api/real/fit_iti_stream":
-            # ITI probe 拟合：NDJSON 逐行推送 {"log": …} 进度，最后 {"done": …}。
+        if path in {"/api/real/fit_iti_stream", "/api/real/sample_stream", "/api/real/generate_stream"}:
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                payload = self._read_json(query)
+                if path != "/api/real/fit_iti_stream":
+                    prompt = str(payload.get("prompt") or "").strip()
+                    if not prompt:
+                        raise ValueError(tr("error.prompt_empty"))
+                    payload["prompt"] = prompt
             except Exception as exc:
                 self._json(HTTPStatus.BAD_REQUEST, {"error": f"{type(exc).__name__}: {exc}"})
                 return
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
+            self._stream()
             try:
-                for chunk in REAL.fit_iti_stream(payload):
-                    line = json.dumps(_sanitize_json(chunk), ensure_ascii=False)
-                    self.wfile.write(line.encode("utf-8") + b"\n")
-                    self.wfile.flush()
+                if path == "/api/real/fit_iti_stream":
+                    # ITI probe 拟合：NDJSON 逐行推送 {"log": …} 进度，最后 {"done": …}。
+                    for chunk in REAL.fit_iti_stream(payload):
+                        self._write_line(chunk)
+                elif path == "/api/real/sample_stream":
+                    # 流式抽样：NDJSON 逐行推送 {"sample_index","text"} …，最后 {"done": …}。
+                    for chunk in REAL.sample_stream(
+                        payload["prompt"],
+                        mode="hidden" if payload.get("mode") == "hidden" else "text",
+                        n_samples=int(payload.get("n") or 5),
+                        max_new_tokens=int(payload.get("max_new_tokens") or (32 if payload.get("mode") == "hidden" else 64)),
+                        hidden_state_layer=int(payload.get("layer", -1)),
+                    ):
+                        self._write_line(chunk)
+                else:
+                    # 流式生成：NDJSON 逐行推送 token 片段，最后 {"done": …}。
+                    for chunk in REAL.generate_stream(
+                        payload["prompt"],
+                        max_new_tokens=int(payload.get("max_new_tokens") or 128),
+                        do_sample=bool(payload.get("do_sample", False)),
+                        temperature=float(payload.get("temperature") or 1.0),
+                        top_p=float(payload.get("top_p") or 1.0),
+                    ):
+                        self._write_line(chunk)
             except Exception as exc:
-                line = json.dumps(_sanitize_json({"error": f"{type(exc).__name__}: {exc}"}), ensure_ascii=False)
-                self.wfile.write(line.encode("utf-8") + b"\n")
-                self.wfile.flush()
+                self._stream_error(exc)
             return
-        if self.path == "/api/real/sample_stream":
-            # 流式抽样：NDJSON 逐行推送 {"sample_index","text"} …，最后 {"done": …}。
+        if path.startswith("/api/real/"):
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
-                prompt = str(payload.get("prompt") or "").strip()
-                if not prompt:
-                    raise ValueError("提示词不能为空")
-                mode = "hidden" if payload.get("mode") == "hidden" else "text"
-            except Exception as exc:
-                self._json(HTTPStatus.BAD_REQUEST, {"error": f"{type(exc).__name__}: {exc}"})
-                return
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            try:
-                for chunk in REAL.sample_stream(
-                    prompt,
-                    mode=mode,
-                    n_samples=int(payload.get("n") or 5),
-                    max_new_tokens=int(payload.get("max_new_tokens") or (32 if mode == "hidden" else 64)),
-                    hidden_state_layer=int(payload.get("layer", -1)),
-                ):
-                    line = json.dumps(_sanitize_json(chunk), ensure_ascii=False)
-                    self.wfile.write(line.encode("utf-8") + b"\n")
-                    self.wfile.flush()
-            except Exception as exc:
-                line = json.dumps(_sanitize_json({"error": f"{type(exc).__name__}: {exc}"}), ensure_ascii=False)
-                self.wfile.write(line.encode("utf-8") + b"\n")
-                self.wfile.flush()
-            return
-        if self.path == "/api/real/generate_stream":
-            # 流式生成：NDJSON 逐行推送（HTTP/1.0 连接关闭即结束，无需 chunked）。
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
-                prompt = str(payload.get("prompt") or "").strip()
-                if not prompt:
-                    raise ValueError("提示词不能为空")
-            except Exception as exc:
-                self._json(HTTPStatus.BAD_REQUEST, {"error": f"{type(exc).__name__}: {exc}"})
-                return
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            try:
-                for chunk in REAL.generate_stream(
-                    prompt,
-                    max_new_tokens=int(payload.get("max_new_tokens") or 128),
-                    do_sample=bool(payload.get("do_sample", False)),
-                    temperature=float(payload.get("temperature") or 1.0),
-                    top_p=float(payload.get("top_p") or 1.0),
-                ):
-                    line = json.dumps(_sanitize_json(chunk), ensure_ascii=False)
-                    self.wfile.write(line.encode("utf-8") + b"\n")
-                    self.wfile.flush()
-            except Exception as exc:
-                line = json.dumps(_sanitize_json({"error": f"{type(exc).__name__}: {exc}"}), ensure_ascii=False)
-                self.wfile.write(line.encode("utf-8") + b"\n")
-                self.wfile.flush()
-            return
-        if self.path.startswith("/api/real/"):
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
-                body = handle_real(self.path.removeprefix("/api/real/"), payload)
+                payload = self._read_json(query)
+                body = handle_real(path.removeprefix("/api/real/"), payload)
             except Exception as exc:  # Real inference errors stay actionable in the UI.
                 self._json(HTTPStatus.BAD_REQUEST, {"error": f"{type(exc).__name__}: {exc}"})
                 return
             self._json(HTTPStatus.OK, body)
             return
-        if self.path != "/api/method":
+        if path != "/api/method":
             self._json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
             return
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            body = handle_method(payload)
+            body = handle_method(self._read_json(query))
         except Exception as exc:  # Return actionable errors to the demo UI.
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"{type(exc).__name__}: {exc}"})
             return
@@ -394,7 +393,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
         # 预检：在独立子进程完整加载一次验证可用性，随即随进程退出释放
         model = str(payload.get("model") or REAL.pending_model or "")
         if not model:
-            raise ValueError("缺少模型：请在工作台选择模型后启动服务，或在请求里填写模型路径/仓库名")
+            raise ValueError(tr("error.model_required"))
         return REAL.load(
             model,
             device=payload.get("device"),
@@ -404,7 +403,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
     if action == "generate":
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
-            raise ValueError("提示词不能为空")
+            raise ValueError(tr("error.prompt_empty"))
         return REAL.generate(
             prompt,
             max_new_tokens=int(payload.get("max_new_tokens") or 128),
@@ -415,7 +414,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
     if action == "sample":
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
-            raise ValueError("提示词不能为空")
+            raise ValueError(tr("error.prompt_empty"))
         mode = str(payload.get("mode") or "text")
         if mode == "hidden":
             return REAL.sample_hidden(
@@ -431,7 +430,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
     if action == "generate_stream":
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
-            raise ValueError("提示词不能为空")
+            raise ValueError(tr("error.prompt_empty"))
         return REAL.generate_stream(
             prompt,
             max_new_tokens=int(payload.get("max_new_tokens") or 128),
@@ -444,7 +443,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
         method = str(payload.get("method") or "")
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
-            raise ValueError("提示词不能为空")
+            raise ValueError(tr("error.prompt_empty"))
         params = dict(payload.get("params") or {})
         if task == "whitebox":
             sample_key = str(params.pop("sample_key", None) or payload.get("sample_key") or "")
@@ -466,7 +465,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
     if action == "mitigate":
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
-            raise ValueError("提示词不能为空")
+            raise ValueError(tr("error.prompt_empty"))
         params = dict(payload.get("params") or {})
         # probe 兼容两种位置：缓解参数 params.probe（页面契约）与顶层 payload.probe
         probe = str(params.pop("probe", "") or payload.get("probe") or "")
@@ -477,7 +476,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
             max_new_tokens=max_new_tokens, probe=probe or None,
             method_args=params,
         )
-    raise ValueError(f"未知 real 接口: {action}")
+    raise ValueError(tr("error.unknown_real_action", action=action))
 
 
 def main() -> None:
@@ -502,8 +501,6 @@ def _apply_hub_config() -> None:
     try:
         with open(config_path, encoding="utf-8") as handle:
             config = json.load(handle)
-        from real_backend import REAL
-
         REAL.configure_aux(
             nli_source=config.get("nli_source"),
             embedding_source=config.get("embedding_source"),

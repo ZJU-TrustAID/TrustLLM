@@ -23,7 +23,7 @@ from .config import HubConfig
 from .devices import list_gpus, resolve_auto_device
 from .model_source import validate_model_entry as check_model_entry
 from .proxy import ProxyGateway
-from .registry import ManifestError, Registry, scan_registry
+from .registry import BASE_LANGUAGE, LANGUAGES, ManifestError, Registry, scan_registry
 from .runner import RunnerBusyError, RunnerError, RunManager
 from .schema import ConfigError, dumps_yaml, validate_config
 from .sessions import SessionPaths, list_sessions
@@ -48,6 +48,19 @@ def _restart_argv() -> list[str]:
         module = "trustllm_hub" if entry.name == "__main__.py" else "trustllm_hub.cli"
         return [sys.executable, "-m", module, *sys.argv[1:]]
     return [sys.executable, *sys.argv]
+
+
+def _request_language(request: Request) -> str:
+    """Language of a request: ``?lang=`` first, then the ``X-TrustLLM-Lang`` header; anything else is Chinese.
+
+    Same precedence as the chapter servers (repo-root ENGLISH_VERSION.md §3.1).
+    The hub frontend sends the header on every call (``lang.js`` ``apiFetch``), so
+    text that comes from chapter manifests follows the UI language.
+    """
+    for candidate in (request.query_params.get("lang"), request.headers.get("X-TrustLLM-Lang")):
+        if isinstance(candidate, str) and candidate in LANGUAGES:
+            return candidate
+    return BASE_LANGUAGE
 
 
 def create_app(config: HubConfig | None = None) -> FastAPI:
@@ -105,18 +118,23 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
             "workspace": str(hub_config.workspace),
             "max_concurrent_runs": hub_config.max_concurrent_runs,
             "running": runner.active_count(),
+            # 部署默认语言：浏览器没有任何语言偏好时，前端用它决定界面语言
+            "default_lang": hub_config.default_lang,
             "update_check_repo": hub_config.update_check_repo,
             "update_check_base": hub_config.update_check_base,
         }
 
     @app.get("/api/chapters")
-    def chapters() -> list[dict[str, Any]]:
+    def chapters(request: Request) -> list[dict[str, Any]]:
+        """Chapter list; manifest text follows the request language (chapter.<lang>.yaml overlays)."""
+        language = _request_language(request)
         result = []
         for manifest in registry.all():
             server = chapter_servers.status(manifest) if manifest.frontend_server else None
             view = manifest.public_view(
                 port=server.get("port") if server else None,
                 server_state=server.get("state", "unsupported") if server else "unsupported",
+                language=language,
             )
             result.append(view)
         return result

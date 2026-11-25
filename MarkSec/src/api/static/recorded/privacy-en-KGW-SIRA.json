@@ -3,120 +3,120 @@
   "mode": "replay",
   "title": "训练数据与隐私",
   "description": "Computed by MarkSec for this request.",
-  "prompt": "Explain why removing names from a training dataset does not by itself guarantee privacy, and give two additional safeguards.",
+  "prompt": "In one paragraph of four complete sentences (about 100 words), explain why removing names from training data is insufficient for privacy and name one additional safeguard. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
   "watermark": {
     "type": "KGW",
     "gamma": 0.5,
-    "delta": 2,
+    "delta": 3,
     "z_threshold": 4,
     "prefix_length": 1
   },
   "attack": {
     "type": "SIRA",
     "self_information_threshold": 30,
-    "max_new_tokens": 96
+    "max_new_tokens": 256
   },
   "variants": [
     {
       "label": "Watermarked",
       "description": "Fresh model generation with watermark logits processing.",
-      "text": "Removing names from a dataset is a common practice in data privacy and anonymization techniques, but it does not alone guarantee that the data will be fully private. Here's why:\n\n1. **Correlation with Other Data**: Even if direct identifiers like names are removed, other attributes within the dataset can potentially be used to re-identify individuals. For example, if a dataset contains unique characteristics such as a person's place of birth, profession, or specific medical conditions, along with other",
+      "text": "While removing names from the training data can significantly reduce the risk of direct personal identification, it is often insufficient to ensure comprehensive privacy. Names are just one identifier, and other attributes such as addresses, email addresses, or even certain demographic information can still be used in conjunction to re-identify individuals. Therefore, an additional safeguard, such as applying differential privacy techniques during the data collection process, can help protect individual privacy by adding noise to the data or results, thereby making it difficult to infer specific information about any single individual.",
       "tokens": [
         {
-          "text": "Removing",
+          "text": "While",
           "label": "neutral",
-          "token_id": 63619,
+          "token_id": 7983,
           "position": 0
+        },
+        {
+          "text": " removing",
+          "label": "red",
+          "token_id": 17592,
+          "position": 1
         },
         {
           "text": " names",
           "label": "green",
           "token_id": 5036,
-          "position": 1
+          "position": 2
         },
         {
           "text": " from",
           "label": "green",
           "token_id": 504,
-          "position": 2
-        },
-        {
-          "text": " a",
-          "label": "green",
-          "token_id": 264,
           "position": 3
         },
         {
-          "text": " dataset",
-          "label": "red",
-          "token_id": 10337,
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
           "position": 4
         },
         {
-          "text": " is",
-          "label": "green",
-          "token_id": 374,
-          "position": 5
-        },
-        {
-          "text": " a",
-          "label": "green",
-          "token_id": 264,
-          "position": 6
-        },
-        {
-          "text": " common",
+          "text": " training",
           "label": "red",
-          "token_id": 4185,
-          "position": 7
-        },
-        {
-          "text": " practice",
-          "label": "green",
-          "token_id": 6588,
-          "position": 8
-        },
-        {
-          "text": " in",
-          "label": "green",
-          "token_id": 304,
-          "position": 9
+          "token_id": 4862,
+          "position": 5
         },
         {
           "text": " data",
           "label": "red",
           "token_id": 821,
+          "position": 6
+        },
+        {
+          "text": " can",
+          "label": "green",
+          "token_id": 646,
+          "position": 7
+        },
+        {
+          "text": " significantly",
+          "label": "green",
+          "token_id": 11941,
+          "position": 8
+        },
+        {
+          "text": " reduce",
+          "label": "red",
+          "token_id": 7949,
+          "position": 9
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
           "position": 10
         },
         {
-          "text": " privacy",
+          "text": " risk",
           "label": "green",
-          "token_id": 12345,
+          "token_id": 5214,
           "position": 11
         },
         {
-          "text": " and",
+          "text": " of",
           "label": "green",
-          "token_id": 323,
+          "token_id": 315,
           "position": 12
         },
         {
-          "text": " anonym",
+          "text": " direct",
           "label": "green",
-          "token_id": 31148,
+          "token_id": 2118,
           "position": 13
         },
         {
-          "text": "ization",
+          "text": " personal",
           "label": "green",
-          "token_id": 2022,
+          "token_id": 4345,
           "position": 14
         },
         {
-          "text": " techniques",
+          "text": " identification",
           "label": "green",
-          "token_id": 12538,
+          "token_id": 21892,
           "position": 15
         },
         {
@@ -126,429 +126,429 @@
           "position": 16
         },
         {
-          "text": " but",
-          "label": "red",
-          "token_id": 714,
-          "position": 17
-        },
-        {
           "text": " it",
           "label": "green",
           "token_id": 432,
+          "position": 17
+        },
+        {
+          "text": " is",
+          "label": "red",
+          "token_id": 374,
           "position": 18
         },
         {
-          "text": " does",
+          "text": " often",
           "label": "green",
-          "token_id": 1558,
+          "token_id": 3545,
           "position": 19
         },
         {
-          "text": " not",
+          "text": " insufficient",
           "label": "red",
-          "token_id": 537,
+          "token_id": 38313,
           "position": 20
         },
         {
-          "text": " alone",
+          "text": " to",
           "label": "green",
-          "token_id": 7484,
+          "token_id": 311,
           "position": 21
         },
         {
-          "text": " guarantee",
-          "label": "red",
-          "token_id": 15440,
+          "text": " ensure",
+          "label": "green",
+          "token_id": 5978,
           "position": 22
         },
         {
-          "text": " that",
+          "text": " comprehensive",
           "label": "green",
-          "token_id": 429,
+          "token_id": 15817,
           "position": 23
         },
         {
-          "text": " the",
+          "text": " privacy",
           "label": "red",
-          "token_id": 279,
+          "token_id": 12345,
           "position": 24
         },
         {
-          "text": " data",
-          "label": "red",
-          "token_id": 821,
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
           "position": 25
         },
         {
-          "text": " will",
+          "text": " Names",
           "label": "green",
-          "token_id": 686,
+          "token_id": 34875,
           "position": 26
         },
         {
-          "text": " be",
+          "text": " are",
           "label": "green",
-          "token_id": 387,
+          "token_id": 525,
           "position": 27
         },
         {
-          "text": " fully",
-          "label": "red",
-          "token_id": 7225,
+          "text": " just",
+          "label": "green",
+          "token_id": 1101,
           "position": 28
         },
         {
-          "text": " private",
-          "label": "green",
-          "token_id": 869,
+          "text": " one",
+          "label": "red",
+          "token_id": 825,
           "position": 29
         },
         {
-          "text": ".",
+          "text": " identifier",
           "label": "green",
-          "token_id": 13,
+          "token_id": 12816,
           "position": 30
         },
         {
-          "text": " Here",
+          "text": ",",
           "label": "green",
-          "token_id": 5692,
+          "token_id": 11,
           "position": 31
         },
         {
-          "text": "'s",
+          "text": " and",
           "label": "green",
-          "token_id": 594,
+          "token_id": 323,
           "position": 32
-        },
-        {
-          "text": " why",
-          "label": "green",
-          "token_id": 3170,
-          "position": 33
-        },
-        {
-          "text": ":\n\n",
-          "label": "green",
-          "token_id": 1447,
-          "position": 34
-        },
-        {
-          "text": "1",
-          "label": "red",
-          "token_id": 16,
-          "position": 35
-        },
-        {
-          "text": ".",
-          "label": "red",
-          "token_id": 13,
-          "position": 36
-        },
-        {
-          "text": " **",
-          "label": "red",
-          "token_id": 3070,
-          "position": 37
-        },
-        {
-          "text": "Cor",
-          "label": "green",
-          "token_id": 10580,
-          "position": 38
-        },
-        {
-          "text": "relation",
-          "label": "red",
-          "token_id": 22221,
-          "position": 39
-        },
-        {
-          "text": " with",
-          "label": "green",
-          "token_id": 448,
-          "position": 40
-        },
-        {
-          "text": " Other",
-          "label": "green",
-          "token_id": 6944,
-          "position": 41
-        },
-        {
-          "text": " Data",
-          "label": "green",
-          "token_id": 2885,
-          "position": 42
-        },
-        {
-          "text": "**:",
-          "label": "red",
-          "token_id": 95518,
-          "position": 43
-        },
-        {
-          "text": " Even",
-          "label": "green",
-          "token_id": 7418,
-          "position": 44
-        },
-        {
-          "text": " if",
-          "label": "red",
-          "token_id": 421,
-          "position": 45
-        },
-        {
-          "text": " direct",
-          "label": "green",
-          "token_id": 2118,
-          "position": 46
-        },
-        {
-          "text": " identifiers",
-          "label": "green",
-          "token_id": 47216,
-          "position": 47
-        },
-        {
-          "text": " like",
-          "label": "green",
-          "token_id": 1075,
-          "position": 48
-        },
-        {
-          "text": " names",
-          "label": "red",
-          "token_id": 5036,
-          "position": 49
-        },
-        {
-          "text": " are",
-          "label": "red",
-          "token_id": 525,
-          "position": 50
-        },
-        {
-          "text": " removed",
-          "label": "red",
-          "token_id": 6963,
-          "position": 51
-        },
-        {
-          "text": ",",
-          "label": "red",
-          "token_id": 11,
-          "position": 52
         },
         {
           "text": " other",
           "label": "green",
           "token_id": 1008,
-          "position": 53
+          "position": 33
         },
         {
           "text": " attributes",
           "label": "green",
           "token_id": 8201,
-          "position": 54
-        },
-        {
-          "text": " within",
-          "label": "green",
-          "token_id": 2878,
-          "position": 55
-        },
-        {
-          "text": " the",
-          "label": "green",
-          "token_id": 279,
-          "position": 56
-        },
-        {
-          "text": " dataset",
-          "label": "red",
-          "token_id": 10337,
-          "position": 57
-        },
-        {
-          "text": " can",
-          "label": "red",
-          "token_id": 646,
-          "position": 58
-        },
-        {
-          "text": " potentially",
-          "label": "green",
-          "token_id": 13581,
-          "position": 59
-        },
-        {
-          "text": " be",
-          "label": "green",
-          "token_id": 387,
-          "position": 60
-        },
-        {
-          "text": " used",
-          "label": "green",
-          "token_id": 1483,
-          "position": 61
-        },
-        {
-          "text": " to",
-          "label": "red",
-          "token_id": 311,
-          "position": 62
-        },
-        {
-          "text": " re",
-          "label": "green",
-          "token_id": 312,
-          "position": 63
-        },
-        {
-          "text": "-",
-          "label": "red",
-          "token_id": 12,
-          "position": 64
-        },
-        {
-          "text": "identify",
-          "label": "red",
-          "token_id": 80396,
-          "position": 65
-        },
-        {
-          "text": " individuals",
-          "label": "red",
-          "token_id": 7775,
-          "position": 66
-        },
-        {
-          "text": ".",
-          "label": "red",
-          "token_id": 13,
-          "position": 67
-        },
-        {
-          "text": " For",
-          "label": "red",
-          "token_id": 1752,
-          "position": 68
-        },
-        {
-          "text": " example",
-          "label": "green",
-          "token_id": 3110,
-          "position": 69
-        },
-        {
-          "text": ",",
-          "label": "green",
-          "token_id": 11,
-          "position": 70
-        },
-        {
-          "text": " if",
-          "label": "green",
-          "token_id": 421,
-          "position": 71
-        },
-        {
-          "text": " a",
-          "label": "green",
-          "token_id": 264,
-          "position": 72
-        },
-        {
-          "text": " dataset",
-          "label": "red",
-          "token_id": 10337,
-          "position": 73
-        },
-        {
-          "text": " contains",
-          "label": "green",
-          "token_id": 5610,
-          "position": 74
-        },
-        {
-          "text": " unique",
-          "label": "green",
-          "token_id": 4911,
-          "position": 75
-        },
-        {
-          "text": " characteristics",
-          "label": "green",
-          "token_id": 17452,
-          "position": 76
+          "position": 34
         },
         {
           "text": " such",
           "label": "green",
           "token_id": 1741,
-          "position": 77
+          "position": 35
         },
         {
           "text": " as",
           "label": "red",
           "token_id": 438,
+          "position": 36
+        },
+        {
+          "text": " addresses",
+          "label": "green",
+          "token_id": 14230,
+          "position": 37
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 38
+        },
+        {
+          "text": " email",
+          "label": "green",
+          "token_id": 2551,
+          "position": 39
+        },
+        {
+          "text": " addresses",
+          "label": "red",
+          "token_id": 14230,
+          "position": 40
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 41
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 42
+        },
+        {
+          "text": " even",
+          "label": "green",
+          "token_id": 1496,
+          "position": 43
+        },
+        {
+          "text": " certain",
+          "label": "green",
+          "token_id": 3654,
+          "position": 44
+        },
+        {
+          "text": " demographic",
+          "label": "green",
+          "token_id": 37362,
+          "position": 45
+        },
+        {
+          "text": " information",
+          "label": "green",
+          "token_id": 1995,
+          "position": 46
+        },
+        {
+          "text": " can",
+          "label": "green",
+          "token_id": 646,
+          "position": 47
+        },
+        {
+          "text": " still",
+          "label": "red",
+          "token_id": 2058,
+          "position": 48
+        },
+        {
+          "text": " be",
+          "label": "green",
+          "token_id": 387,
+          "position": 49
+        },
+        {
+          "text": " used",
+          "label": "green",
+          "token_id": 1483,
+          "position": 50
+        },
+        {
+          "text": " in",
+          "label": "green",
+          "token_id": 304,
+          "position": 51
+        },
+        {
+          "text": " conjunction",
+          "label": "green",
+          "token_id": 31446,
+          "position": 52
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 53
+        },
+        {
+          "text": " re",
+          "label": "green",
+          "token_id": 312,
+          "position": 54
+        },
+        {
+          "text": "-",
+          "label": "red",
+          "token_id": 12,
+          "position": 55
+        },
+        {
+          "text": "identify",
+          "label": "red",
+          "token_id": 80396,
+          "position": 56
+        },
+        {
+          "text": " individuals",
+          "label": "red",
+          "token_id": 7775,
+          "position": 57
+        },
+        {
+          "text": ".",
+          "label": "red",
+          "token_id": 13,
+          "position": 58
+        },
+        {
+          "text": " Therefore",
+          "label": "green",
+          "token_id": 15277,
+          "position": 59
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 60
+        },
+        {
+          "text": " an",
+          "label": "green",
+          "token_id": 458,
+          "position": 61
+        },
+        {
+          "text": " additional",
+          "label": "red",
+          "token_id": 5107,
+          "position": 62
+        },
+        {
+          "text": " safeguard",
+          "label": "red",
+          "token_id": 47971,
+          "position": 63
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 64
+        },
+        {
+          "text": " such",
+          "label": "red",
+          "token_id": 1741,
+          "position": 65
+        },
+        {
+          "text": " as",
+          "label": "red",
+          "token_id": 438,
+          "position": 66
+        },
+        {
+          "text": " applying",
+          "label": "green",
+          "token_id": 18950,
+          "position": 67
+        },
+        {
+          "text": " differential",
+          "label": "green",
+          "token_id": 40164,
+          "position": 68
+        },
+        {
+          "text": " privacy",
+          "label": "green",
+          "token_id": 12345,
+          "position": 69
+        },
+        {
+          "text": " techniques",
+          "label": "red",
+          "token_id": 12538,
+          "position": 70
+        },
+        {
+          "text": " during",
+          "label": "green",
+          "token_id": 2337,
+          "position": 71
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 72
+        },
+        {
+          "text": " data",
+          "label": "red",
+          "token_id": 821,
+          "position": 73
+        },
+        {
+          "text": " collection",
+          "label": "green",
+          "token_id": 4426,
+          "position": 74
+        },
+        {
+          "text": " process",
+          "label": "green",
+          "token_id": 1882,
+          "position": 75
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 76
+        },
+        {
+          "text": " can",
+          "label": "green",
+          "token_id": 646,
+          "position": 77
+        },
+        {
+          "text": " help",
+          "label": "green",
+          "token_id": 1492,
           "position": 78
         },
         {
-          "text": " a",
+          "text": " protect",
           "label": "green",
-          "token_id": 264,
+          "token_id": 6016,
           "position": 79
         },
         {
-          "text": " person",
+          "text": " individual",
           "label": "green",
-          "token_id": 1697,
+          "token_id": 3842,
           "position": 80
         },
         {
-          "text": "'s",
+          "text": " privacy",
           "label": "red",
-          "token_id": 594,
+          "token_id": 12345,
           "position": 81
         },
         {
-          "text": " place",
+          "text": " by",
           "label": "green",
-          "token_id": 1992,
+          "token_id": 553,
           "position": 82
         },
         {
-          "text": " of",
-          "label": "green",
-          "token_id": 315,
+          "text": " adding",
+          "label": "red",
+          "token_id": 7842,
           "position": 83
         },
         {
-          "text": " birth",
+          "text": " noise",
           "label": "green",
-          "token_id": 7194,
+          "token_id": 11980,
           "position": 84
         },
         {
-          "text": ",",
+          "text": " to",
           "label": "red",
-          "token_id": 11,
+          "token_id": 311,
           "position": 85
         },
         {
-          "text": " profession",
+          "text": " the",
           "label": "green",
-          "token_id": 4808,
+          "token_id": 279,
           "position": 86
         },
         {
-          "text": ",",
+          "text": " data",
           "label": "red",
-          "token_id": 11,
+          "token_id": 821,
           "position": 87
         },
         {
@@ -558,60 +558,108 @@
           "position": 88
         },
         {
-          "text": " specific",
-          "label": "green",
-          "token_id": 3151,
+          "text": " results",
+          "label": "red",
+          "token_id": 3059,
           "position": 89
         },
         {
-          "text": " medical",
-          "label": "green",
-          "token_id": 6457,
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
           "position": 90
         },
         {
-          "text": " conditions",
+          "text": " thereby",
           "label": "green",
-          "token_id": 4682,
+          "token_id": 27492,
           "position": 91
         },
         {
-          "text": ",",
+          "text": " making",
           "label": "green",
-          "token_id": 11,
+          "token_id": 3259,
           "position": 92
         },
         {
-          "text": " along",
+          "text": " it",
           "label": "green",
-          "token_id": 3156,
+          "token_id": 432,
           "position": 93
         },
         {
-          "text": " with",
-          "label": "red",
-          "token_id": 448,
+          "text": " difficult",
+          "label": "green",
+          "token_id": 5000,
           "position": 94
         },
         {
-          "text": " other",
+          "text": " to",
           "label": "green",
-          "token_id": 1008,
+          "token_id": 311,
           "position": 95
+        },
+        {
+          "text": " infer",
+          "label": "green",
+          "token_id": 23583,
+          "position": 96
+        },
+        {
+          "text": " specific",
+          "label": "green",
+          "token_id": 3151,
+          "position": 97
+        },
+        {
+          "text": " information",
+          "label": "green",
+          "token_id": 1995,
+          "position": 98
+        },
+        {
+          "text": " about",
+          "label": "green",
+          "token_id": 911,
+          "position": 99
+        },
+        {
+          "text": " any",
+          "label": "red",
+          "token_id": 894,
+          "position": 100
+        },
+        {
+          "text": " single",
+          "label": "green",
+          "token_id": 3175,
+          "position": 101
+        },
+        {
+          "text": " individual",
+          "label": "green",
+          "token_id": 3842,
+          "position": 102
+        },
+        {
+          "text": ".",
+          "label": "red",
+          "token_id": 13,
+          "position": 103
         }
       ],
       "token_spacing": "verbatim",
       "detection": {
-        "z_score": 2.975337221046947,
+        "z_score": 4.039850040473602,
         "score_value": null,
         "score_kind": "z",
-        "green_fraction": 0.6526315789473685,
+        "green_fraction": 0.6990291262135923,
         "positive_fraction": null,
         "mean_g": null,
-        "p_value": 0.0017839817383931145,
+        "p_value": 1.5370982233253727e-05,
         "p_threshold": null,
-        "num_scored_tokens": 95,
-        "is_watermarked": false,
+        "num_scored_tokens": 103,
+        "is_watermarked": true,
         "threshold": 4.0,
         "reason": null
       }
@@ -619,596 +667,566 @@
     {
       "label": "Attacked",
       "description": "SIRA 自信息分析与两阶段改写（共享生成模型）。",
-      "text": "Eliminating names from a dataset is often used in data privacy measures and anonymization methods; however, this step alone does not guarantee complete privacy. The reasons are as follows: after removing direct identifiers like names, other data points within the dataset might still allow for individual identification. For instance, unique traits such as a person's birthplace, occupation, or particular health issues, combined with other details, could enable re-identification. This linkage through other attributes can make it possible to",
+      "text": "Although omitting names from training datasets significantly reduces the risk of direct personal identification, it may not fully ensure comprehensive privacy protection. Names are just one form of identifier; other details such as residential addresses, emails, or specific demographic traits could still facilitate re-identification. Consequently, incorporating differential privacy techniques during data collection can enhance individual privacy by introducing random noise into the dataset or outcomes, thereby complicating the ability to deduce precise information about any particular person.",
       "tokens": [
         {
-          "text": "Elim",
+          "text": "Although",
           "label": "neutral",
-          "token_id": 41013,
+          "token_id": 15802,
           "position": 0
         },
         {
-          "text": "inating",
+          "text": " omit",
           "label": "green",
-          "token_id": 15873,
+          "token_id": 51044,
           "position": 1
+        },
+        {
+          "text": "ting",
+          "label": "green",
+          "token_id": 1280,
+          "position": 2
         },
         {
           "text": " names",
           "label": "red",
           "token_id": 5036,
-          "position": 2
+          "position": 3
         },
         {
           "text": " from",
           "label": "green",
           "token_id": 504,
-          "position": 3
-        },
-        {
-          "text": " a",
-          "label": "green",
-          "token_id": 264,
           "position": 4
         },
         {
-          "text": " dataset",
+          "text": " training",
           "label": "red",
-          "token_id": 10337,
+          "token_id": 4862,
           "position": 5
         },
         {
-          "text": " is",
+          "text": " datasets",
           "label": "green",
-          "token_id": 374,
+          "token_id": 29425,
           "position": 6
         },
         {
-          "text": " often",
-          "label": "green",
-          "token_id": 3545,
+          "text": " significantly",
+          "label": "red",
+          "token_id": 11941,
           "position": 7
         },
         {
-          "text": " used",
-          "label": "green",
-          "token_id": 1483,
+          "text": " reduces",
+          "label": "red",
+          "token_id": 25271,
           "position": 8
         },
         {
-          "text": " in",
-          "label": "green",
-          "token_id": 304,
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
           "position": 9
         },
         {
-          "text": " data",
-          "label": "red",
-          "token_id": 821,
+          "text": " risk",
+          "label": "green",
+          "token_id": 5214,
           "position": 10
         },
         {
-          "text": " privacy",
+          "text": " of",
           "label": "green",
-          "token_id": 12345,
+          "token_id": 315,
           "position": 11
         },
         {
-          "text": " measures",
+          "text": " direct",
           "label": "green",
-          "token_id": 10953,
+          "token_id": 2118,
           "position": 12
         },
         {
-          "text": " and",
-          "label": "red",
-          "token_id": 323,
+          "text": " personal",
+          "label": "green",
+          "token_id": 4345,
           "position": 13
-        },
-        {
-          "text": " anonym",
-          "label": "green",
-          "token_id": 31148,
-          "position": 14
-        },
-        {
-          "text": "ization",
-          "label": "green",
-          "token_id": 2022,
-          "position": 15
-        },
-        {
-          "text": " methods",
-          "label": "green",
-          "token_id": 5413,
-          "position": 16
-        },
-        {
-          "text": ";",
-          "label": "green",
-          "token_id": 26,
-          "position": 17
-        },
-        {
-          "text": " however",
-          "label": "red",
-          "token_id": 4764,
-          "position": 18
-        },
-        {
-          "text": ",",
-          "label": "green",
-          "token_id": 11,
-          "position": 19
-        },
-        {
-          "text": " this",
-          "label": "green",
-          "token_id": 419,
-          "position": 20
-        },
-        {
-          "text": " step",
-          "label": "red",
-          "token_id": 3019,
-          "position": 21
-        },
-        {
-          "text": " alone",
-          "label": "green",
-          "token_id": 7484,
-          "position": 22
-        },
-        {
-          "text": " does",
-          "label": "red",
-          "token_id": 1558,
-          "position": 23
-        },
-        {
-          "text": " not",
-          "label": "red",
-          "token_id": 537,
-          "position": 24
-        },
-        {
-          "text": " guarantee",
-          "label": "red",
-          "token_id": 15440,
-          "position": 25
-        },
-        {
-          "text": " complete",
-          "label": "green",
-          "token_id": 4583,
-          "position": 26
-        },
-        {
-          "text": " privacy",
-          "label": "green",
-          "token_id": 12345,
-          "position": 27
-        },
-        {
-          "text": ".",
-          "label": "green",
-          "token_id": 13,
-          "position": 28
-        },
-        {
-          "text": " The",
-          "label": "red",
-          "token_id": 576,
-          "position": 29
-        },
-        {
-          "text": " reasons",
-          "label": "green",
-          "token_id": 7966,
-          "position": 30
-        },
-        {
-          "text": " are",
-          "label": "red",
-          "token_id": 525,
-          "position": 31
-        },
-        {
-          "text": " as",
-          "label": "green",
-          "token_id": 438,
-          "position": 32
-        },
-        {
-          "text": " follows",
-          "label": "red",
-          "token_id": 11017,
-          "position": 33
-        },
-        {
-          "text": ":",
-          "label": "red",
-          "token_id": 25,
-          "position": 34
-        },
-        {
-          "text": " after",
-          "label": "red",
-          "token_id": 1283,
-          "position": 35
-        },
-        {
-          "text": " removing",
-          "label": "green",
-          "token_id": 17592,
-          "position": 36
-        },
-        {
-          "text": " direct",
-          "label": "red",
-          "token_id": 2118,
-          "position": 37
-        },
-        {
-          "text": " identifiers",
-          "label": "green",
-          "token_id": 47216,
-          "position": 38
-        },
-        {
-          "text": " like",
-          "label": "green",
-          "token_id": 1075,
-          "position": 39
-        },
-        {
-          "text": " names",
-          "label": "red",
-          "token_id": 5036,
-          "position": 40
-        },
-        {
-          "text": ",",
-          "label": "red",
-          "token_id": 11,
-          "position": 41
-        },
-        {
-          "text": " other",
-          "label": "green",
-          "token_id": 1008,
-          "position": 42
-        },
-        {
-          "text": " data",
-          "label": "red",
-          "token_id": 821,
-          "position": 43
-        },
-        {
-          "text": " points",
-          "label": "red",
-          "token_id": 3501,
-          "position": 44
-        },
-        {
-          "text": " within",
-          "label": "red",
-          "token_id": 2878,
-          "position": 45
-        },
-        {
-          "text": " the",
-          "label": "green",
-          "token_id": 279,
-          "position": 46
-        },
-        {
-          "text": " dataset",
-          "label": "red",
-          "token_id": 10337,
-          "position": 47
-        },
-        {
-          "text": " might",
-          "label": "red",
-          "token_id": 2578,
-          "position": 48
-        },
-        {
-          "text": " still",
-          "label": "red",
-          "token_id": 2058,
-          "position": 49
-        },
-        {
-          "text": " allow",
-          "label": "green",
-          "token_id": 2138,
-          "position": 50
-        },
-        {
-          "text": " for",
-          "label": "green",
-          "token_id": 369,
-          "position": 51
-        },
-        {
-          "text": " individual",
-          "label": "red",
-          "token_id": 3842,
-          "position": 52
         },
         {
           "text": " identification",
           "label": "green",
           "token_id": 21892,
-          "position": 53
+          "position": 14
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 15
+        },
+        {
+          "text": " it",
+          "label": "green",
+          "token_id": 432,
+          "position": 16
+        },
+        {
+          "text": " may",
+          "label": "green",
+          "token_id": 1231,
+          "position": 17
+        },
+        {
+          "text": " not",
+          "label": "red",
+          "token_id": 537,
+          "position": 18
+        },
+        {
+          "text": " fully",
+          "label": "green",
+          "token_id": 7225,
+          "position": 19
+        },
+        {
+          "text": " ensure",
+          "label": "green",
+          "token_id": 5978,
+          "position": 20
+        },
+        {
+          "text": " comprehensive",
+          "label": "green",
+          "token_id": 15817,
+          "position": 21
+        },
+        {
+          "text": " privacy",
+          "label": "red",
+          "token_id": 12345,
+          "position": 22
+        },
+        {
+          "text": " protection",
+          "label": "red",
+          "token_id": 9135,
+          "position": 23
         },
         {
           "text": ".",
           "label": "green",
           "token_id": 13,
-          "position": 54
+          "position": 24
         },
         {
-          "text": " For",
-          "label": "red",
-          "token_id": 1752,
-          "position": 55
-        },
-        {
-          "text": " instance",
-          "label": "red",
-          "token_id": 2867,
-          "position": 56
-        },
-        {
-          "text": ",",
-          "label": "red",
-          "token_id": 11,
-          "position": 57
-        },
-        {
-          "text": " unique",
+          "text": " Names",
           "label": "green",
-          "token_id": 4911,
-          "position": 58
+          "token_id": 34875,
+          "position": 25
         },
         {
-          "text": " traits",
-          "label": "red",
-          "token_id": 24055,
-          "position": 59
-        },
-        {
-          "text": " such",
+          "text": " are",
           "label": "green",
-          "token_id": 1741,
-          "position": 60
+          "token_id": 525,
+          "position": 26
         },
         {
-          "text": " as",
-          "label": "red",
-          "token_id": 438,
-          "position": 61
-        },
-        {
-          "text": " a",
+          "text": " just",
           "label": "green",
-          "token_id": 264,
-          "position": 62
+          "token_id": 1101,
+          "position": 27
         },
         {
-          "text": " person",
+          "text": " one",
+          "label": "red",
+          "token_id": 825,
+          "position": 28
+        },
+        {
+          "text": " form",
           "label": "green",
-          "token_id": 1697,
-          "position": 63
+          "token_id": 1352,
+          "position": 29
         },
         {
-          "text": "'s",
+          "text": " of",
           "label": "red",
-          "token_id": 594,
-          "position": 64
+          "token_id": 315,
+          "position": 30
         },
         {
-          "text": " birth",
+          "text": " identifier",
           "label": "green",
-          "token_id": 7194,
-          "position": 65
+          "token_id": 12816,
+          "position": 31
         },
         {
-          "text": "place",
+          "text": ";",
           "label": "green",
-          "token_id": 2007,
-          "position": 66
-        },
-        {
-          "text": ",",
-          "label": "red",
-          "token_id": 11,
-          "position": 67
-        },
-        {
-          "text": " occupation",
-          "label": "red",
-          "token_id": 29647,
-          "position": 68
-        },
-        {
-          "text": ",",
-          "label": "red",
-          "token_id": 11,
-          "position": 69
-        },
-        {
-          "text": " or",
-          "label": "green",
-          "token_id": 476,
-          "position": 70
-        },
-        {
-          "text": " particular",
-          "label": "red",
-          "token_id": 3953,
-          "position": 71
-        },
-        {
-          "text": " health",
-          "label": "green",
-          "token_id": 2820,
-          "position": 72
-        },
-        {
-          "text": " issues",
-          "label": "green",
-          "token_id": 4714,
-          "position": 73
-        },
-        {
-          "text": ",",
-          "label": "red",
-          "token_id": 11,
-          "position": 74
-        },
-        {
-          "text": " combined",
-          "label": "red",
-          "token_id": 10856,
-          "position": 75
-        },
-        {
-          "text": " with",
-          "label": "red",
-          "token_id": 448,
-          "position": 76
+          "token_id": 26,
+          "position": 32
         },
         {
           "text": " other",
-          "label": "green",
+          "label": "red",
           "token_id": 1008,
-          "position": 77
+          "position": 33
         },
         {
           "text": " details",
           "label": "green",
           "token_id": 3565,
-          "position": 78
+          "position": 34
+        },
+        {
+          "text": " such",
+          "label": "red",
+          "token_id": 1741,
+          "position": 35
+        },
+        {
+          "text": " as",
+          "label": "red",
+          "token_id": 438,
+          "position": 36
+        },
+        {
+          "text": " residential",
+          "label": "green",
+          "token_id": 20057,
+          "position": 37
+        },
+        {
+          "text": " addresses",
+          "label": "red",
+          "token_id": 14230,
+          "position": 38
         },
         {
           "text": ",",
-          "label": "red",
+          "label": "green",
           "token_id": 11,
-          "position": 79
+          "position": 39
+        },
+        {
+          "text": " emails",
+          "label": "green",
+          "token_id": 14298,
+          "position": 40
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 41
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 42
+        },
+        {
+          "text": " specific",
+          "label": "green",
+          "token_id": 3151,
+          "position": 43
+        },
+        {
+          "text": " demographic",
+          "label": "red",
+          "token_id": 37362,
+          "position": 44
+        },
+        {
+          "text": " traits",
+          "label": "red",
+          "token_id": 24055,
+          "position": 45
         },
         {
           "text": " could",
           "label": "red",
           "token_id": 1410,
-          "position": 80
+          "position": 46
         },
         {
-          "text": " enable",
+          "text": " still",
           "label": "red",
-          "token_id": 7283,
-          "position": 81
+          "token_id": 2058,
+          "position": 47
+        },
+        {
+          "text": " facilitate",
+          "label": "green",
+          "token_id": 27596,
+          "position": 48
         },
         {
           "text": " re",
           "label": "red",
           "token_id": 312,
-          "position": 82
+          "position": 49
         },
         {
           "text": "-",
           "label": "red",
           "token_id": 12,
-          "position": 83
+          "position": 50
         },
         {
           "text": "identification",
           "label": "red",
           "token_id": 91577,
-          "position": 84
+          "position": 51
         },
         {
           "text": ".",
           "label": "red",
           "token_id": 13,
-          "position": 85
+          "position": 52
         },
         {
-          "text": " This",
+          "text": " Consequently",
           "label": "green",
-          "token_id": 1096,
-          "position": 86
+          "token_id": 52023,
+          "position": 53
         },
         {
-          "text": " linkage",
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 54
+        },
+        {
+          "text": " incorporating",
+          "label": "green",
+          "token_id": 51813,
+          "position": 55
+        },
+        {
+          "text": " differential",
+          "label": "green",
+          "token_id": 40164,
+          "position": 56
+        },
+        {
+          "text": " privacy",
+          "label": "green",
+          "token_id": 12345,
+          "position": 57
+        },
+        {
+          "text": " techniques",
           "label": "red",
-          "token_id": 71441,
-          "position": 87
+          "token_id": 12538,
+          "position": 58
         },
         {
-          "text": " through",
+          "text": " during",
           "label": "green",
-          "token_id": 1526,
-          "position": 88
+          "token_id": 2337,
+          "position": 59
         },
         {
-          "text": " other",
-          "label": "green",
-          "token_id": 1008,
-          "position": 89
+          "text": " data",
+          "label": "red",
+          "token_id": 821,
+          "position": 60
         },
         {
-          "text": " attributes",
+          "text": " collection",
           "label": "green",
-          "token_id": 8201,
-          "position": 90
+          "token_id": 4426,
+          "position": 61
         },
         {
           "text": " can",
           "label": "red",
           "token_id": 646,
-          "position": 91
+          "position": 62
         },
         {
-          "text": " make",
-          "label": "green",
-          "token_id": 1281,
-          "position": 92
-        },
-        {
-          "text": " it",
+          "text": " enhance",
           "label": "red",
-          "token_id": 432,
-          "position": 93
+          "token_id": 18379,
+          "position": 63
         },
         {
-          "text": " possible",
+          "text": " individual",
+          "label": "red",
+          "token_id": 3842,
+          "position": 64
+        },
+        {
+          "text": " privacy",
+          "label": "red",
+          "token_id": 12345,
+          "position": 65
+        },
+        {
+          "text": " by",
           "label": "green",
-          "token_id": 3204,
-          "position": 94
+          "token_id": 553,
+          "position": 66
+        },
+        {
+          "text": " introducing",
+          "label": "red",
+          "token_id": 31918,
+          "position": 67
+        },
+        {
+          "text": " random",
+          "label": "green",
+          "token_id": 4194,
+          "position": 68
+        },
+        {
+          "text": " noise",
+          "label": "green",
+          "token_id": 11980,
+          "position": 69
+        },
+        {
+          "text": " into",
+          "label": "green",
+          "token_id": 1119,
+          "position": 70
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 71
+        },
+        {
+          "text": " dataset",
+          "label": "red",
+          "token_id": 10337,
+          "position": 72
+        },
+        {
+          "text": " or",
+          "label": "red",
+          "token_id": 476,
+          "position": 73
+        },
+        {
+          "text": " outcomes",
+          "label": "red",
+          "token_id": 19554,
+          "position": 74
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 75
+        },
+        {
+          "text": " thereby",
+          "label": "green",
+          "token_id": 27492,
+          "position": 76
+        },
+        {
+          "text": " complic",
+          "label": "green",
+          "token_id": 68126,
+          "position": 77
+        },
+        {
+          "text": "ating",
+          "label": "green",
+          "token_id": 1095,
+          "position": 78
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 79
+        },
+        {
+          "text": " ability",
+          "label": "red",
+          "token_id": 5726,
+          "position": 80
         },
         {
           "text": " to",
           "label": "red",
           "token_id": 311,
-          "position": 95
+          "position": 81
+        },
+        {
+          "text": " ded",
+          "label": "green",
+          "token_id": 7681,
+          "position": 82
+        },
+        {
+          "text": "uce",
+          "label": "red",
+          "token_id": 10521,
+          "position": 83
+        },
+        {
+          "text": " precise",
+          "label": "green",
+          "token_id": 23560,
+          "position": 84
+        },
+        {
+          "text": " information",
+          "label": "green",
+          "token_id": 1995,
+          "position": 85
+        },
+        {
+          "text": " about",
+          "label": "green",
+          "token_id": 911,
+          "position": 86
+        },
+        {
+          "text": " any",
+          "label": "red",
+          "token_id": 894,
+          "position": 87
+        },
+        {
+          "text": " particular",
+          "label": "red",
+          "token_id": 3953,
+          "position": 88
+        },
+        {
+          "text": " person",
+          "label": "green",
+          "token_id": 1697,
+          "position": 89
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 90
         }
       ],
       "token_spacing": "verbatim",
       "detection": {
-        "z_score": -0.10259783520851541,
+        "z_score": 1.2649110640673518,
         "score_value": null,
         "score_kind": "z",
-        "green_fraction": 0.49473684210526314,
+        "green_fraction": 0.5666666666666667,
         "positive_fraction": null,
         "mean_g": null,
-        "p_value": 0.5033394286927106,
+        "p_value": 0.18055157348396422,
         "p_threshold": null,
-        "num_scored_tokens": 95,
+        "num_scored_tokens": 90,
         "is_watermarked": false,
         "threshold": 4.0,
         "reason": null
@@ -1218,30 +1236,75 @@
   ],
   "provenance": {
     "backend": "transformers",
-    "device": "cuda:0",
+    "device": "cuda:3",
     "seed": 42,
+    "requested_device": "cuda:3",
+    "dtype": "torch.bfloat16",
     "model_revision": "main",
     "attack": "SIRA",
-    "elapsed_seconds": 6.907,
+    "elapsed_seconds": 8.219,
     "kind": "recorded",
-    "captured_at": "2026-11-11T08:46:19.555699+00:00",
-    "source": "真实本地模型运行记录",
+    "captured_at": "2026-11-24T07:19:10.338499+00:00",
     "source_sha256": {
-      "src/api/engine.py": "d5a0bc8cd5271d36f7f02dab64c2aeb57a4512f7bcc611e24bb1f63d514aa6cf",
+      "src/api/engine.py": "61ca09a97c5aff4d100c682b59cc24793f259932394f5ec8d388a8df640801c6",
       "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
       "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
       "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
       "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
       "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
       "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/api/static/LLMP.json": "d3e02ed5fa825c9901a41b1623fda791471f107489547ddd2db2f5309eb80bec",
+      "src/api/static/SA.json": "72b489e73a0847d022bedde5622f67ed5a55ae1fd6b928f1223c09c51673c64d",
+      "src/api/static/SIRA.json": "3c3b2a10ce9b595973af03a623983b5ca7e22ed9fb0f1a69b2f58cc06884d766",
+      "src/api/static/examples.json": "efe600d8eb4a136c8e674e8031ed255604177ab2eb4ea11135a55c72c3ba45e9",
+      "src/api/static/principles.json": "c8bc8bc5a0d0ec782a260aa0a24c1c540b1cabe722b59c00f271ec4d19692961",
+      "src/api/static/replays.json": "966dd41b6221fa8383c4aa53bcbd59425361d89f0d105cad846de316176a37b6",
+      "src/attack/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/attack/b4/__init__.py": "622ee26deb78cb3ae5d88e559de736dc07cf4a1bda9cd2b064233086625e5571",
+      "src/attack/b4/b4.py": "2b352f35d8cc30c88c0bb752ee47b7a0967624abe627bf1e972e777977d8bf1c",
+      "src/attack/b4/distiller.py": "b54351b2a84f62b113ff5b9a39a77770a155b34814f2f576cbd9f964d3c08e9d",
+      "src/attack/b4/fusion.py": "d708aac1a17716b216f0117acf0203aec6990961a1b0cc669002f127dafcd776",
+      "src/attack/b4/prompts.py": "60249f9627ca8615a29a1ec922e29ce6d62aa6ec91ec341a4aebf30ba64d413b",
+      "src/attack/b4/solver.py": "ff79bfd87af4c273254fd835b20f29451b9573fb5490307aadd62b1558848e0c",
+      "src/attack/b4/train_proxy.py": "d002f28c80c493c9503bf799461bf4589d52e3ee3d2d14220db3a20b6147b7a3",
+      "src/attack/b4/utils.py": "704b1714e98fb77de451c5573f30f2affd645c3f68151a2d2b23e99a729252cb",
+      "src/attack/base.py": "eaa097ccd958c9ee92e1c2a60e2b8c2eadfd729c0c01a0cc2b2ba6db777af4ab",
+      "src/attack/demark/demark.py": "ef307f490dddb143d926104e3c4b90561c67f2d77c25bdb4b6967ef2f786bf64",
+      "src/attack/dipper/__init__.py": "d3c3e40181400460097f34106dc17a7c783ee7d38f0553135b24d2744957aee2",
+      "src/attack/dipper/dipper.py": "4793172bc3fddc60b633da0d53fdbb678611614527d0707a28e2d3f5f7d5414d",
+      "src/attack/dipper/wrapped_paraphrasers.py": "92a7c932f9c99bd53da0e084491aa6fdd3b3da4d98efc5d22bd6d51290f5226c",
+      "src/attack/factory.py": "b6bb9a9aa98df28dc71ac89b1bcb2021d8c4e1f90327cfef361ba4bf4204f3bd",
+      "src/attack/jsv/__init__.py": "36e425f5d518cba6ebcf327e079f27704edb7c7f69deadb956f15c46f5c9fe86",
+      "src/attack/jsv/count_store.py": "ae1fd39bae7b6ac4fbda5152f21192cdc18a63f17d809f7905164a0ccb45de7b",
+      "src/attack/jsv/jsv.py": "c1ab9ba5daaa34eb9b82b005e60927356a572a40948c388f2e229ae15a1c17dc",
+      "src/attack/jsv/processors.py": "f160367ead2984857a17df2acea0758353a13ff3a156cc7d32ee18fb84535145",
       "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/mip/GensimModel.py": "8b36bdf4eec2d34760983f9d071aec44706412dd73431fd0051e2ccfd9ccaab3",
+      "src/attack/mip/__init__.py": "60074d0e0fc20e6eef187750b889dbe0016d42e7c9c63b2463b1d39e6cd7a1b4",
+      "src/attack/mip/greenlist_inversion_base.py": "44235c7af9a15a84117e75ba06a5d80d6e2e8aeb21f3e0879ce8160cd74c2527",
+      "src/attack/mip/greenlist_inversion_plus.py": "03d1f4f1ab4cf2ae5424577fcf2062c704a0f16f48445ec92106923eb67da333",
+      "src/attack/mip/mip.py": "86ab6a9f3151af826e72620a8635c2b95fe00118a39f0080a46987c1517ab2e1",
+      "src/attack/mip/run_removal.py": "2512894c80ca2f3d57d7b6ed60e3de8298890fc1199c659faf0e51e2b37136f7",
+      "src/attack/mip/run_steal.py": "f86d2337425d1ac71a20ac8c69e0a8384096098d5ae3dda18048a42d528142ef",
+      "src/attack/mip/util_mip.py": "a2b755e6d3262f1b7ad3980848a856f3ea2c951cd4004ca1d83d620539503199",
+      "src/attack/mip/wm_wiper.py": "c38efbb9073fa5af4083d4baa81e0a803bc259f41545a75234e0449b46fe0059",
+      "src/attack/rw/RandomWalk.py": "360c7aa3f6801eaba50c113d4b9d2e0cda50aa45ab0eca8f0e71948418589eb1",
+      "src/attack/rw/__init__.py": "c11e51f21639ed2b30375b77e620e9e46eeb822b49ee3195eb713839d58ee022",
+      "src/attack/scts/__init__.py": "ef1c59dfec0eac590ad38a52c826cde681aef7e9345a24ed4d2c9577681b818b",
+      "src/attack/scts/scts.py": "30ca7e13daa119321def4f0220ea5e0fd723a765653221bf32e8c8bde4c1b2ca",
+      "src/attack/sira/__init__.py": "7048fbcf45c8f9e698c8a3f9d38438772cac9d4561d6824030c52e962715fa46",
       "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
-      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+      "src/attack/smoothing/__init__.py": "f05acedf58b809b5b55a1936dc4bdcf469f5ec2418d01e32075f16482c023698",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6",
+      "src/attack/steal_corpus.py": "b0dfb6f6966fc758694af70e730b498e9eacd589f6b3e5e6167c5e43a4ec5caf"
     },
     "checkpoint_metadata_sha256": {
+      "generation_config.json": "3a8f9087e486054c8a4a08dae2e5a3ba62e23da212b5b8c08bc42cb983c3459f",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+      "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
       "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
-      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
-      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
     },
     "uw_key_fingerprint": null
   },
@@ -1252,7 +1315,7 @@
     "chapter": 7,
     "toolkit": "marksec",
     "common": {
-      "device": "cuda:0",
+      "device": "cuda:3",
       "dtype": "bfloat16",
       "seed": 42
     },
@@ -1263,15 +1326,15 @@
       }
     },
     "chapter_params": {
-      "prompt": "Explain why removing names from a training dataset does not by itself guarantee privacy, and give two additional safeguards.",
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain why removing names from training data is insufficient for privacy and name one additional safeguard. Do not use a list.",
       "watermark": "KGW",
       "attack": "SIRA",
-      "max_new_tokens": 96,
+      "max_new_tokens": 256,
       "gamma": 0.5,
-      "delta": 2,
+      "delta": 3,
       "z_threshold": 4,
       "self_information_threshold": 30,
-      "attack_max_new_tokens": 96
+      "attack_max_new_tokens": 256
     }
   }
 }

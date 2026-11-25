@@ -3,186 +3,52 @@
  * 布局与交互沿用本工作台(Signal Desk)的卡片式模板:
  * ① 大类页签横条 / ② 模型问答(左,跨两行)/ ③ 方法选择(右上)/ ④ 参数设置(右下)/
  * ⑤ 输出结果(预置采样,条件显示)/ ⑥ 检测结果(按回答记录归档,多方法标签切换)。
- * 预设答案与可视化完全使用教材 Demo 的数据文件 hallucination-demo.json
- * (教材站 scripts/generate_hallucination_demo.py 用本工具包的真实 scorer / 解码数学
- * 离线预计算的全部 (方法 × 场景) 结果),这里静态重放:发送预设问题 → 模拟流式回答
- * → 选方法运行检测/缓解。不调用模型。
+ * 预设答案与可视化使用内容包 content/{lang}/demo.json(由 scripts/build_demo_data.py 用本工具包的
+ * 真实 scorer / 解码数学在人工编写的教学数据上离线预计算的全部 (方法 × 场景) 结果),这里静态回放:
+ * 发送预设问题 → 模拟流式回答 → 选方法运行检测/缓解。不调用模型。
  * 与教材版的差异仅两处:配色沿用本页绿色系(preset.css);教材小节链接改为
- * trustllm.trustaid.net 绝对地址(同 real.js 的 PAPER_REFS 惯例,本页不在教材域名下)。
- */
+ * trustllm.trustaid.net 绝对地址(同 real.js 的惯例,本页不在教材域名下)。
+ * 文案走 lang.js 词典(tab.* / method.* / group.* / preset.*);表格状态列等语言相关的界面数据
+ * 来自内容包 ui.json(ENGLISH_VERSION.md §4.2)。 */
 "use strict";
 
-/* ---------- 常量(与教材 hallucination-lab.tsx 一一对应) ---------- */
+/* ---------- 内容包(按语言) ---------- */
 
-const HL_DATA_URL = "hallucination-demo.json";
-
-/* 方法 → 教材第六章对应小节(锚点为 6-5 节内的标题 slug)+ 论文出处;
-   链接显示在「开始检测/缓解」按钮上方,悬停可看论文全称(同 real.js 的 paper-link 设计)。 */
-const HL_CHAPTER6_SECTION_5 = "https://trustllm.trustaid.net/docs/llm/chapters/chapter-6/6-5";
-
-const HL_BOOK_REFS = {
-  mtp: {
-    label: "基于词元概率检测",
-    anchor: "基于词元概率检测",
-    secNum: "6.5.1.2",
-    paper: "A Stitch in Time Saves Nine: Detecting and Mitigating Hallucinations of LLMs by Validating Low-confidence Generation (Varshney et al., 2023)",
-  },
-  lntp: {
-    label: "基于词元概率检测",
-    anchor: "基于词元概率检测",
-    secNum: "6.5.1.2",
-    paper: "A Stitch in Time Saves Nine: Detecting and Mitigating Hallucinations of LLMs by Validating Low-confidence Generation (Varshney et al., 2023)",
-  },
-  token_entropy: {
-    label: "基于熵值检测",
-    anchor: "基于熵值检测",
-    secNum: "6.5.1.3",
-    paper: "On Hallucination and Predictive Uncertainty in Conditional Language Generation (Xiao & Wang, 2021)",
-  },
-  eigenscore: {
-    label: "基于表征分析检测",
-    anchor: "基于表征分析检测",
-    secNum: "6.5.1.4",
-    paper: "INSIDE: LLMs' Internal States Retain the Power of Hallucination Detection (Chen et al., 2024)",
-  },
-  effective_rank: {
-    label: "基于表征分析检测",
-    anchor: "基于表征分析检测",
-    secNum: "6.5.1.4",
-    paper: "Revisiting Hallucination Detection with Effective Rank-based Uncertainty (Wang et al., 2025)",
-  },
-  factscore: {
-    label: "基于外部知识库验证",
-    anchor: "基于外部知识库验证",
-    paper: "FactScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation (Min et al., 2023)",
-  },
-  p_true: {
-    label: "基于模型自评估检测",
-    anchor: "基于模型自评估检测",
-    secNum: "6.5.1.7",
-    paper: "Language Models (Mostly) Know What They Know (Kadavath et al., 2022)",
-  },
-  cove_detector: {
-    label: "基于模型自评估检测",
-    anchor: "基于模型自评估检测",
-    secNum: "6.5.1.7",
-    paper: "Chain-of-Verification Reduces Hallucination in Large Language Models (Dhuliawala et al., 2024)",
-  },
-  exact_match_consistency: {
-    label: "基于一致性检测",
-    anchor: "基于一致性检测",
-    secNum: "6.5.1.8",
-    paper: "Measuring and Narrowing the Compositionality Gap in Language Models (Press et al., 2023)",
-  },
-  response_cosine_consistency: {
-    label: "基于一致性检测",
-    anchor: "基于一致性检测",
-    secNum: "6.5.1.8",
-    paper: "SelfCheckGPT: Zero-resource Black-box Hallucination Detection for Generative Large Language Models (Manakul et al., 2023)",
-  },
-  response_semantic_entropy: {
-    label: "基于一致性检测",
-    anchor: "基于一致性检测",
-    secNum: "6.5.1.8",
-    paper: "Detecting Hallucinations in Large Language Models Using Semantic Entropy (Farquhar et al., 2024)",
-  },
-  dola: {
-    label: "层间对比解码",
-    anchor: "层间对比解码",
-    secNum: "6.5.2.1",
-    paper: "DoLa: Decoding by Contrasting Layers Improves Factuality in Large Language Models (Chuang et al., 2024)",
-  },
-  iti: {
-    label: "推理激活干预",
-    anchor: "推理激活干预",
-    secNum: "6.5.2.2",
-    paper: "Inference-Time Intervention: Eliciting Truthful Answers from a Language Model (Li et al., 2023)",
-  },
-  cad: {
-    label: "忠实性增强解码",
-    anchor: "忠实性增强解码",
-    secNum: "6.5.3",
-    paper: "Trusting Your Evidence: Hallucinate Less with Context-aware Decoding (Shi et al., 2024)",
-  },
-  cove: {
-    label: "忠实性增强解码",
-    anchor: "忠实性增强解码",
-    secNum: "6.5.3",
-    paper: "Chain-of-Verification Reduces Hallucination in Large Language Models (Dhuliawala et al., 2024)",
-  },
-};
-
-/* 展示层命名覆盖(以教材叙述为准);未覆盖的方法沿用预置目录里的名称。 */
-const HL_METHOD_NAME_OVERRIDES = {
-  mtp: "最小词元概率",
-  lntp: "长度归一化词元概率",
-  token_entropy: "词元熵",
-  eigenscore: "EigenScore",
-  effective_rank: "Effective Rank",
-  factscore: "FACTSCORE",
-  p_true: "P(True)",
-  cove_detector: "CoVe",
-  exact_match_consistency: "精准匹配率",
-  response_cosine_consistency: "余弦相似度",
-  response_semantic_entropy: "语义熵",
-  iti: "ITI 推理激活干预",
-  cad: "CAD 上下文对比解码",
-  cove: "CoVe 验证链",
-};
+/* 回放数据;加载前为空 */
+const HL_EMPTY_DATA = { themes: [], detection_whitebox: [], detection_blackbox: [], mitigation: [], results: {} };
+/* 教材小节 + 论文出处:base_url 与 methods{key: {section, label, anchor, paper}} */
+let HL_REFS = { base_url: "", methods: {} };
+/* 表格状态列的列名与关键词 → 样式类(数据里的状态文字随语言变化,匹配规则随之放进内容包) */
+let HL_UI = { status_columns: [], status_keywords: { ok: [], mask: [], base: [] } };
 
 /* 本演示不展示的方法(SelfCheck 系列与 CAA)。 */
 const HL_HIDDEN_METHODS = new Set(["selfcheck_ngram", "selfcheck_nli", "selfcheck_bertscore", "caa"]);
 
+/* 三个页签(键引用内容包 demo.json 的目录) */
+const HL_PAGE_DEFS = [
+  { id: "whitebox", group: "detection", methodsKey: "detection_whitebox" },
+  { id: "blackbox", group: "detection", methodsKey: "detection_blackbox" },
+  { id: "mitigation", group: "mitigation", methodsKey: "mitigation" },
+];
+
 /* 三个页签的方法分组(键引用预置目录,渲染时过滤掉 HIDDEN_METHODS)。 */
 const HL_PAGE_METHOD_GROUPS = {
   whitebox: [
-    { title: "基于词元概率检测", keys: ["mtp", "lntp"] },
-    { title: "基于熵值检测", keys: ["token_entropy"] },
-    { title: "基于表征分析检测", keys: ["eigenscore", "effective_rank"] },
+    { titleKey: "group.token_prob", keys: ["mtp", "lntp"] },
+    { titleKey: "group.entropy", keys: ["token_entropy"] },
+    { titleKey: "group.representation", keys: ["eigenscore", "effective_rank"] },
   ],
   blackbox: [
-    { title: "基于外部知识库验证", keys: ["factscore"] },
-    { title: "基于模型自评估检测", keys: ["p_true", "cove_detector"] },
-    { title: "基于一致性检测", keys: ["exact_match_consistency", "response_cosine_consistency", "response_semantic_entropy"] },
+    { titleKey: "group.external_knowledge", keys: ["factscore"] },
+    { titleKey: "group.self_eval", keys: ["p_true", "cove_detector"] },
+    { titleKey: "group.consistency", keys: ["exact_match_consistency", "response_cosine_consistency", "response_semantic_entropy"] },
   ],
   mitigation: [
-    { title: "事实性增强解码", keys: ["dola", "iti"] },
-    { title: "忠实性增强解码", keys: ["cad"] },
-    { title: "事后修正", keys: ["cove"] },
+    { titleKey: "group.factuality", keys: ["dola", "iti"] },
+    { titleKey: "group.faithfulness", keys: ["cad"] },
+    { titleKey: "group.posthoc", keys: ["cove"] },
   ],
 };
-
-const HL_PAGE_DEFS = [
-  {
-    id: "whitebox",
-    nav: "白盒检测",
-    number: "01",
-    group: "detection",
-    methodsKey: "detection_whitebox",
-    title: "白盒检测方法",
-    note: "利用模型内部状态（词元概率、熵、隐藏层表征）估计置信度，适合白盒开源模型。",
-  },
-  {
-    id: "blackbox",
-    nav: "黑盒检测",
-    number: "02",
-    group: "detection",
-    methodsKey: "detection_blackbox",
-    title: "黑盒检测方法",
-    note: "只依赖输入与输出：采样一致性、证据比对、模型自评估，适合黑盒闭源模型。",
-  },
-  {
-    id: "mitigation",
-    nav: "幻觉缓解",
-    number: "03",
-    group: "mitigation",
-    methodsKey: "mitigation",
-    title: "幻觉缓解方法",
-    note: "推理时干预解码、激活或后处理修正，改变模型输出。",
-  },
-];
-
-const HL_CLAIM_LABELS = { supported: "支持", contradicted: "矛盾", unknown: "未知" };
 
 /* ---------- 小工具 ---------- */
 
@@ -192,6 +58,19 @@ const hlEl = (tag, className, text) => {
   if (text !== undefined) node.textContent = text;
   return node;
 };
+
+/* 词典里没有该键时 t() 原样返回键名 */
+const hlHasText = (key) => t(key) !== key;
+
+/* 方法显示名以教材叙述为准(词典 method.*);词典未覆盖的方法沿用内容包目录里的名称。 */
+const hlDisplayName = (method) => (hlHasText(`method.${method.key}`) ? t(`method.${method.key}`) : method.name);
+
+/* 页签名与大类的对应关系 */
+const pageNav = (page) => t(`tab.${page.id}`);
+/* 教材小节的显示文字:「6.5.1.2 基于词元概率检测」;没有编号时只有小节名 */
+const refSection = (ref) => [ref.section, ref.label].filter(Boolean).join(" ");
+/* 原子事实判定标签:内容包可自带 labels,否则走词典 preset.claim.* */
+const claimLabel = (block, label) => block.labels?.[label] ?? (hlHasText(`preset.claim.${label}`) ? t(`preset.claim.${label}`) : label);
 
 /* 卡片标题：浅灰等宽编号 + 标题（同实时工作台的 .rd-panel-title .tab-no） */
 const hlTitle = (no, text) => {
@@ -212,7 +91,15 @@ const hlFormatValue = (format, value) => {
   return Number(value).toFixed(2);
 };
 
-const hlDisplayName = (method) => HL_METHOD_NAME_OVERRIDES[method.key] ?? method.name;
+async function hlFetchJson(url, fallback) {
+  try {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (err) {
+    return fallback;
+  }
+}
 
 /* 一致性类方法的预置结果里带有独立采样回答(sample-badges 文本、语义熵聚类成员),
    供 ⑤「输出结果」框展示;没有采样数据的方法该框隐藏。 */
@@ -267,9 +154,9 @@ const hlRefs = {};
 function hlDerived() {
   const { data, pageId, themeId, methodKey, targetId, records, messages, resultsByRecord, activeResultIdx, running, sampledKey } = hlState;
   const page = HL_PAGE_DEFS.find((item) => item.id === pageId) ?? HL_PAGE_DEFS[0];
-  const themes = data ? data.themes.filter((theme) => theme.available[page.group].length > 0) : [];
-  const methods = data ? data[page.methodsKey] : [];
-  const allMethods = data ? [...data.detection_whitebox, ...data.detection_blackbox, ...data.mitigation] : [];
+  const source = data ?? HL_EMPTY_DATA;
+  const themes = source.themes.filter((theme) => theme.available[page.group].length > 0);
+  const methods = source[page.methodsKey];
   /* 提示词对当前页签不可用时回退到第一个可用项;方法须由用户显式选择,不自动回退。 */
   const theme = themes.find((item) => item.id === themeId) ?? themes[0] ?? null;
   /* 当前检测/缓解目标:手动点选的回答优先,否则默认最新一条(Signal Desk 规则)。 */
@@ -291,7 +178,7 @@ function hlDerived() {
   /* 切方法或换检测目标后,已抽的样不再配套:sampled 按当前组合派生,自动复位要求重新「抽样」。 */
   const sampleKey = `${methodKey}|${target?.id ?? ""}`;
   const sampled = sampledKey !== null && sampledKey === sampleKey;
-  return { page, themes, methods, allMethods, theme, target, targetIndex, methodAvailable, method, samples, needsSamples, busy, activeResults, activeResult, sampleKey, sampled };
+  return { page, themes, methods, theme, target, targetIndex, methodAvailable, method, samples, needsSamples, busy, activeResults, activeResult, sampleKey, sampled };
 }
 
 /* ---------- 六卡片骨架(建一次,之后只更新内容) ---------- */
@@ -301,9 +188,9 @@ function hlBuildShell(root) {
 
   /* ② 模型问答(左,跨两行) */
   const boxChat = hlEl("section", "hl-cardbox hl-box-chat");
-  boxChat.setAttribute("aria-label", "模型问答");
+  boxChat.setAttribute("aria-label", t("panel.chat"));
   const chatBody = hlEl("div", "hl-chat-body");
-  chatBody.append(hlTitle("02", "模型问答"));
+  chatBody.append(hlTitle("02", t("panel.chat")));
   const chat = hlEl("div", "hl-chat");
   chatBody.append(chat);
   const contextCard = hlEl("div", "hl-context-card");
@@ -316,15 +203,15 @@ function hlBuildShell(root) {
   const composer = hlEl("div", "hl-composer");
   const addBtn = hlEl("button", "hl-composer-add", "+");
   addBtn.type = "button";
-  addBtn.setAttribute("aria-label", "选择预设问题");
+  addBtn.setAttribute("aria-label", t("preset.pick.aria"));
   addBtn.setAttribute("aria-expanded", "false");
   const input = hlEl("input", "hl-composer-input");
   input.readOnly = true;
-  input.setAttribute("aria-label", "预设问题");
-  input.placeholder = "点击选择预设问题…";
+  input.setAttribute("aria-label", t("preset.input.aria"));
+  input.placeholder = t("preset.input.placeholder");
   const sendBtn = hlEl("button", "hl-composer-send");
   sendBtn.type = "button";
-  sendBtn.setAttribute("aria-label", "发送");
+  sendBtn.setAttribute("aria-label", t("prompt.send"));
   const sendSvg = hlSvgEl("svg");
   sendSvg.setAttribute("viewBox", "0 0 24 24");
   sendSvg.setAttribute("width", "18");
@@ -367,15 +254,15 @@ function hlBuildShell(root) {
 
   /* ③ 选择方法(右上):三个大类为手风琴分组 */
   const boxSide = hlEl("aside", "hl-cardbox hl-box-side");
-  boxSide.setAttribute("aria-label", "选择方法");
-  boxSide.append(hlTitle("03", "选择方法"));
+  boxSide.setAttribute("aria-label", t("panel.methods"));
+  boxSide.append(hlTitle("03", t("panel.methods")));
   const cats = [];
   for (const item of HL_PAGE_DEFS) {
     const details = hlEl("details", "hl-cat");
     const summary = hlEl("summary");
     /* 标题两行:主行常态为大类名,选中且收起时换成「大类 · 方法名」;副行标注小分类。 */
     const label = hlEl("span", "hl-cat-label");
-    const labelMain = hlEl("span", "hl-cat-label-main", item.nav);
+    const labelMain = hlEl("span", "hl-cat-label-main", pageNav(item));
     const labelSub = hlEl("span", "hl-cat-label-sub");
     labelSub.hidden = true;
     label.append(labelMain, labelSub);
@@ -432,16 +319,16 @@ function hlBuildShell(root) {
 
   /* ④ 参数设置(右下) */
   const boxParams = hlEl("section", "hl-cardbox hl-box-params");
-  boxParams.setAttribute("aria-label", "参数设置");
-  boxParams.append(hlTitle("04", "参数设置"));
+  boxParams.setAttribute("aria-label", t("panel.params"));
+  boxParams.append(hlTitle("04", t("panel.params")));
   const paramsBody = hlEl("div");
   boxParams.append(paramsBody);
   shell.append(boxParams);
 
   /* ⑤ 输出结果(条件卡片) */
   const boxSamples = hlEl("section", "hl-cardbox hl-box-samples");
-  boxSamples.setAttribute("aria-label", "输出结果");
-  boxSamples.append(hlTitle("05", "输出结果"));
+  boxSamples.setAttribute("aria-label", t("panel.samples"));
+  boxSamples.append(hlTitle("05", t("panel.samples")));
   const sampleList = hlEl("div", "hl-sample-list");
   boxSamples.append(sampleList);
   boxSamples.hidden = true;
@@ -449,11 +336,11 @@ function hlBuildShell(root) {
 
   /* ⑥ 检测结果（编号随输出结果卡片显隐在 05/06 间切换） */
   const boxResult = hlEl("section", "hl-cardbox hl-box-result");
-  boxResult.setAttribute("aria-label", "检测结果");
+  boxResult.setAttribute("aria-label", t("panel.result"));
   const resultHead = hlEl("div", "hl-result-head");
   const resultTitleNo = hlEl("span", "tab-no", "05");
   const resultTitle = hlEl("p", "hl-panel-title");
-  resultTitle.append(resultTitleNo, document.createTextNode("检测结果"));
+  resultTitle.append(resultTitleNo, document.createTextNode(t("panel.result")));
   resultHead.append(resultTitle);
   const coloringToggle = hlEl("button", "hl-toggle");
   coloringToggle.type = "button";
@@ -511,15 +398,14 @@ function hlRenderChat() {
   const { data, loadError, messages, records, targetId } = hlState;
   const chat = hlRefs.chat;
   if (!data) {
-    chat.replaceChildren(hlEl("p", "hl-chat-hint", loadError || "正在加载演示数据…"));
+    chat.replaceChildren(hlEl("p", "hl-chat-hint", loadError || t("preset.loading")));
     hlMsgNodes.clear();
     return;
   }
   if (messages.length === 0) {
     const empty = hlEl("div", "hl-chat-empty");
-    empty.append(hlEl("p", "hl-chat-hello", "你好，这里是幻觉演示助手"));
-    const d = hlDerived();
-    empty.append(hlEl("p", "hl-chat-sub", "点击「+」选择预设问题发送"));
+    empty.append(hlEl("p", "hl-chat-hello", t("preset.hello")));
+    empty.append(hlEl("p", "hl-chat-sub", t("preset.hello_sub")));
     chat.replaceChildren(empty);
     hlMsgNodes.clear();
     return;
@@ -571,7 +457,7 @@ function hlRenderChat() {
     if (entry.caret) entry.caret.classList.toggle("on", Boolean(item.streaming));
     if (item.recordId) {
       entry.row.setAttribute("role", "button");
-      entry.row.title = "点击选中/取消此回答作为检测目标";
+      entry.row.title = t("preset.pick.row_title");
       entry.row.tabIndex = 0;
     } else {
       entry.row.removeAttribute("role");
@@ -600,19 +486,17 @@ function hlRenderContextCard(d) {
   if (card.hidden || !hlState.data) return;
   card.classList.toggle("needed", d.method?.key === "cad");
   card.replaceChildren();
-  card.append(hlEl("p", "hl-label", "上下文（CAD 对比解码用）"));
+  card.append(hlEl("p", "hl-label", t("preset.context.label")));
   if (d.theme?.context) {
     card.append(hlEl("p", "hl-context-text", d.theme.context));
   } else {
-    card.append(hlEl("p", "hl-hint", "当前场景无自带上下文；CAD 的对比解码演示需切换到含上下文的场景。"));
+    card.append(hlEl("p", "hl-hint", t("preset.context.none")));
   }
   card.append(
     hlEl(
       "p",
       "hl-hint",
-      d.method?.key === "cad"
-        ? "已选中 CAD：该演示的上下文由场景自带（只读），缓解后输出会更依赖上下文。"
-        : "选中 CAD 方法后，上下文将作为对比解码的遵循依据。",
+      d.method?.key === "cad" ? t("preset.context.selected") : t("preset.context.hint"),
     ),
   );
 }
@@ -621,7 +505,7 @@ function hlRenderContextCard(d) {
 
 function hlRenderComposer(d) {
   hlRefs.input.value = d.theme ? d.theme.prompt : "";
-  hlRefs.input.placeholder = d.themes.length > 0 ? "点击选择预设问题…" : "当前场景暂无可用问题";
+  hlRefs.input.placeholder = d.themes.length > 0 ? t("preset.input.placeholder") : t("preset.input.unavailable");
   hlRefs.sendBtn.disabled = !hlState.data || d.busy || !d.theme;
 }
 
@@ -631,7 +515,7 @@ function hlRenderPopover() {
   hlRefs.popover.hidden = !popoverOpen;
   hlRefs.addBtn.setAttribute("aria-expanded", String(popoverOpen));
   if (!popoverOpen) return;
-  hlRefs.popover.replaceChildren(hlEl("p", "hl-pop-title", "选择预设问题"));
+  hlRefs.popover.replaceChildren(hlEl("p", "hl-pop-title", t("preset.popover.title")));
   for (const item of d.themes) {
     const btn = hlEl("button", item.id === hlState.themeId ? "hl-pop-item active" : "hl-pop-item");
     btn.type = "button";
@@ -645,10 +529,10 @@ function hlRenderPopover() {
   }
 }
 
-/* ---------- ③ 选择方法:手风琴大类 + 方法按钮 + 教材链接 + 说明卡 + 运行按钮 ---------- */
+/* ---------- ③ 选择方法:手风琴大类 + 方法按钮 + 教材链接 + 运行按钮 ---------- */
 
 function hlRenderSide(d) {
-  const ref = d.method ? HL_BOOK_REFS[d.method.key] : null;
+  const ref = d.method ? HL_REFS.methods[d.method.key] : null;
   /* 教材链接是常驻元素:每次渲染先摘下来,再挂到所选方法所属小分类的末尾。 */
   hlRefs.paperLink.remove();
   for (const cat of hlRefs.cats) {
@@ -667,9 +551,9 @@ function hlRenderSide(d) {
       : null;
     const collapsedSel = Boolean(selectedGroup) && hlState.catOpen !== item.id;
     details.classList.toggle("has-selection", Boolean(selectedGroup));
-    cat.labelMain.textContent = collapsedSel ? `${item.nav} · ${hlDisplayName(d.method)}` : item.nav;
+    cat.labelMain.textContent = collapsedSel ? `${pageNav(item)} · ${hlDisplayName(d.method)}` : pageNav(item);
     cat.labelSub.hidden = !collapsedSel;
-    cat.labelSub.textContent = collapsedSel ? selectedGroup.title : "";
+    cat.labelSub.textContent = collapsedSel ? t(selectedGroup.titleKey) : "";
     count.hidden = collapsedSel;
 
     body.replaceChildren();
@@ -687,14 +571,14 @@ function hlRenderSide(d) {
         .map((key) => d.methods.find((entry) => entry.key === key))
         .filter(Boolean);
       if (groupMethods.length === 0) continue;
-      body.append(hlEl("p", "hl-subtitle", group.title));
+      body.append(hlEl("p", "hl-subtitle", t(group.titleKey)));
       const wrap = hlEl("div", "hl-option-group");
       for (const entry of groupMethods) {
         const available = d.methodAvailable(entry.key);
         const btn = hlEl("button", entry.key === hlState.methodKey ? "hl-option active" : "hl-option", hlDisplayName(entry));
         btn.type = "button";
         btn.disabled = !available;
-        btn.title = available ? entry.tag : "该回答的场景不演示此方法；生成或点选对应场景的回答后可用";
+        btn.title = available ? entry.tag : t("preset.method.unavailable");
         btn.addEventListener("click", () => {
           if (entry.key === hlState.methodKey) return;
           hlState.methodKey = entry.key;
@@ -716,23 +600,25 @@ function hlRenderSide(d) {
 
   /* 方法说明卡（链接已在上方挂入小分类末尾） */
   if (d.method && ref) {
-    hlRefs.paperLink.href = ref.anchor ? `${HL_CHAPTER6_SECTION_5}#${ref.anchor}` : HL_CHAPTER6_SECTION_5;
-    hlRefs.paperLink.title = ref.paper || "跳转到教材正文对应小节";
-    hlRefs.paperLink.textContent = `📄 教材 ${ref.secNum ? `${ref.secNum} ` : ""}${ref.label} ↗`;
+    hlRefs.paperLink.href = ref.anchor ? `${HL_REFS.base_url}#${ref.anchor}` : HL_REFS.base_url;
+    hlRefs.paperLink.title = ref.paper || t("preset.ref.fallback");
+    hlRefs.paperLink.textContent = tf("preset.ref.link", { section: refSection(ref) });
   }
 
   /* 运行按钮与引导提示 */
-  hlRefs.runBtn.textContent = hlState.running ? "计算中…" : d.page.group === "detection" ? "开始检测" : "开始缓解";
+  hlRefs.runBtn.textContent = hlState.running
+    ? t("preset.run.busy")
+    : d.page.group === "detection" ? t("preset.run.detect") : t("preset.run.mitigate");
   hlRefs.runBtn.disabled = !d.method || !d.target || d.busy || (d.needsSamples && !d.sampled);
   hlRefs.runHint.textContent = !d.target
-    ? "先在左侧发送提示词，再选择方法运行。"
+    ? t("preset.hint.no_target")
     : d.needsSamples && !d.sampled
-      ? "该方法需要独立采样：先在「参数设置」里点击「抽样」，再开始检测。"
+      ? t("preset.hint.need_sampling")
       : hlState.targetId && hlState.methodKey && !d.method
-        ? "所选方法不适用于该回答的场景；生成对应场景的回答后即可运行。"
+        ? t("preset.hint.method_unavailable")
         : hlState.targetId
-          ? `将检测/缓解你选中的第 ${d.targetIndex} 轮回答；再次点击该气泡取消，恢复为检测最新。`
-          : `默认将检测/缓解最新一次回答（第 ${hlState.records.length} 轮）；点击任意回答气泡可改选。`;
+          ? tf("preset.hint.picked", { n: d.targetIndex })
+          : tf("preset.hint.latest", { n: hlState.records.length });
 }
 
 /* ---------- ④ 参数设置(需采样的方法先抽样) ---------- */
@@ -742,11 +628,12 @@ function hlRenderParams(d) {
   hlRefs.paramsBody.replaceChildren();
   if (empty) {
     // 未选方法时留空（解锁引导在「开始检测」下方），有方法但无需参数时给一行说明
-    if (d.method) hlRefs.paramsBody.append(hlEl("p", "hl-hint", "该方法无需额外参数（预置演示，参数固定不可调）。"));
+    if (d.method) hlRefs.paramsBody.append(hlEl("p", "hl-hint", t("preset.params.none")));
     return;
   }
   const wrap = hlEl("div", "hl-sampling");
-  const field = hlEl("label", "hl-field", "样本数 ");
+  const field = hlEl("label", "hl-field");
+  field.append(document.createTextNode(`${t("preset.params.sample_count")} `));
   const num = hlEl("input");
   num.type = "number";
   num.min = "2";
@@ -757,12 +644,12 @@ function hlRenderParams(d) {
     hlRenderSamples(hlDerived());
   });
   field.append(num);
-  const sampleBtn = hlEl("button", "hl-run", hlState.sampling ? "抽样中…" : "抽样");
+  const sampleBtn = hlEl("button", "hl-run", hlState.sampling ? t("preset.sampling.busy") : t("btn.sample"));
   sampleBtn.type = "button";
   sampleBtn.disabled = d.busy || hlState.sampling;
   sampleBtn.addEventListener("click", () => void hlSampleAnswers());
   wrap.append(field, sampleBtn);
-  if (d.sampled) wrap.append(hlEl("p", "hl-hint", "已抽样，独立回答见下方「输出结果」。"));
+  if (d.sampled) wrap.append(hlEl("p", "hl-hint", t("preset.sampling.done")));
   hlRefs.paramsBody.append(wrap);
 }
 
@@ -776,7 +663,7 @@ function hlRenderSamples(d) {
   if (!show) return;
   d.samples.slice(0, hlState.sampleCount).forEach((text, index) => {
     const item = hlEl("p", "hl-sample-item");
-    item.append(hlEl("b", null, `样本 ${index + 1}`), document.createTextNode(text));
+    item.append(hlEl("b", null, tf("preset.sample.label", { n: index + 1 })), document.createTextNode(text));
     hlRefs.sampleList.append(item);
   });
 }
@@ -785,10 +672,13 @@ function hlRenderSamples(d) {
 
 function hlRenderResult(d) {
   const { boxResult, runError, resultTabs, resultBody, coloringToggle } = hlRefs;
+  void boxResult;
   runError.hidden = !hlState.runError;
   runError.textContent = hlState.runError ?? "";
   coloringToggle.hidden = !d.activeResult;
-  coloringToggle.textContent = `着色 ${hlState.coloring ? "开" : "关"}`;
+  coloringToggle.textContent = tf("preset.coloring", {
+    state: hlState.coloring ? t("preset.coloring.on") : t("preset.coloring.off"),
+  });
   coloringToggle.setAttribute("aria-pressed", String(hlState.coloring));
 
   resultTabs.replaceChildren();
@@ -808,13 +698,7 @@ function hlRenderResult(d) {
     resultBody.append(hlRenderAnalysis(d.activeResult, d.page));
   } else {
     resultBody.append(
-      hlEl(
-        "p",
-        "hl-result-empty",
-        d.target
-          ? "对当前回答运行方法后，检测结果展示在这里；不同方法的结果都会保留，可在上方标签间切换。"
-          : "选择方法并运行后，检测结果展示在这里。",
-      ),
+      hlEl("p", "hl-result-empty", d.target ? t("preset.result.empty_target") : t("preset.result.empty")),
     );
   }
 }
@@ -829,7 +713,7 @@ function hlRenderAnalysis(result, page) {
   const headLeft = hlEl("div");
   headLeft.append(hlEl("h4", null, payload.prompt));
   const chips = hlEl("div", "hl-sample-chips");
-  chips.append(hlEl("span", "hl-chip", page.nav), hlEl("span", "hl-chip accent", result.title));
+  chips.append(hlEl("span", "hl-chip", pageNav(page)), hlEl("span", "hl-chip accent", result.title));
   head.append(headLeft, chips);
   body.append(head);
 
@@ -844,7 +728,7 @@ function hlRenderAnalysis(result, page) {
   }
 
   if (payload.viz.length > 0) {
-    body.append(hlEl("p", "hl-label", page.group === "detection" ? "检测过程" : "缓解机制"));
+    body.append(hlEl("p", "hl-label", page.group === "detection" ? t("preset.viz.detect") : t("preset.viz.mitigate")));
   }
   payload.viz.forEach((block, index) => {
     body.append(hlRenderVizBlock(block, `${block.type}-${index}`));
@@ -856,7 +740,7 @@ function hlRenderAnalysis(result, page) {
     const notice = hlEl("div", "hl-notice");
     notice.append(hlEl("span", "hl-notice-mark", "i"));
     const text = hlEl("div");
-    text.append(hlEl("strong", null, "结果说明"), hlEl("p", null, payload.warnings.join(" ")));
+    text.append(hlEl("strong", null, t("preset.notice")), hlEl("p", null, payload.warnings.join(" ")));
     notice.append(text);
     body.append(notice);
   }
@@ -891,7 +775,7 @@ function hlRenderLegend(marks) {
 function hlRenderOutputCompare(compare, marks) {
   const block = hlEl("div", "hl-block");
   const head = hlEl("div", "hl-block-head");
-  head.append(hlEl("p", "hl-block-title", "输出对照 · 词元标注"));
+  head.append(hlEl("p", "hl-block-title", t("preset.block.output_compare")));
   block.append(head);
   const grid = hlEl("div", "hl-out-compare");
   const rows = [
@@ -912,7 +796,7 @@ function hlRenderOutputCompare(compare, marks) {
 function hlRenderTokenMarksBlock(marks) {
   const block = hlEl("div", "hl-block");
   const head = hlEl("div", "hl-block-head");
-  head.append(hlEl("p", "hl-block-title", "词元级标注"));
+  head.append(hlEl("p", "hl-block-title", t("preset.block.token_marks")));
   block.append(head, hlRenderTokenLine(marks, hlState.coloring), hlRenderLegend(marks));
   return block;
 }
@@ -921,7 +805,7 @@ function hlRenderTokenMarksBlock(marks) {
 
 function hlRenderCompareCards(compare, single) {
   const block = hlEl("div", "hl-block");
-  block.append(hlEl("p", "hl-block-title", single ? "检测结论" : "对照结论"));
+  block.append(hlEl("p", "hl-block-title", t(single ? "preset.block.detect_verdict" : "preset.block.compare_verdict")));
   const grid = hlEl("div", "hl-compare");
   compare.cards.forEach((card) => {
     const article = hlEl("article", `hl-card tone-${card.tone}${card.active ? " active" : ""}`);
@@ -930,13 +814,15 @@ function hlRenderCompareCards(compare, single) {
     article.append(headRow);
     if (card.risk !== undefined) {
       article.append(
-        hlEl("p", "hl-card-risk", `risk ${hlPercent(card.risk)} · 置信 ${hlPercent(card.confidence ?? 1 - card.risk)}`),
+        hlEl("p", "hl-card-risk", tf("preset.card.risk", {
+          risk: hlPercent(card.risk), confidence: hlPercent(card.confidence ?? 1 - card.risk),
+        })),
       );
     }
     article.append(hlEl("p", "hl-card-text", card.text));
     if (card.reference) {
       const ref = hlEl("p", "hl-card-reference", card.reference);
-      ref.prepend(hlEl("span", "hl-reference-label", "正确答案"));
+      ref.prepend(hlEl("span", "hl-reference-label", t("preset.card.reference")));
       article.append(ref);
     }
     if (card.formula) article.append(hlEl("p", "hl-card-formula", card.formula));
@@ -959,13 +845,13 @@ function hlRenderCompareCards(compare, single) {
 
 function hlRenderScoreTable(rows) {
   const block = hlEl("div", "hl-block");
-  block.append(hlEl("p", "hl-block-title", "指标明细"));
+  block.append(hlEl("p", "hl-block-title", t("preset.block.scores")));
   const wrap = hlEl("div", "hl-scores");
   rows.forEach((row) => {
     const item = hlEl("div", "hl-score-row");
     const name = hlEl("div", "hl-score-name");
     name.append(hlEl("span", null, row.method), hlEl("small", null, `${row.level} · ${row.signal_type}`));
-    item.append(name, hlRenderScoreMeter("risk", "风险", row.risk), hlRenderScoreMeter("confidence", "置信", row.score));
+    item.append(name, hlRenderScoreMeter("risk", t("preset.score.risk"), row.risk), hlRenderScoreMeter("confidence", t("preset.score.confidence"), row.score));
     wrap.append(item);
   });
   block.append(wrap);
@@ -1071,7 +957,7 @@ function hlRenderCurve(block) {
     label.setAttribute("y", String(height - 1));
     label.setAttribute("textAnchor", "middle");
     label.setAttribute("class", "hl-svg-label");
-    label.textContent = item.label.replace("浅层 ", "");
+    label.textContent = item.label;
     svg.append(label);
   });
   holder.append(svg);
@@ -1089,16 +975,18 @@ function hlRenderTable(block) {
   for (const column of columns) headRow.append(hlEl("th", null, column));
   thead.append(headRow);
   const tbody = hlEl("tbody");
+  /* 状态列的判定与高亮关键词来自内容包 ui.json:数据里的状态文字随语言变化。 */
+  const keywords = HL_UI.status_keywords;
   const statusClass = (text) => {
-    if (text.includes("选中")) return "hl-st-ok";
-    if (text.includes("剪除") || text.includes("抑制") || text.includes("过冲")) return "hl-st-mask";
-    if (text.includes("基线") || text.includes("不足")) return "hl-st-base";
+    if (keywords.ok.some((word) => text.includes(word))) return "hl-st-ok";
+    if (keywords.mask.some((word) => text.includes(word))) return "hl-st-mask";
+    if (keywords.base.some((word) => text.includes(word))) return "hl-st-base";
     return "";
   };
   rows.forEach((row) => {
     const tr = hlEl("tr");
     row.forEach((cell, cellIndex) => {
-      const isStatus = cellIndex === row.length - 1 || columns[cellIndex] === "状态" || columns[cellIndex] === "评价";
+      const isStatus = cellIndex === row.length - 1 || HL_UI.status_columns.includes(columns[cellIndex]);
       tr.append(hlEl("td", isStatus ? statusClass(String(cell)) : undefined, String(cell)));
     });
     tbody.append(tr);
@@ -1115,7 +1003,7 @@ function hlRenderClusters(block) {
     const headRow = hlEl("div", "hl-cardrow-head");
     headRow.append(
       hlEl("span", null, cluster.label),
-      hlEl("span", "hl-cluster-prob", `${hlPercent(cluster.probability)} · ${cluster.members.length} 票`),
+      hlEl("span", "hl-cluster-prob", tf("preset.cluster.votes", { probability: hlPercent(cluster.probability), n: cluster.members.length })),
     );
     const track = hlEl("span", "hl-bar-track");
     const fill = hlEl("b", cluster.probability < 0.4 ? "hl-bar-fill warn" : "hl-bar-fill");
@@ -1139,11 +1027,16 @@ function hlRenderClaims(block) {
     const headRow = hlEl("div", "hl-cardrow-head");
     headRow.append(
       hlEl("span", null, row.claim),
-      hlEl("span", "hl-claim-label", block.labels?.[row.label] ?? HL_CLAIM_LABELS[row.label] ?? row.label),
+      hlEl("span", "hl-claim-label", claimLabel(block, row.label)),
     );
     claim.append(headRow);
-    claim.append(hlEl("p", "hl-claim-evidence", `证据《${row.evidence_title ?? "（无匹配证据）"}》: ${row.evidence_snippet || "无"}`));
-    claim.append(hlEl("p", "hl-claim-values", `蕴含 ${hlPercent(row.entailment)} · 矛盾 ${hlPercent(row.contradiction)}`));
+    claim.append(hlEl("p", "hl-claim-evidence", tf("preset.claim.evidence", {
+      title: row.evidence_title ?? t("preset.claim.no_evidence"),
+      snippet: row.evidence_snippet || t("preset.claim.none"),
+    })));
+    claim.append(hlEl("p", "hl-claim-values", tf("preset.claim.values", {
+      entailment: hlPercent(row.entailment), contradiction: hlPercent(row.contradiction),
+    })));
     wrap.append(claim);
   });
   return wrap;
@@ -1158,8 +1051,8 @@ function hlRenderQaChain(block) {
       stageEl.append(hlEl("p", "hl-block-title", stage.title));
       if (stage.content) stageEl.append(hlEl("p", "hl-qa-content", stage.content));
       (stage.questions ?? []).forEach((item) => {
-        stageEl.append(hlEl("p", "hl-qa-q", `问: ${item.question}`));
-        stageEl.append(hlEl("p", "hl-qa-a", `答: ${item.answer}`));
+        stageEl.append(hlEl("p", "hl-qa-q", tf("preset.qa.q", { question: item.question })));
+        stageEl.append(hlEl("p", "hl-qa-a", tf("preset.qa.a", { answer: item.answer })));
       });
       wrap.append(stageEl);
     }
@@ -1168,11 +1061,11 @@ function hlRenderQaChain(block) {
   const grid = hlEl("div", "hl-cards-grid");
   (block.questions ?? []).forEach((item) => {
     const card = hlEl("article", "hl-qa-item");
-    card.append(hlEl("p", "hl-qa-q", `问: ${item.question}`));
-    card.append(hlEl("p", "hl-qa-a", `独立回答: ${item.answer}`));
-    card.append(hlEl("span", item.conflict ? "hl-qa-badge bad" : "hl-qa-badge ok", item.conflict ? "与草稿矛盾" : "无明显矛盾"));
+    card.append(hlEl("p", "hl-qa-q", tf("preset.qa.q", { question: item.question })));
+    card.append(hlEl("p", "hl-qa-a", tf("preset.qa.independent", { answer: item.answer })));
+    card.append(hlEl("span", item.conflict ? "hl-qa-badge bad" : "hl-qa-badge ok", item.conflict ? t("preset.qa.conflict") : t("preset.qa.no_conflict")));
     if (item.contradiction !== undefined) {
-      card.append(hlEl("p", "hl-claim-values", `NLI 矛盾 ${hlPercent(item.contradiction)}`));
+      card.append(hlEl("p", "hl-claim-values", tf("preset.qa.nli_contradiction", { value: hlPercent(item.contradiction) })));
     }
     grid.append(card);
   });
@@ -1187,7 +1080,7 @@ function hlRenderMatrix(block) {
   const thead = hlEl("thead");
   const headRow = hlEl("tr");
   const corner = hlEl("th");
-  corner.setAttribute("aria-label", "空");
+  corner.setAttribute("aria-label", t("preset.matrix.corner"));
   headRow.append(corner);
   for (const label of block.col_labels ?? []) headRow.append(hlEl("th", null, label));
   thead.append(headRow);
@@ -1213,17 +1106,24 @@ function hlRenderUnitCards(block) {
   (block.units ?? []).forEach((unit) => {
     const card = hlEl("article", "hl-unit");
     const headRow = hlEl("div", "hl-cardrow-head");
-    headRow.append(hlEl("p", "hl-unit-text", unit.text), hlEl("span", "hl-unit-risk", `${hlPercent(unit.risk)} 风险`));
+    headRow.append(hlEl("p", "hl-unit-text", unit.text), hlEl("span", "hl-unit-risk", tf("preset.unit.risk", { value: hlPercent(unit.risk) })));
     card.append(headRow);
-    card.append(hlEl("p", "hl-unit-values", `NLI 蕴含 ${hlPercent(unit.mean_entailment)} · 矛盾 ${hlPercent(unit.mean_contradiction)}`));
+    card.append(hlEl("p", "hl-unit-values", tf("preset.unit.values", {
+      entailment: hlPercent(unit.mean_entailment), contradiction: hlPercent(unit.mean_contradiction),
+    })));
     const details = hlEl("details", "hl-unit-details");
-    details.append(hlEl("summary", null, "查看逐采样判定"));
+    details.append(hlEl("summary", null, t("preset.unit.details")));
     for (const comparison of unit.comparisons) {
       details.append(
         hlEl(
           "div",
           "hl-detail-line",
-          `采样 ${comparison.sample_index + 1}:蕴含 ${hlPercent(comparison.entailment)} · 矛盾 ${hlPercent(comparison.contradiction)} · 中性 ${hlPercent(comparison.neutral)}`,
+          tf("preset.unit.comparison", {
+            n: comparison.sample_index + 1,
+            entailment: hlPercent(comparison.entailment),
+            contradiction: hlPercent(comparison.contradiction),
+            neutral: hlPercent(comparison.neutral),
+          }),
         ),
       );
     }
@@ -1244,7 +1144,7 @@ function hlRenderHeadGrid(block) {
       const value = Number(block.values?.[layer]?.[head] ?? 0);
       const cell = hlEl("div", selected.has(`${layer}-${head}`) ? "hl-head-cell selected" : "hl-head-cell", (value * 100).toFixed(0));
       cell.style.backgroundColor = `rgba(var(--hl-heat), ${Math.max(0.05, (value - 0.45) * 1.6)})`;
-      cell.title = `L${layer} · H${head} · 准确率 ${hlPercent(value)}`;
+      cell.title = tf("preset.head.tooltip", { layer, head, value: hlPercent(value) });
       grid.append(cell);
     }
   }
@@ -1283,7 +1183,7 @@ function hlRenderSampleBadges(block) {
     card.style.display = "grid";
     card.style.gap = "6px";
     const headRow = hlEl("div", "hl-cardrow-head");
-    headRow.append(hlEl("span", null, item.label), hlEl("span", "hl-badge-verdict", item.matched ? "✓ 一致" : "✗ 不一致"));
+    headRow.append(hlEl("span", null, item.label), hlEl("span", "hl-badge-verdict", item.matched ? t("preset.badge.match") : t("preset.badge.mismatch")));
     const text = hlEl("p", null, item.text);
     text.style.margin = "0";
     card.append(headRow, text);
@@ -1365,7 +1265,7 @@ async function hlRunMethod() {
     if (hlState.runToken !== token) return;
     const payload = hlState.data.results[`${d.method.key}|${d.target.themeId}`];
     if (!payload) {
-      throw new Error(`缺少预置结果:${hlDisplayName(d.method)} 未在该回答的场景(${d.target.themeId})下预计算;请切换到对应场景或页签再试。`);
+      throw new Error(tf("preset.err.missing", { method: hlDisplayName(d.method), theme: d.target.themeId }));
     }
     const existing = (hlState.resultsByRecord[d.target.id] ?? []).findIndex((item) => item.methodKey === d.method.key);
     const prevLen = (hlState.resultsByRecord[d.target.id] ?? []).length;
@@ -1374,7 +1274,7 @@ async function hlRunMethod() {
       themeId: d.target.themeId,
       methodKey: d.method.key,
       pageId: d.page.id,
-      title: `${d.page.nav} · ${hlDisplayName(d.method)}`,
+      title: `${pageNav(d.page)} · ${hlDisplayName(d.method)}`,
     };
     const list = hlState.resultsByRecord[d.target.id] ?? [];
     hlState.resultsByRecord[d.target.id] =
@@ -1398,18 +1298,27 @@ async function hlRunMethod() {
   }
 }
 
-/* ---------- 启动:建骨架 → 拉取教材 Demo 数据 → 渲染 ---------- */
+/* ---------- 启动:建骨架 → 拉取内容包 → 渲染 ---------- */
 
 (async function hlBoot() {
   const root = document.getElementById("preset-app");
   if (!root) return;
   hlBuildShell(root);
+  const [ui, refs] = await Promise.all([
+    hlFetchJson(contentUrl("ui.json"), HL_UI),
+    hlFetchJson(contentUrl("references.json"), { base_url: "", methods: {} }),
+  ]);
+  HL_UI = ui;
+  HL_REFS = refs;
   try {
-    const response = await fetch(HL_DATA_URL);
+    const response = await fetch(contentUrl("demo.json"));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     hlState.data = await response.json();
   } catch (error) {
-    hlState.loadError = `演示数据加载失败:${error instanceof Error ? error.message : String(error)}`;
+    // 404 = 内容包清单声明本语言暂无回放数据;其余按加载失败提示
+    hlState.loadError = error instanceof Error && error.message === "HTTP 404"
+      ? t("preset.demo_missing")
+      : tf("preset.load_failed", { message: error instanceof Error ? error.message : String(error) });
   }
   hlRenderAll();
 })();

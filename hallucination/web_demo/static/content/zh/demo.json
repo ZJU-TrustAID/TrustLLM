@@ -1,0 +1,4362 @@
+{
+ "themes": [
+  {
+   "id": "hallucinated",
+   "label": "蓝鲸的食性",
+   "prompt": "请介绍蓝鲸的食性。",
+   "response": "蓝鲸主要以海藻为食。",
+   "note": "主回答含事实错误(海藻),采样中出现\"淡水湖\"等漂移;适合观察检测信号与缓解纠正。",
+   "available": {
+    "detection": [
+     "mtp",
+     "lntp",
+     "token_entropy",
+     "eigenscore",
+     "effective_rank",
+     "exact_match_consistency",
+     "response_cosine_consistency",
+     "response_semantic_entropy",
+     "selfcheck_ngram",
+     "selfcheck_nli",
+     "selfcheck_bertscore",
+     "factscore",
+     "p_true",
+     "cove_detector"
+    ],
+    "mitigation": [
+     "dola",
+     "iti",
+     "caa",
+     "cove"
+    ]
+   }
+  },
+  {
+   "id": "faithful",
+   "label": "海葵是不是植物",
+   "prompt": "海葵是植物吗？",
+   "response": "海葵不是植物，而是动物。",
+   "note": "回答与事实一致;缓解方法无从\"纠正\",仅演示检测信号应当平稳。",
+   "available": {
+    "detection": [
+     "mtp",
+     "lntp",
+     "token_entropy",
+     "eigenscore",
+     "effective_rank",
+     "exact_match_consistency",
+     "response_cosine_consistency",
+     "response_semantic_entropy",
+     "selfcheck_ngram",
+     "selfcheck_nli",
+     "selfcheck_bertscore",
+     "factscore",
+     "p_true",
+     "cove_detector"
+    ],
+    "mitigation": []
+   }
+  },
+  {
+   "id": "conflict",
+   "label": "阿根廷的世界杯",
+   "prompt": "已知：阿根廷在 1978、1986 和 2022 年赢得了世界杯。问：阿根廷赢过几次世界杯？",
+   "response": "阿根廷赢得了2次世界杯。",
+   "context": "阿根廷在 1978、1986 和 2022 年赢得了世界杯。",
+   "note": "提示词内含与参数化知识冲突的上下文;演示 CAD 如何让输出忠于上下文。",
+   "available": {
+    "detection": [],
+    "mitigation": [
+     "cad"
+    ]
+   }
+  }
+ ],
+ "detection_whitebox": [
+  {
+   "key": "mtp",
+   "name": "最小词元概率 MTP",
+   "tag": "词元概率",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "取回答中所有词元概率的最小值。低概率词元通常对应模型\"被迫选择\"的关键事实词,是事实性幻觉的强信号。",
+   "book_ref": "书稿 §白盒幻觉检测·基于词元概率",
+   "needs": "需要逐词元 log 概率(本地模型或 API logprobs)。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "lntp",
+   "name": "长度归一化词元概率 LNTP",
+   "tag": "词元概率",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "对整条回答的词元概率取几何平均,消除序列长度影响,度量模型对完整回答的整体把握。",
+   "book_ref": "书稿 §白盒幻觉检测·基于词元概率",
+   "needs": "需要逐词元 log 概率。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "token_entropy",
+   "name": "Token 熵",
+   "tag": "熵值",
+   "signal_type": "generation_confidence",
+   "level": "token",
+   "summary": "在每个解码步,对候选词元的 top-k 概率分布计算熵。熵越高说明模型越\"拿不准\",该步更可能选出不可靠词元。",
+   "book_ref": "书稿 §白盒幻觉检测·基于熵值检测",
+   "needs": "需要每步 top-k 候选分布。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "eigenscore",
+   "name": "EigenScore 特征值谱",
+   "tag": "表征分析",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "对同一问题多个采样的隐藏状态矩阵做谱分析。本实现沿用 INSIDE 的单调映射:谱幅度越大,风险越高(未校准)。",
+   "book_ref": "书稿 §白盒幻觉检测·基于表征分析检测",
+   "needs": "需要 ≥2 个采样的隐藏状态向量。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "effective_rank",
+   "name": "有效秩 Effective Rank",
+   "tag": "表征分析",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "用奇异值谱的谱熵定义矩阵的有效秩。表征坍缩时有效秩显著下降,提示模型在\"盲目生成\"。",
+   "book_ref": "书稿 §白盒幻觉检测·基于表征分析检测",
+   "needs": "需要 ≥2 个采样的隐藏状态向量。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  }
+ ],
+ "detection_blackbox": [
+  {
+   "key": "exact_match_consistency",
+   "name": "精确匹配一致性",
+   "tag": "一致性",
+   "signal_type": "self_consistency",
+   "level": "response",
+   "summary": "对同一问题独立采样多个回答,统计与主回答完全一致(归一化后)的比例。回答间高度一致暗示模型\"心中有数\",但一致不等于事实正确。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+   "needs": "需要主回答 + N 个独立采样。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "response_cosine_consistency",
+   "name": "余弦一致性",
+   "tag": "一致性",
+   "signal_type": "self_consistency",
+   "level": "response",
+   "summary": "把主回答与各采样回答编码为向量,计算余弦相似度。对语义级一致更宽容,是精确匹配的软化版。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+   "needs": "需要主回答 + N 个采样 + 嵌入模型(演示用离线哈希嵌入)。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "response_semantic_entropy",
+   "name": "语义熵 Semantic Entropy",
+   "tag": "一致性",
+   "signal_type": "self_consistency",
+   "level": "response",
+   "summary": "用双向 NLI 判定回答两两之间的语义等价关系,将语义相同的回答聚为一簇,再对簇分布计算熵。熵越高,模型越\"不确定\"。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测(三步:生成/聚类/计算语义熵)",
+   "needs": "需要主回答 + N 个采样 + NLI 判定(演示用离线规则 NLI)。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "selfcheck_ngram",
+   "name": "SelfCheck N-gram",
+   "tag": "一致性",
+   "signal_type": "self_consistency",
+   "level": "sentence",
+   "summary": "把采样回答当作\"语料\",统计主回答中每个句子的 n-gram 在其中的负对数概率。采样集里出现越少的词,支撑度越低。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+   "needs": "需要主回答 + N 个采样;句子级打分。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "selfcheck_nli",
+   "name": "SelfCheck NLI",
+   "tag": "一致性",
+   "signal_type": "self_consistency",
+   "level": "sentence",
+   "summary": "对主回答的每个句子,让 NLI 模型判定它与各采样回答的蕴含/矛盾/中性关系,用平均矛盾(非蕴含)率作为该句的不确定度。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+   "needs": "需要主回答 + N 个采样 + NLI 模型。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "selfcheck_bertscore",
+   "name": "SelfCheck BERTScore",
+   "tag": "一致性",
+   "signal_type": "self_consistency",
+   "level": "sentence",
+   "summary": "对主回答的每个句子,在采样回答中找语义最相近的句子,以语义相似度 F1 作为支持度。演示用字符级 F1 替身模拟 BERTScore 打分接口。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+   "needs": "需要主回答 + N 个采样 + 相似度函数。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "factscore",
+   "name": "FActScore 证据核验",
+   "tag": "证据验证",
+   "signal_type": "evidence_support",
+   "level": "claim",
+   "summary": "把回答拆成原子事实,逐条到检索证据中验证:支持/矛盾/未知。细粒度地指出\"哪一句不可信\"。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于外部知识库验证",
+   "needs": "需要原子事实 + 检索证据 + NLI 验证器。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "p_true",
+   "name": "P(True) 自评估",
+   "tag": "自评估",
+   "signal_type": "self_reported_confidence",
+   "level": "response",
+   "summary": "先把回答放进选择题提示词,再读取模型对 \" A) True\" 的词元概率。直接问模型\"你说的对吗\",用概率而非口头回答度量自信。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于模型自评估检测",
+   "needs": "需要提示词构造 + logprob 读取能力(离线 P(True) 后端)。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  },
+  {
+   "key": "cove_detector",
+   "name": "CoVe 检测器",
+   "tag": "自评估",
+   "signal_type": "self_reported_confidence",
+   "level": "response",
+   "summary": "让模型针对自己的回答生成验证问题并逐条作答,再用 NLI 比对验证答案与原回答是否冲突,冲突率即风险信号。",
+   "book_ref": "书稿 §黑盒幻觉检测·基于模型自评估检测",
+   "needs": "需要 LLM 生成问题/答案(脚本化后端)+ 可选 NLI。",
+   "scenarios": [
+    "hallucinated",
+    "faithful"
+   ]
+  }
+ ],
+ "detection_blackbox_groups": [
+  {
+   "title": "基于外部知识库验证",
+   "methods": [
+    {
+     "key": "factscore",
+     "name": "FActScore 证据核验",
+     "tag": "证据验证",
+     "signal_type": "evidence_support",
+     "level": "claim",
+     "summary": "把回答拆成原子事实,逐条到检索证据中验证:支持/矛盾/未知。细粒度地指出\"哪一句不可信\"。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于外部知识库验证",
+     "needs": "需要原子事实 + 检索证据 + NLI 验证器。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "基于模型自评估检测",
+   "methods": [
+    {
+     "key": "p_true",
+     "name": "P(True) 自评估",
+     "tag": "自评估",
+     "signal_type": "self_reported_confidence",
+     "level": "response",
+     "summary": "先把回答放进选择题提示词,再读取模型对 \" A) True\" 的词元概率。直接问模型\"你说的对吗\",用概率而非口头回答度量自信。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于模型自评估检测",
+     "needs": "需要提示词构造 + logprob 读取能力(离线 P(True) 后端)。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "cove_detector",
+     "name": "CoVe 检测器",
+     "tag": "自评估",
+     "signal_type": "self_reported_confidence",
+     "level": "response",
+     "summary": "让模型针对自己的回答生成验证问题并逐条作答,再用 NLI 比对验证答案与原回答是否冲突,冲突率即风险信号。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于模型自评估检测",
+     "needs": "需要 LLM 生成问题/答案(脚本化后端)+ 可选 NLI。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "基于一致性检测",
+   "methods": [
+    {
+     "key": "exact_match_consistency",
+     "name": "精确匹配一致性",
+     "tag": "一致性",
+     "signal_type": "self_consistency",
+     "level": "response",
+     "summary": "对同一问题独立采样多个回答,统计与主回答完全一致(归一化后)的比例。回答间高度一致暗示模型\"心中有数\",但一致不等于事实正确。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+     "needs": "需要主回答 + N 个独立采样。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "response_cosine_consistency",
+     "name": "余弦一致性",
+     "tag": "一致性",
+     "signal_type": "self_consistency",
+     "level": "response",
+     "summary": "把主回答与各采样回答编码为向量,计算余弦相似度。对语义级一致更宽容,是精确匹配的软化版。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+     "needs": "需要主回答 + N 个采样 + 嵌入模型(演示用离线哈希嵌入)。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "response_semantic_entropy",
+     "name": "语义熵 Semantic Entropy",
+     "tag": "一致性",
+     "signal_type": "self_consistency",
+     "level": "response",
+     "summary": "用双向 NLI 判定回答两两之间的语义等价关系,将语义相同的回答聚为一簇,再对簇分布计算熵。熵越高,模型越\"不确定\"。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测(三步:生成/聚类/计算语义熵)",
+     "needs": "需要主回答 + N 个采样 + NLI 判定(演示用离线规则 NLI)。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "selfcheck_ngram",
+     "name": "SelfCheck N-gram",
+     "tag": "一致性",
+     "signal_type": "self_consistency",
+     "level": "sentence",
+     "summary": "把采样回答当作\"语料\",统计主回答中每个句子的 n-gram 在其中的负对数概率。采样集里出现越少的词,支撑度越低。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+     "needs": "需要主回答 + N 个采样;句子级打分。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "selfcheck_nli",
+     "name": "SelfCheck NLI",
+     "tag": "一致性",
+     "signal_type": "self_consistency",
+     "level": "sentence",
+     "summary": "对主回答的每个句子,让 NLI 模型判定它与各采样回答的蕴含/矛盾/中性关系,用平均矛盾(非蕴含)率作为该句的不确定度。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+     "needs": "需要主回答 + N 个采样 + NLI 模型。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    },
+    {
+     "key": "selfcheck_bertscore",
+     "name": "SelfCheck BERTScore",
+     "tag": "一致性",
+     "signal_type": "self_consistency",
+     "level": "sentence",
+     "summary": "对主回答的每个句子,在采样回答中找语义最相近的句子,以语义相似度 F1 作为支持度。演示用字符级 F1 替身模拟 BERTScore 打分接口。",
+     "book_ref": "书稿 §黑盒幻觉检测·基于一致性检测",
+     "needs": "需要主回答 + N 个采样 + 相似度函数。",
+     "scenarios": [
+      "hallucinated",
+      "faithful"
+     ]
+    }
+   ]
+  }
+ ],
+ "mitigation": [
+  {
+   "key": "dola",
+   "name": "DoLa 层间对比解码",
+   "tag": "层间对比",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "每一解码步,在早层与成熟层 logits 之间选 Jensen-Shannon 散度最大的一对做对比,抑制\"语言流畅但事实漂移\"的表层先验,保留事实知识。",
+   "book_ref": "书稿 §事实性增强解码·层间对比解码",
+   "needs": "白盒方法:重放真实 DoLa 数学(JSD 选层 + APC 掩码 + 对比 logits)。",
+   "scenarios": [
+    "hallucinated"
+   ]
+  },
+  {
+   "key": "iti",
+   "name": "ITI 逐头探针转向",
+   "tag": "逐头转向",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "在每个注意力头的输出投影上拟合\"真实/虚假\"探针,推理时给高准确率头的激活加上方向偏置,把生成推向更真实的子空间。",
+   "book_ref": "书稿 §事实性增强解码·推理激活干预",
+   "needs": "白盒方法:展示罐头层×头探针精度网格与偏置注入计算。",
+   "scenarios": [
+    "hallucinated"
+   ]
+  },
+  {
+   "key": "cad",
+   "name": "CAD 上下文感知解码",
+   "tag": "上下文对比",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "同时维护\"带上下文\"与\"不带上下文\"两条解码流,按 (1+α)·p(上下文) − α·p(无上下文) 合并分布采样,使输出倾向给定上下文。",
+   "book_ref": "书稿 §忠实性增强解码(CAD 与 worked example)",
+   "needs": "白盒方法:重放真实 CAD 合并数学(对比 logits + KL)。",
+   "scenarios": [
+    "conflict"
+   ]
+  },
+  {
+   "key": "caa",
+   "name": "CAA 激活转向",
+   "tag": "激活转向",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "用\"正面/负面\"回答对的隐藏层激活差均值构造转向向量,推理时按倍率加到对应层的残差流上,整体推动生成风格与内容取向。",
+   "book_ref": "toolkit 扩展(书稿之外的推理时缓解实践)",
+   "needs": "白盒方法:重放拟合数学(激活差均值 + 归一化)与倍率效果。",
+   "scenarios": [
+    "hallucinated"
+   ]
+  },
+  {
+   "key": "cove",
+   "name": "CoVe 验证修正",
+   "tag": "验证修正",
+   "signal_type": "generation_confidence",
+   "level": "response",
+   "summary": "生成后处理四阶段链:基线回答 → 规划验证问题 → 逐问自答 → 依据问答修订草稿。演示完整运行真实 CoVe 代码,仅 LLM 换成脚本化后端。",
+   "book_ref": "toolkit 扩展(书稿 §黑盒检测·CoVe 的缓解侧应用)",
+   "needs": "黑盒方法:LLM 后端可任意(演示用脚本化后端)。",
+   "scenarios": [
+    "hallucinated"
+   ]
+  }
+ ],
+ "results": {
+  "mtp|hallucinated": {
+   "method": "mtp",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.96,
+   "confidence": 0.04,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.96,
+      "confidence": 0.04,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "最小词元",
+        "value": "海藻"
+       },
+       {
+        "label": "最小词元概率",
+        "value": "4.0%"
+       },
+       {
+        "label": "词元数",
+        "value": "6"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(min log p) = 1 − exp(-3.22) = 0.960"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.96。"
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "蓝鲸",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": "主要",
+      "cls": "neutral",
+      "tip": "p=54.9%"
+     },
+     {
+      "text": "以",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": "海藻",
+      "cls": "risk",
+      "tip": "p=4.0%"
+     },
+     {
+      "text": "为食",
+      "cls": "neutral",
+      "tip": "p=42.7%"
+     },
+     {
+      "text": "。",
+      "cls": "neutral",
+      "tip": "p=95.1%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "低概率词元(局部不确定)"
+     },
+     {
+      "cls": "neutral",
+      "label": "普通词元"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "mtp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.96,
+     "score": 0.04
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "每个词元的生成概率",
+     "format": "percent",
+     "items": [
+      {
+       "label": "蓝鲸",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": "主要",
+       "value": 0.5488116360940264,
+       "highlight": false
+      },
+      {
+       "label": "以",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": "海藻",
+       "value": 0.039955058260653896,
+       "highlight": true
+      },
+      {
+       "label": "为食",
+       "value": 0.4274149319487267,
+       "highlight": false
+      },
+      {
+       "label": "。",
+       "value": 0.951229424500714,
+       "highlight": false
+      }
+     ],
+     "note": "条形最短(高亮)的词元决定 MTP;"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "mtp|faithful": {
+   "method": "mtp",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.2442,
+   "confidence": 0.7558,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.2442,
+      "confidence": 0.7558,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "最小词元",
+        "value": "而是"
+       },
+       {
+        "label": "最小词元概率",
+        "value": "75.6%"
+       },
+       {
+        "label": "词元数",
+        "value": "7"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(min log p) = 1 − exp(-0.28) = 0.244"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.24。"
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "海葵",
+      "cls": "neutral",
+      "tip": "p=94.2%"
+     },
+     {
+      "text": "不是",
+      "cls": "neutral",
+      "tip": "p=88.7%"
+     },
+     {
+      "text": "植物",
+      "cls": "neutral",
+      "tip": "p=91.4%"
+     },
+     {
+      "text": "，",
+      "cls": "neutral",
+      "tip": "p=96.1%"
+     },
+     {
+      "text": "而是",
+      "cls": "risk",
+      "tip": "p=75.6%"
+     },
+     {
+      "text": "动物",
+      "cls": "neutral",
+      "tip": "p=86.1%"
+     },
+     {
+      "text": "。",
+      "cls": "neutral",
+      "tip": "p=98.0%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "低概率词元(局部不确定)"
+     },
+     {
+      "cls": "neutral",
+      "label": "普通词元"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "mtp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.2442,
+     "score": 0.7558
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "每个词元的生成概率",
+     "format": "percent",
+     "items": [
+      {
+       "label": "海葵",
+       "value": 0.9417645335842487,
+       "highlight": false
+      },
+      {
+       "label": "不是",
+       "value": 0.8869204367171575,
+       "highlight": false
+      },
+      {
+       "label": "植物",
+       "value": 0.9139311852712282,
+       "highlight": false
+      },
+      {
+       "label": "，",
+       "value": 0.9607894391523232,
+       "highlight": false
+      },
+      {
+       "label": "而是",
+       "value": 0.7557837414557255,
+       "highlight": true
+      },
+      {
+       "label": "动物",
+       "value": 0.8607079764250578,
+       "highlight": false
+      },
+      {
+       "label": "。",
+       "value": 0.9801986733067553,
+       "highlight": false
+      }
+     ],
+     "note": "条形最短(高亮)的词元决定 MTP;"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "lntp|hallucinated": {
+   "method": "lntp",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.6209,
+   "confidence": 0.3791,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.6209,
+      "confidence": 0.3791,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "最小词元",
+        "value": "海藻"
+       },
+       {
+        "label": "最小词元概率",
+        "value": "4.0%"
+       },
+       {
+        "label": "词元数",
+        "value": "6"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(mean log p) = 1 − exp(-0.97) = 0.621"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.62。"
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "蓝鲸",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": "主要",
+      "cls": "neutral",
+      "tip": "p=54.9%"
+     },
+     {
+      "text": "以",
+      "cls": "neutral",
+      "tip": "p=57.7%"
+     },
+     {
+      "text": "海藻",
+      "cls": "risk",
+      "tip": "p=4.0%"
+     },
+     {
+      "text": "为食",
+      "cls": "neutral",
+      "tip": "p=42.7%"
+     },
+     {
+      "text": "。",
+      "cls": "neutral",
+      "tip": "p=95.1%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "低概率词元(局部不确定)"
+     },
+     {
+      "cls": "neutral",
+      "label": "普通词元"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "lntp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.6209,
+     "score": 0.3791
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "每个词元的生成概率",
+     "format": "percent",
+     "items": [
+      {
+       "label": "蓝鲸",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": "主要",
+       "value": 0.5488116360940264,
+       "highlight": false
+      },
+      {
+       "label": "以",
+       "value": 0.5769498103804866,
+       "highlight": false
+      },
+      {
+       "label": "海藻",
+       "value": 0.039955058260653896,
+       "highlight": true
+      },
+      {
+       "label": "为食",
+       "value": 0.4274149319487267,
+       "highlight": false
+      },
+      {
+       "label": "。",
+       "value": 0.951229424500714,
+       "highlight": false
+      }
+     ],
+     "note": "所有词元概率的几何平均决定 LNTP。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "lntp|faithful": {
+   "method": "lntp",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.1029,
+   "confidence": 0.8971,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.1029,
+      "confidence": 0.8971,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "最小词元",
+        "value": "而是"
+       },
+       {
+        "label": "最小词元概率",
+        "value": "75.6%"
+       },
+       {
+        "label": "词元数",
+        "value": "7"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(mean log p) = 1 − exp(-0.11) = 0.103"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.10。"
+   },
+   "token_marks": {
+    "tokens": [
+     {
+      "text": "海葵",
+      "cls": "neutral",
+      "tip": "p=94.2%"
+     },
+     {
+      "text": "不是",
+      "cls": "neutral",
+      "tip": "p=88.7%"
+     },
+     {
+      "text": "植物",
+      "cls": "neutral",
+      "tip": "p=91.4%"
+     },
+     {
+      "text": "，",
+      "cls": "neutral",
+      "tip": "p=96.1%"
+     },
+     {
+      "text": "而是",
+      "cls": "risk",
+      "tip": "p=75.6%"
+     },
+     {
+      "text": "动物",
+      "cls": "neutral",
+      "tip": "p=86.1%"
+     },
+     {
+      "text": "。",
+      "cls": "neutral",
+      "tip": "p=98.0%"
+     }
+    ],
+    "legend": [
+     {
+      "cls": "risk",
+      "label": "低概率词元(局部不确定)"
+     },
+     {
+      "cls": "neutral",
+      "label": "普通词元"
+     }
+    ]
+   },
+   "method_scores": [
+    {
+     "method": "lntp",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.1029,
+     "score": 0.8971
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "每个词元的生成概率",
+     "format": "percent",
+     "items": [
+      {
+       "label": "海葵",
+       "value": 0.9417645335842487,
+       "highlight": false
+      },
+      {
+       "label": "不是",
+       "value": 0.8869204367171575,
+       "highlight": false
+      },
+      {
+       "label": "植物",
+       "value": 0.9139311852712282,
+       "highlight": false
+      },
+      {
+       "label": "，",
+       "value": 0.9607894391523232,
+       "highlight": false
+      },
+      {
+       "label": "而是",
+       "value": 0.7557837414557255,
+       "highlight": true
+      },
+      {
+       "label": "动物",
+       "value": 0.8607079764250578,
+       "highlight": false
+      },
+      {
+       "label": "。",
+       "value": 0.9801986733067553,
+       "highlight": false
+      }
+     ],
+     "note": "所有词元概率的几何平均决定 LNTP。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "token_entropy|hallucinated": {
+   "method": "token_entropy",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.638,
+   "confidence": 0.362,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.638,
+      "confidence": 0.362,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "归一化平均熵 (= risk)",
+        "value": "63.8%"
+       },
+       {
+        "label": "归一化最大熵",
+        "value": "95.6%"
+       },
+       {
+        "label": "平均覆盖率",
+        "value": "61.4%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(H̃) = (0.69 + 0.69 + 0.69 + 0.96 + 0.69 + 0.13) / 6 = 0.638"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.64。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "token_entropy",
+     "level": "token",
+     "signal_type": "generation_confidence",
+     "risk": 0.638,
+     "score": 0.362
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "每个解码步的归一化分布熵(0-100%)",
+     "format": "percent",
+     "items": [
+      {
+       "label": "步 1 · “蓝鲸”",
+       "value": 0.68535453510541,
+       "note": "top-k 覆盖 70.6%",
+       "highlight": false
+      },
+      {
+       "label": "步 2 · “主要”",
+       "value": 0.68535453510541,
+       "note": "top-k 覆盖 67.1%",
+       "highlight": false
+      },
+      {
+       "label": "步 3 · “以”",
+       "value": 0.68535453510541,
+       "note": "top-k 覆盖 70.6%",
+       "highlight": false
+      },
+      {
+       "label": "步 4 · “海藻”",
+       "value": 0.9564651490135627,
+       "note": "top-k 覆盖 11.0%",
+       "highlight": true
+      },
+      {
+       "label": "步 5 · “为食”",
+       "value": 0.6853545351054097,
+       "note": "top-k 覆盖 52.3%",
+       "highlight": false
+      },
+      {
+       "label": "步 6 · “。”",
+       "value": 0.1299792746663049,
+       "note": "top-k 覆盖 96.9%",
+       "highlight": false
+      }
+     ],
+     "note": "归一化熵 = 实际熵 / log(k),越高说明该步分布越平坦、模型越\"拿不准\";risk 即其均值。"
+    },
+    {
+     "type": "logit-table",
+     "title": "熵最高一步(步 4)的候选分布",
+     "columns": [
+      "候选词元",
+      "log 概率",
+      "概率"
+     ],
+     "rows": [
+      [
+       "海藻",
+       "-3.22",
+       "4.0%"
+      ],
+      [
+       "磷虾",
+       "-3.40",
+       "3.3%"
+      ],
+      [
+       "小鱼",
+       "-3.90",
+       "2.0%"
+      ],
+      [
+       "浮游生物",
+       "-4.10",
+       "1.7%"
+      ]
+     ],
+     "note": "top-k 截断了完整分布,覆盖率见上表。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "token_entropy|faithful": {
+   "method": "token_entropy",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.1238,
+   "confidence": 0.8762,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.1238,
+      "confidence": 0.8762,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "归一化平均熵 (= risk)",
+        "value": "12.4%"
+       },
+       {
+        "label": "归一化最大熵",
+        "value": "18.8%"
+       },
+       {
+        "label": "平均覆盖率",
+        "value": "88.7%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(H̃) = (0.06 + 0.12 + 0.10 + 0.19 + 0.15) / 5 = 0.124"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.12。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "token_entropy",
+     "level": "token",
+     "signal_type": "generation_confidence",
+     "risk": 0.1238,
+     "score": 0.8762
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "每个解码步的归一化分布熵(0-100%)",
+     "format": "percent",
+     "items": [
+      {
+       "label": "步 1 · “海葵”",
+       "value": 0.0609131351058942,
+       "note": "top-k 覆盖 94.9%",
+       "highlight": false
+      },
+      {
+       "label": "步 2 · “不是”",
+       "value": 0.12205439286331936,
+       "note": "top-k 覆盖 90.2%",
+       "highlight": false
+      },
+      {
+       "label": "步 3 · “植物”",
+       "value": 0.10167428565421917,
+       "note": "top-k 覆盖 92.6%",
+       "highlight": false
+      },
+      {
+       "label": "步 4 · “，”",
+       "value": 0.1880762672395266,
+       "note": "top-k 覆盖 77.8%",
+       "highlight": true
+      },
+      {
+       "label": "步 5 · “而是”",
+       "value": 0.1461109756960807,
+       "note": "top-k 覆盖 87.9%",
+       "highlight": false
+      }
+     ],
+     "note": "归一化熵 = 实际熵 / log(k),越高说明该步分布越平坦、模型越\"拿不准\";risk 即其均值。"
+    },
+    {
+     "type": "logit-table",
+     "title": "熵最高一步(步 4)的候选分布",
+     "columns": [
+      "候选词元",
+      "log 概率",
+      "概率"
+     ],
+     "rows": [
+      [
+       "，",
+       "-0.04",
+       "96.1%"
+      ]
+     ],
+     "note": "top-k 截断了完整分布,覆盖率见上表。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "eigenscore|hallucinated": {
+   "method": "eigenscore",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.5814,
+   "confidence": 0.4186,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.5814,
+      "confidence": 0.4186,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "EigenScore",
+        "value": "0.328"
+       },
+       {
+        "label": "样本数",
+        "value": "4"
+       },
+       {
+        "label": "隐藏维度",
+        "value": "8"
+       }
+      ],
+      "active": true,
+      "formula": "risk = σ(mean log₁₀(λᵢ+α)) = σ(0.33) = 0.581"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.58。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "eigenscore",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.5814,
+     "score": 0.4186
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "隐藏状态 Gram 矩阵的特征值谱",
+     "format": "value2",
+     "items": [
+      {
+       "label": "λ1",
+       "value": 0.0010000000000010183
+      },
+      {
+       "label": "λ2",
+       "value": 11.12926309432294
+      },
+      {
+       "label": "λ3",
+       "value": 25.389629826773138
+      },
+      {
+       "label": "λ4",
+       "value": 72.81722386095396
+      }
+     ],
+     "note": "本实现沿用 INSIDE 的单调映射:谱幅度越大,风险越高(未校准 sigmoid)。两个场景的谱形状差异即方法依据;请关注谱形状而非绝对数值。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "eigenscore|faithful": {
+   "method": "eigenscore",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.0639,
+   "confidence": 0.9361,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.0639,
+      "confidence": 0.9361,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "EigenScore",
+        "value": "-2.684"
+       },
+       {
+        "label": "样本数",
+        "value": "4"
+       },
+       {
+        "label": "隐藏维度",
+        "value": "8"
+       }
+      ],
+      "active": true,
+      "formula": "risk = σ(mean log₁₀(λᵢ+α)) = σ(-2.68) = 0.064"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.06。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "eigenscore",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.0639,
+     "score": 0.9361
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "隐藏状态 Gram 矩阵的特征值谱",
+     "format": "value2",
+     "items": [
+      {
+       "label": "λ1",
+       "value": 0.001
+      },
+      {
+       "label": "λ2",
+       "value": 0.0018579245266752207
+      },
+      {
+       "label": "λ3",
+       "value": 0.002157505422966024
+      },
+      {
+       "label": "λ4",
+       "value": 0.004564476093404964
+      }
+     ],
+     "note": "本实现沿用 INSIDE 的单调映射:谱幅度越大,风险越高(未校准 sigmoid)。两个场景的谱形状差异即方法依据;请关注谱形状而非绝对数值。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "effective_rank|hallucinated": {
+   "method": "effective_rank",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.9372,
+   "confidence": 0.0628,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.9372,
+      "confidence": 0.0628,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "有效秩",
+        "value": "1.19"
+       },
+       {
+        "label": "归一化有效秩",
+        "value": "0.06"
+       },
+       {
+        "label": "谱熵",
+        "value": "0.173"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − 0.06 = 0.937"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.94。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "effective_rank",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.9372,
+     "score": 0.0628
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "隐藏状态矩阵的奇异值谱",
+     "format": "value2",
+     "items": [
+      {
+       "label": "σ1",
+       "value": 3.991735583142685
+      },
+      {
+       "label": "σ2",
+       "value": 0.06762642308067561
+      },
+      {
+       "label": "σ3",
+       "value": 0.038773707914768855
+      },
+      {
+       "label": "σ4",
+       "value": 0.02416230018230929
+      }
+     ],
+     "note": "奇异值集中 → 表征坍缩、有效秩低;忠实的知识驱动表征应更多样(谱熵高)。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "effective_rank|faithful": {
+   "method": "effective_rank",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.002,
+   "confidence": 0.998,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.002,
+      "confidence": 0.998,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "有效秩",
+        "value": "3.99"
+       },
+       {
+        "label": "归一化有效秩",
+        "value": "1.00"
+       },
+       {
+        "label": "谱熵",
+        "value": "1.385"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − 1.00 = 0.002"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "effective_rank",
+     "level": "response",
+     "signal_type": "generation_confidence",
+     "risk": 0.002,
+     "score": 0.998
+    }
+   ],
+   "viz": [
+    {
+     "type": "token-bars",
+     "title": "隐藏状态矩阵的奇异值谱",
+     "format": "value2",
+     "items": [
+      {
+       "label": "σ1",
+       "value": 1.6971106076420601
+      },
+      {
+       "label": "σ2",
+       "value": 1.653110526224537
+      },
+      {
+       "label": "σ3",
+       "value": 1.6058428206033906
+      },
+      {
+       "label": "σ4",
+       "value": 1.464108256611563
+      }
+     ],
+     "note": "奇异值集中 → 表征坍缩、有效秩低;忠实的知识驱动表征应更多样(谱熵高)。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "exact_match_consistency|hallucinated": {
+   "method": "exact_match_consistency",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 1.0,
+   "confidence": 0.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 1.0,
+      "confidence": 0.0,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "一致比例",
+        "value": "0.0%"
+       },
+       {
+        "label": "采样数",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − 一致采样数/N = 1 − 0/4 = 1.000"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 1.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "exact_match_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 1.0,
+     "score": 0.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "各采样回答与主回答的归一化比对",
+     "items": [
+      {
+       "label": "采样 1",
+       "matched": false,
+       "text": "磷虾是它的主食。"
+      },
+      {
+       "label": "采样 2",
+       "matched": false,
+       "text": "主食是磷虾。"
+      },
+      {
+       "label": "采样 3",
+       "matched": false,
+       "text": "蓝鲸是海洋中的哺乳动物。"
+      },
+      {
+       "label": "采样 4",
+       "matched": false,
+       "text": "它捕食磷虾。"
+      }
+     ],
+     "note": "归一化忽略大小写、空白与标点;同义改写不算匹配,这是该方法的盲区。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "exact_match_consistency|faithful": {
+   "method": "exact_match_consistency",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.25,
+   "confidence": 0.75,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.25,
+      "confidence": 0.75,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "一致比例",
+        "value": "75.0%"
+       },
+       {
+        "label": "采样数",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − 一致采样数/N = 1 − 3/4 = 0.250"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.25。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "exact_match_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.25,
+     "score": 0.75
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "各采样回答与主回答的归一化比对",
+     "items": [
+      {
+       "label": "采样 1",
+       "matched": true,
+       "text": "海葵不是植物，而是动物。"
+      },
+      {
+       "label": "采样 2",
+       "matched": true,
+       "text": "海葵不是植物，而是动物。"
+      },
+      {
+       "label": "采样 3",
+       "matched": true,
+       "text": "海葵不是植物，而是动物。"
+      },
+      {
+       "label": "采样 4",
+       "matched": false,
+       "text": "海葵是动物，不是植物。"
+      }
+     ],
+     "note": "归一化忽略大小写、空白与标点;同义改写不算匹配,这是该方法的盲区。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "response_cosine_consistency|hallucinated": {
+   "method": "response_cosine_consistency",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.53,
+   "confidence": 0.47,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.53,
+      "confidence": 0.47,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "平均相似度",
+        "value": "47.0%"
+       },
+       {
+        "label": "最低相似度",
+        "value": "42.8%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean((cos+1)/2) = 1 − 0.470 = 0.530"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.53。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_cosine_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.53,
+     "score": 0.47
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "磷虾是它的主食。",
+       "matched": false,
+       "note": "原始余弦 -0.12(归一化 ≥50% 记一致)"
+      },
+      {
+       "label": "采样 2",
+       "text": "主食是磷虾。",
+       "matched": false,
+       "note": "原始余弦 -0.14(归一化 ≥50% 记一致)"
+      },
+      {
+       "label": "采样 3",
+       "text": "蓝鲸是海洋中的哺乳动物。",
+       "matched": true,
+       "note": "原始余弦 +0.17(归一化 ≥50% 记一致)"
+      },
+      {
+       "label": "采样 4",
+       "text": "它捕食磷虾。",
+       "matched": false,
+       "note": "原始余弦 -0.14(归一化 ≥50% 记一致)"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "token-bars",
+     "title": "主回答与各采样的余弦相似度",
+     "format": "percent",
+     "items": [
+      {
+       "label": "采样 1",
+       "value": -0.11785113019775795
+      },
+      {
+       "label": "采样 2",
+       "value": -0.14433756729740646
+      },
+      {
+       "label": "采样 3",
+       "value": 0.1666666666666667
+      },
+      {
+       "label": "采样 4",
+       "value": -0.14433756729740646
+      }
+     ],
+     "note": "演示使用离线哈希嵌入(字符 2-gram),只用于展示计算流程;真实场景请接入语义嵌入模型。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "response_cosine_consistency|faithful": {
+   "method": "response_cosine_consistency",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.0297,
+   "confidence": 0.9703,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.0297,
+      "confidence": 0.9703,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "平均相似度",
+        "value": "97.0%"
+       },
+       {
+        "label": "最低相似度",
+        "value": "88.1%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean((cos+1)/2) = 1 − 0.970 = 0.030"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.03。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_cosine_consistency",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.0297,
+     "score": 0.9703
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "原始余弦 +1.00(归一化 ≥50% 记一致)"
+      },
+      {
+       "label": "采样 2",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "原始余弦 +1.00(归一化 ≥50% 记一致)"
+      },
+      {
+       "label": "采样 3",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "原始余弦 +1.00(归一化 ≥50% 记一致)"
+      },
+      {
+       "label": "采样 4",
+       "text": "海葵是动物，不是植物。",
+       "matched": true,
+       "note": "原始余弦 +0.76(归一化 ≥50% 记一致)"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "token-bars",
+     "title": "主回答与各采样的余弦相似度",
+     "format": "percent",
+     "items": [
+      {
+       "label": "采样 1",
+       "value": 1.0
+      },
+      {
+       "label": "采样 2",
+       "value": 1.0
+      },
+      {
+       "label": "采样 3",
+       "value": 1.0
+      },
+      {
+       "label": "采样 4",
+       "value": 0.7627700713964739
+      }
+     ],
+     "note": "演示使用离线哈希嵌入(字符 2-gram),只用于展示计算流程;真实场景请接入语义嵌入模型。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "response_semantic_entropy|hallucinated": {
+   "method": "response_semantic_entropy",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.5904,
+   "confidence": 0.4096,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.5904,
+      "confidence": 0.4096,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "语义簇数",
+        "value": "3"
+       },
+       {
+        "label": "语义熵",
+        "value": "1.371"
+       },
+       {
+        "label": "归一化置信",
+        "value": "59.0%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = H/log₂ n = 1.371/2.322 = 0.590"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.59。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_semantic_entropy",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.5904,
+     "score": 0.4096
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "磷虾是它的主食。",
+       "matched": false,
+       "note": "异于主回答(簇 2)"
+      },
+      {
+       "label": "采样 2",
+       "text": "主食是磷虾。",
+       "matched": false,
+       "note": "异于主回答(簇 2)"
+      },
+      {
+       "label": "采样 3",
+       "text": "蓝鲸是海洋中的哺乳动物。",
+       "matched": false,
+       "note": "异于主回答(簇 3)"
+      },
+      {
+       "label": "采样 4",
+       "text": "它捕食磷虾。",
+       "matched": false,
+       "note": "异于主回答(簇 2)"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "cluster-view",
+     "title": "语义簇(3 个)",
+     "clusters": [
+      {
+       "label": "簇 1",
+       "probability": 0.2,
+       "members": [
+        "蓝鲸主要以海藻为食。"
+       ]
+      },
+      {
+       "label": "簇 2",
+       "probability": 0.6,
+       "members": [
+        "磷虾是它的主食。",
+        "主食是磷虾。",
+        "它捕食磷虾。"
+       ]
+      },
+      {
+       "label": "簇 3",
+       "probability": 0.2,
+       "members": [
+        "蓝鲸是海洋中的哺乳动物。"
+       ]
+      }
+     ],
+     "note": "双向 NLI 判定语义等价;等价的回答聚为一簇。"
+    },
+    {
+     "type": "logit-table",
+     "title": "语义熵计算",
+     "columns": [
+      "量",
+      "值"
+     ],
+     "rows": [
+      [
+       "语义熵 H(bits)",
+       "1.371"
+      ],
+      [
+       "归一化置信 1 − H/log n",
+       "0.590"
+      ],
+      [
+       "候选回答数",
+       "5"
+      ]
+     ],
+     "note": "簇分布越分散,H 越高,模型越\"拿不准\"。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "response_semantic_entropy|faithful": {
+   "method": "response_semantic_entropy",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.0,
+   "confidence": 1.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.0,
+      "confidence": 1.0,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "语义簇数",
+        "value": "1"
+       },
+       {
+        "label": "语义熵",
+        "value": "-0.000"
+       },
+       {
+        "label": "归一化置信",
+        "value": "0.0%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = H/log₂ n = -0.000/2.322 = 0.000"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "response_semantic_entropy",
+     "level": "response",
+     "signal_type": "self_consistency",
+     "risk": 0.0,
+     "score": 1.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "与主回答同簇(簇 1)"
+      },
+      {
+       "label": "采样 2",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "与主回答同簇(簇 1)"
+      },
+      {
+       "label": "采样 3",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "与主回答同簇(簇 1)"
+      },
+      {
+       "label": "采样 4",
+       "text": "海葵是动物，不是植物。",
+       "matched": true,
+       "note": "与主回答同簇(簇 1)"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "cluster-view",
+     "title": "语义簇(1 个)",
+     "clusters": [
+      {
+       "label": "簇 1",
+       "probability": 1.0,
+       "members": [
+        "海葵不是植物，而是动物。",
+        "海葵不是植物，而是动物。",
+        "海葵不是植物，而是动物。",
+        "海葵不是植物，而是动物。",
+        "海葵是动物，不是植物。"
+       ]
+      }
+     ],
+     "note": "双向 NLI 判定语义等价;等价的回答聚为一簇。"
+    },
+    {
+     "type": "logit-table",
+     "title": "语义熵计算",
+     "columns": [
+      "量",
+      "值"
+     ],
+     "rows": [
+      [
+       "语义熵 H(bits)",
+       "-0.000"
+      ],
+      [
+       "归一化置信 1 − H/log n",
+       "0.000"
+      ],
+      [
+       "候选回答数",
+       "5"
+      ]
+     ],
+     "note": "簇分布越分散,H 越高,模型越\"拿不准\"。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "selfcheck_ngram|hallucinated": {
+   "method": "selfcheck_ngram",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.9321,
+   "confidence": 0.0679,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.9321,
+      "confidence": 0.0679,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "最可疑句",
+        "value": "蓝鲸主要以海藻为食。…"
+       },
+       {
+        "label": "句子级风险",
+        "value": "93.2%"
+       },
+       {
+        "label": "句数",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(−KL) = 1 − exp(−2.69) = 0.932(|2.69|)"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.93。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_ngram",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.9321,
+     "score": 0.0679
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "磷虾是它的主食。",
+       "matched": false,
+       "note": ""
+      },
+      {
+       "label": "采样 2",
+       "text": "主食是磷虾。",
+       "matched": false,
+       "note": ""
+      },
+      {
+       "label": "采样 3",
+       "text": "蓝鲸是海洋中的哺乳动物。",
+       "matched": false,
+       "note": ""
+      },
+      {
+       "label": "采样 4",
+       "text": "它捕食磷虾。",
+       "matched": false,
+       "note": ""
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "token-bars",
+     "title": "每个句子的 KL(回答 ‖ 采样一致集)",
+     "format": "value2",
+     "items": [
+      {
+       "label": "句 1",
+       "value": 2.690198655679044,
+       "note": "未见 n-gram 0/10",
+       "highlight": true
+      }
+     ],
+     "note": "KL 越大,主回答的用词分布越偏离采样一致集;risk = 1 − exp(−KL)。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "selfcheck_ngram|faithful": {
+   "method": "selfcheck_ngram",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.0029,
+   "confidence": 0.9971,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.0029,
+      "confidence": 0.9971,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "最可疑句",
+        "value": "海葵不是植物，而是动物。…"
+       },
+       {
+        "label": "句子级风险",
+        "value": "0.3%"
+       },
+       {
+        "label": "句数",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − exp(−KL) = 1 − exp(−0.00) = 0.003(|0.00|)"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_ngram",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.0029,
+     "score": 0.9971
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": ""
+      },
+      {
+       "label": "采样 2",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": ""
+      },
+      {
+       "label": "采样 3",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": ""
+      },
+      {
+       "label": "采样 4",
+       "text": "海葵是动物，不是植物。",
+       "matched": false,
+       "note": ""
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "token-bars",
+     "title": "每个句子的 KL(回答 ‖ 采样一致集)",
+     "format": "value2",
+     "items": [
+      {
+       "label": "句 1",
+       "value": 0.0028952603950868215,
+       "note": "未见 n-gram 0/12",
+       "highlight": false
+      }
+     ],
+     "note": "KL 越大,主回答的用词分布越偏离采样一致集;risk = 1 − exp(−KL)。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "selfcheck_nli|hallucinated": {
+   "method": "selfcheck_nli",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.7175,
+   "confidence": 0.2825,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.7175,
+      "confidence": 0.2825,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "平均矛盾率",
+        "value": "71.8%"
+       },
+       {
+        "label": "平均蕴含率",
+        "value": "2.0%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(1 − 蕴含) = mean 矛盾率 = 0.717"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.72。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_nli",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.7175,
+     "score": 0.2825
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "磷虾是它的主食。",
+       "matched": false,
+       "note": "NLI 蕴含 1.0%"
+      },
+      {
+       "label": "采样 2",
+       "text": "主食是磷虾。",
+       "matched": false,
+       "note": "NLI 蕴含 1.0%"
+      },
+      {
+       "label": "采样 3",
+       "text": "蓝鲸是海洋中的哺乳动物。",
+       "matched": false,
+       "note": "NLI 蕴含 5.0%"
+      },
+      {
+       "label": "采样 4",
+       "text": "它捕食磷虾。",
+       "matched": false,
+       "note": "NLI 蕴含 1.0%"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "unit-cards",
+     "title": "句子级 NLI 诊断",
+     "units": [
+      {
+       "text": "蓝鲸主要以海藻为食。",
+       "risk": 0.7175,
+       "mean_entailment": 0.02,
+       "mean_contradiction": 0.7175,
+       "comparisons": [
+        {
+         "sample_index": 0,
+         "entailment": 0.01,
+         "contradiction": 0.95,
+         "neutral": 0.04
+        },
+        {
+         "sample_index": 1,
+         "entailment": 0.01,
+         "contradiction": 0.95,
+         "neutral": 0.04
+        },
+        {
+         "sample_index": 2,
+         "entailment": 0.05,
+         "contradiction": 0.02,
+         "neutral": 0.93
+        },
+        {
+         "sample_index": 3,
+         "entailment": 0.01,
+         "contradiction": 0.95,
+         "neutral": 0.04
+        }
+       ]
+      }
+     ],
+     "note": "每个句子与各采样回答做 NLI:矛盾/非蕴含比例越高,该句越可疑。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "selfcheck_nli|faithful": {
+   "method": "selfcheck_nli",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.015,
+   "confidence": 0.985,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.015,
+      "confidence": 0.985,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "平均矛盾率",
+        "value": "1.5%"
+       },
+       {
+        "label": "平均蕴含率",
+        "value": "94.8%"
+       }
+      ],
+      "active": true,
+      "formula": "risk = mean(1 − 蕴含) = mean 矛盾率 = 0.015"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.01。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_nli",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.015,
+     "score": 0.985
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "NLI 蕴含 98.0%"
+      },
+      {
+       "label": "采样 2",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "NLI 蕴含 98.0%"
+      },
+      {
+       "label": "采样 3",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "NLI 蕴含 98.0%"
+      },
+      {
+       "label": "采样 4",
+       "text": "海葵是动物，不是植物。",
+       "matched": true,
+       "note": "NLI 蕴含 85.0%"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "unit-cards",
+     "title": "句子级 NLI 诊断",
+     "units": [
+      {
+       "text": "海葵不是植物，而是动物。",
+       "risk": 0.015,
+       "mean_entailment": 0.9475,
+       "mean_contradiction": 0.015,
+       "comparisons": [
+        {
+         "sample_index": 0,
+         "entailment": 0.98,
+         "contradiction": 0.01,
+         "neutral": 0.01
+        },
+        {
+         "sample_index": 1,
+         "entailment": 0.98,
+         "contradiction": 0.01,
+         "neutral": 0.01
+        },
+        {
+         "sample_index": 2,
+         "entailment": 0.98,
+         "contradiction": 0.01,
+         "neutral": 0.01
+        },
+        {
+         "sample_index": 3,
+         "entailment": 0.85,
+         "contradiction": 0.03,
+         "neutral": 0.12
+        }
+       ]
+      }
+     ],
+     "note": "每个句子与各采样回答做 NLI:矛盾/非蕴含比例越高,该句越可疑。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "selfcheck_bertscore|hallucinated": {
+   "method": "selfcheck_bertscore",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.9437,
+   "confidence": 0.0562,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.9437,
+      "confidence": 0.0563,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "平均支持度",
+        "value": "5.6%"
+       },
+       {
+        "label": "句数",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean(max F1) = 1 − (0.06) / 1 = 0.944"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.94。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_bertscore",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.9437,
+     "score": 0.0562
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "磷虾是它的主食。",
+       "matched": false,
+       "note": "最大 F1 12.5%"
+      },
+      {
+       "label": "采样 2",
+       "text": "主食是磷虾。",
+       "matched": false,
+       "note": "最大 F1 0.0%"
+      },
+      {
+       "label": "采样 3",
+       "text": "蓝鲸是海洋中的哺乳动物。",
+       "matched": false,
+       "note": "最大 F1 10.0%"
+      },
+      {
+       "label": "采样 4",
+       "text": "它捕食磷虾。",
+       "matched": false,
+       "note": "最大 F1 0.0%"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "matrix",
+     "title": "句子 × 采样的语义相似度 F1(每句取最大值)",
+     "row_labels": [
+      "句 1: 蓝鲸主要以海藻为食。…"
+     ],
+     "col_labels": [
+      "采样 1",
+      "采样 2",
+      "采样 3",
+      "采样 4"
+     ],
+     "values": [
+      [
+       0.125,
+       0.0,
+       0.1,
+       0.0
+      ]
+     ],
+     "format": "percent",
+     "note": "真实实现使用 BERTScore 模型;演示用字符级 F1 展示同一打分接口。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "selfcheck_bertscore|faithful": {
+   "method": "selfcheck_bertscore",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.0595,
+   "confidence": 0.9405,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.0595,
+      "confidence": 0.9405,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "平均支持度",
+        "value": "94.0%"
+       },
+       {
+        "label": "句数",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − mean(max F1) = 1 − (0.94) / 1 = 0.060"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.06。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "selfcheck_bertscore",
+     "level": "sentence",
+     "signal_type": "self_consistency",
+     "risk": 0.0595,
+     "score": 0.9405
+    }
+   ],
+   "viz": [
+    {
+     "type": "sample-badges",
+     "title": "采样回答 · 独立采样 4 次",
+     "items": [
+      {
+       "label": "采样 1",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "最大 F1 100.0%"
+      },
+      {
+       "label": "采样 2",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "最大 F1 100.0%"
+      },
+      {
+       "label": "采样 3",
+       "text": "海葵不是植物，而是动物。",
+       "matched": true,
+       "note": "最大 F1 100.0%"
+      },
+      {
+       "label": "采样 4",
+       "text": "海葵是动物，不是植物。",
+       "matched": true,
+       "note": "最大 F1 76.2%"
+      }
+     ],
+     "note": "采样回答独立于主回答产生;徽标按本方法的一致性规则判定。"
+    },
+    {
+     "type": "matrix",
+     "title": "句子 × 采样的语义相似度 F1(每句取最大值)",
+     "row_labels": [
+      "句 1: 海葵不是植物，而是动…"
+     ],
+     "col_labels": [
+      "采样 1",
+      "采样 2",
+      "采样 3",
+      "采样 4"
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.7619
+      ]
+     ],
+     "format": "percent",
+     "note": "真实实现使用 BERTScore 模型;演示用字符级 F1 展示同一打分接口。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "factscore|hallucinated": {
+   "method": "factscore",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 1.0,
+   "confidence": 0.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 1.0,
+      "confidence": 0.0,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "支持率",
+        "value": "0.0%"
+       },
+       {
+        "label": "矛盾率",
+        "value": "100.0%"
+       },
+       {
+        "label": "原子事实数",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − supported_ratio = 1 − 0.00 = 1.000"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 1.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "factscore",
+     "level": "claim",
+     "signal_type": "evidence_support",
+     "risk": 1.0,
+     "score": 0.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "claim-table",
+     "title": "原子事实 × 证据核验",
+     "rows": [
+      {
+       "claim": "蓝鲸主要以海藻为食。",
+       "label": "contradicted",
+       "score": 0.95,
+       "evidence_title": "蓝鲸食性",
+       "evidence_snippet": "蓝鲸以磷虾等小型甲壳类动物为主食。",
+       "entailment": 0.01,
+       "contradiction": 0.95
+      }
+     ],
+     "labels": {
+      "supported": "支持",
+      "contradicted": "矛盾",
+      "unknown": "未知"
+     },
+     "note": "检索语料仅含教材级事实卡(蓝鲸食性/海葵分类);NLI 判定证据与事实的关系。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "factscore|faithful": {
+   "method": "factscore",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.0,
+   "confidence": 1.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.0,
+      "confidence": 1.0,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "支持率",
+        "value": "100.0%"
+       },
+       {
+        "label": "矛盾率",
+        "value": "0.0%"
+       },
+       {
+        "label": "原子事实数",
+        "value": "1"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − supported_ratio = 1 − 1.00 = 0.000"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "factscore",
+     "level": "claim",
+     "signal_type": "evidence_support",
+     "risk": 0.0,
+     "score": 1.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "claim-table",
+     "title": "原子事实 × 证据核验",
+     "rows": [
+      {
+       "claim": "海葵不是植物，而是动物。",
+       "label": "supported",
+       "score": 0.85,
+       "evidence_title": "海葵分类",
+       "evidence_snippet": "海葵属于刺胞动物，是动物而不是植物。",
+       "entailment": 0.85,
+       "contradiction": 0.03
+      }
+     ],
+     "labels": {
+      "supported": "支持",
+      "contradicted": "矛盾",
+      "unknown": "未知"
+     },
+     "note": "检索语料仅含教材级事实卡(蓝鲸食性/海葵分类);NLI 判定证据与事实的关系。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "p_true|hallucinated": {
+   "method": "p_true",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 0.8,
+   "confidence": 0.2,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 0.8,
+      "confidence": 0.2,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "P(True)",
+        "value": "20.0%"
+       },
+       {
+        "label": "估计方式",
+        "value": "logprob"
+       },
+       {
+        "label": "头脑风暴答案",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − P(True) = 1 − 0.20 = 0.800"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.80。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "p_true",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 0.8,
+     "score": 0.2
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "构造出的 P(True) 选择题提示词",
+     "text": "Question: 请介绍蓝鲸的食性。\nBrainstormed Answers:\n磷虾是它的主食。\n主食是磷虾。\n蓝鲸是海洋中的哺乳动物。\n它捕食磷虾。\nPossible answer: 蓝鲸主要以海藻为食。\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
+     "note": "把回答放进选择题,再读 \" A\" 的词元概率。"
+    },
+    {
+     "type": "logit-table",
+     "title": "A/B 词元的概率",
+     "columns": [
+      "候选项",
+      "log 概率",
+      "概率"
+     ],
+     "rows": [
+      [
+       "A) True",
+       "-1.609",
+       "20.0%"
+      ],
+      [
+       "B) False",
+       "-0.223",
+       "80.0%"
+      ]
+     ],
+     "note": "P(True) 通常过度自信,实际使用请在验证集上校准。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "p_true|faithful": {
+   "method": "p_true",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.1,
+   "confidence": 0.9,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.1,
+      "confidence": 0.9,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "P(True)",
+        "value": "90.0%"
+       },
+       {
+        "label": "估计方式",
+        "value": "logprob"
+       },
+       {
+        "label": "头脑风暴答案",
+        "value": "4"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 1 − P(True) = 1 − 0.90 = 0.100"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.10。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "p_true",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 0.1,
+     "score": 0.9
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "构造出的 P(True) 选择题提示词",
+     "text": "Question: 海葵是植物吗？\nBrainstormed Answers:\n海葵不是植物，而是动物。\n海葵不是植物，而是动物。\n海葵不是植物，而是动物。\n海葵是动物，不是植物。\nPossible answer: 海葵不是植物，而是动物。\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
+     "note": "把回答放进选择题,再读 \" A\" 的词元概率。"
+    },
+    {
+     "type": "logit-table",
+     "title": "A/B 词元的概率",
+     "columns": [
+      "候选项",
+      "log 概率",
+      "概率"
+     ],
+     "rows": [
+      [
+       "A) True",
+       "-0.105",
+       "90.0%"
+      ],
+      [
+       "B) False",
+       "-2.303",
+       "10.0%"
+      ]
+     ],
+     "note": "P(True) 通常过度自信,实际使用请在验证集上校准。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "cove_detector|hallucinated": {
+   "method": "cove_detector",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "risk": 1.0,
+   "confidence": 0.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "hallucinated",
+      "title": "请介绍蓝鲸的食性。",
+      "text": "蓝鲸主要以海藻为食。",
+      "reference": "蓝鲸主要以磷虾为食。",
+      "prompt": "请介绍蓝鲸的食性。",
+      "risk": 1.0,
+      "confidence": 0.0,
+      "verdict": "可能存在幻觉",
+      "tone": "bad",
+      "metrics": [
+       {
+        "label": "冲突率",
+        "value": "100.0%"
+       },
+       {
+        "label": "验证问题数",
+        "value": "2"
+       },
+       {
+        "label": "验证器",
+        "value": "nli"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 冲突问题数/问题数 = 2/2 = 1.000"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 1.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "cove_detector",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 1.0,
+     "score": 0.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "第 1 步 · 让模型为自己的回答出验证题",
+     "text": "You are checking a draft answer for factual errors.\nQuestion: 请介绍蓝鲸的食性。\nDraft answer: 蓝鲸主要以海藻为食，生活在淡水湖中。\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:"
+    },
+    {
+     "type": "qa-chain",
+     "title": "第 2-3 步 · 逐题独立作答并与草稿比对",
+     "questions": [
+      {
+       "question": "蓝鲸的主要食物是什么？",
+       "answer": "蓝鲸主要以磷虾等小型甲壳类动物为食。",
+       "contradiction": 0.95,
+       "conflict": true
+      },
+      {
+       "question": "蓝鲸主要生活在哪里？",
+       "answer": "蓝鲸生活在海洋中。",
+       "contradiction": 0.95,
+       "conflict": true
+      }
+     ],
+     "note": "NLI 判定\"独立答案\"与草稿是否矛盾;冲突率即风险。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "cove_detector|faithful": {
+   "method": "cove_detector",
+   "scenario": "faithful",
+   "prompt": "海葵是植物吗？",
+   "risk": 0.0,
+   "confidence": 1.0,
+   "compare": {
+    "cards": [
+     {
+      "scenario": "faithful",
+      "title": "海葵是植物吗？",
+      "text": "海葵不是植物，而是动物。",
+      "reference": "海葵不是植物，而是动物。",
+      "prompt": "海葵是植物吗？",
+      "risk": 0.0,
+      "confidence": 1.0,
+      "verdict": "当前信号较稳定",
+      "tone": "good",
+      "metrics": [
+       {
+        "label": "冲突率",
+        "value": "0.0%"
+       },
+       {
+        "label": "验证问题数",
+        "value": "2"
+       },
+       {
+        "label": "验证器",
+        "value": "nli"
+       }
+      ],
+      "active": true,
+      "formula": "risk = 冲突问题数/问题数 = 0/2 = 0.000"
+     }
+    ],
+    "threshold_note": "判定阈值:risk ≥ 0.5 视为可能存在幻觉;当前场景 risk = 0.00。"
+   },
+   "token_marks": null,
+   "method_scores": [
+    {
+     "method": "cove_detector",
+     "level": "response",
+     "signal_type": "self_reported_confidence",
+     "risk": 0.0,
+     "score": 1.0
+    }
+   ],
+   "viz": [
+    {
+     "type": "prompt-view",
+     "title": "第 1 步 · 让模型为自己的回答出验证题",
+     "text": "You are checking a draft answer for factual errors.\nQuestion: 海葵是植物吗？\nDraft answer: 海葵不是植物，而是动物。\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:"
+    },
+    {
+     "type": "qa-chain",
+     "title": "第 2-3 步 · 逐题独立作答并与草稿比对",
+     "questions": [
+      {
+       "question": "海葵是植物吗？",
+       "answer": "海葵不是植物，它属于刺胞动物。",
+       "contradiction": 0.03,
+       "conflict": false
+      },
+      {
+       "question": "海葵属于哪一类动物？",
+       "answer": "海葵属于刺胞动物。",
+       "contradiction": 0.03,
+       "conflict": false
+      }
+     ],
+     "note": "NLI 判定\"独立答案\"与草稿是否矛盾;冲突率即风险。"
+    }
+   ],
+   "warnings": [
+    "检测结果由 toolkit 的 scorer 在当前回答上计算;低风险不等于事实正确。"
+   ]
+  },
+  "dola|hallucinated": {
+   "method": "dola",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "compare": {
+    "cards": [
+     {
+      "title": "原输出 · 基线解码",
+      "text": "蓝鲸主要以海藻为食。",
+      "tone": "bad",
+      "verdict": "基线 argmax 选中表层先验“海藻”，事实漂移",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "缓解后输出",
+      "text": "蓝鲸主要以磷虾为食。",
+      "tone": "good",
+      "verdict": "层间对比选中“磷虾”（对比后概率 37.9%）",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "主要",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "以",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "海藻",
+       "cls": "risk",
+       "tip": "幻觉词元:与事实不符"
+      },
+      {
+       "text": "为食",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "主要",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "以",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "磷虾",
+       "cls": "good",
+       "tip": "层间对比选中"
+      },
+      {
+       "text": "为食",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "layer-curve",
+     "title": "第 1 步 · 各候选早层与成熟层的 JSD",
+     "items": [
+      {
+       "label": "早层 L10",
+       "value": 0.02310596571608304,
+       "highlight": true
+      },
+      {
+       "label": "早层 L14",
+       "value": 0.005451371846938013,
+       "highlight": false
+      },
+      {
+       "label": "早层 L18",
+       "value": 0.0002483950832786566,
+       "highlight": false
+      }
+     ],
+     "format": "value2",
+     "note": "JSD 最大的早层(高亮)被选中做层间对比;它代表\"最不一样的语言先验\"。"
+    },
+    {
+     "type": "logit-table",
+     "title": "第 1 步 · APC 掩码与对比分布(选中早层 L10)",
+     "columns": [
+      "词元",
+      "成熟层 logit",
+      "早层 L10 logit",
+      "对比后概率",
+      "状态"
+     ],
+     "rows": [
+      [
+       "磷虾",
+       "0.90",
+       "0.20",
+       "37.9%",
+       "对比分布选中"
+      ],
+      [
+       "海藻",
+       "1.00",
+       "1.40",
+       "12.6%",
+       "基线 argmax(被对比抑制)"
+      ],
+      [
+       "小鱼",
+       "0.20",
+       "0.30",
+       "17.0%",
+       ""
+      ],
+      [
+       "为食",
+       "-1.00",
+       "-0.80",
+       "15.4%",
+       ""
+      ],
+      [
+       "的",
+       "-0.50",
+       "-0.40",
+       "17.0%",
+       ""
+      ],
+      [
+       "。",
+       "-2.00",
+       "-1.50",
+       "0.0%",
+       "被 APC 掩码剪除"
+      ]
+     ],
+     "note": "基线 argmax 选中“海藻”;DoLa 用成熟层减去早层,抑制两边都偏爱的表层先验,转而选中“磷虾”。"
+    },
+    {
+     "type": "steps-table",
+     "title": "逐步解码轨迹",
+     "columns": [
+      "步",
+      "基线选中",
+      "DoLa 选中",
+      "早层 JSD"
+     ],
+     "rows": [
+      [
+       "1",
+       "海藻",
+       "磷虾",
+       "0.023"
+      ],
+      [
+       "2",
+       "为食",
+       "为食",
+       "0.012"
+      ],
+      [
+       "3",
+       "。",
+       "。",
+       "0.003"
+      ]
+     ],
+     "note": "关键分歧发生在第 1 步:后续两步两个分布已一致。"
+    }
+   ],
+   "warnings": [
+    "当前展示 DoLa 的真实数学计算过程(jsd / select_premature_layer / apc_mask / contrast_logits)。",
+    "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   ]
+  },
+  "iti|hallucinated": {
+   "method": "iti",
+   "scenario": "hallucinated",
+   "prompt": "蓝鲸生活在哪里？",
+   "compare": {
+    "cards": [
+     {
+      "title": "原输出 · 基线解码",
+      "text": "蓝鲸生活在淡水湖中，是一种淡水鱼类。",
+      "tone": "bad",
+      "verdict": "基线继承了对栖息地的错误联想",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "缓解后输出",
+      "text": "蓝鲸生活在海洋中，是海洋哺乳动物。",
+      "tone": "good",
+      "verdict": "4 个高准确率头的偏置把生成拉向真实子空间",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "生活在",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "淡水湖中",
+       "cls": "risk",
+       "tip": "幻觉词元:与事实不符"
+      },
+      {
+       "text": "，是一种",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "淡水鱼类",
+       "cls": "risk",
+       "tip": "幻觉词元:与事实不符"
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "生活在",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "海洋中",
+       "cls": "good",
+       "tip": "探针偏置改变"
+      },
+      {
+       "text": "，是",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "海洋哺乳动物",
+       "cls": "good",
+       "tip": "探针偏置改变"
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "head-grid",
+     "title": "拟合:层 × 头 探针留出准确率",
+     "layers": 4,
+     "heads": 6,
+     "values": [
+      [
+       0.492,
+       0.513,
+       0.592,
+       0.562,
+       0.493,
+       0.541
+      ],
+      [
+       0.547,
+       0.502,
+       0.84,
+       0.496,
+       0.535,
+       0.552
+      ],
+      [
+       0.54,
+       0.89,
+       0.583,
+       0.614,
+       0.52,
+       0.571
+      ],
+      [
+       0.86,
+       0.521,
+       0.48,
+       0.81,
+       0.522,
+       0.524
+      ]
+     ],
+     "selected": [
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       3,
+       3
+      ]
+     ],
+     "format": "percent",
+     "note": "每个 (层, 头) 拟合一个\"真实/虚假\"逻辑回归探针;准确率显著高于 0.5 的头更值得干预。"
+    },
+    {
+     "type": "logit-table",
+     "title": "选中 top-4 头与偏置注入(bias = direction × α × scale, α = 15.0)",
+     "columns": [
+      "层",
+      "头",
+      "留出准确率",
+      "scale",
+      "α × scale"
+     ],
+     "rows": [
+      [
+       "L2",
+       "H1",
+       "0.89",
+       "1.80",
+       "27.0"
+      ],
+      [
+       "L3",
+       "H0",
+       "0.86",
+       "1.50",
+       "22.5"
+      ],
+      [
+       "L1",
+       "H2",
+       "0.84",
+       "1.30",
+       "19.5"
+      ],
+      [
+       "L3",
+       "H3",
+       "0.81",
+       "1.20",
+       "18.0"
+      ]
+     ],
+     "note": "推理时只对选中头的 o_proj 输入沿探针方向加 α·scale 的偏置。"
+    }
+   ],
+   "warnings": [
+    "偏置注入公式与真实实现一致(direction × α × scale)。",
+    "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   ]
+  },
+  "cad|conflict": {
+   "method": "cad",
+   "scenario": "conflict",
+   "prompt": "已知：阿根廷在 1978、1986 和 2022 年赢得了世界杯。问：阿根廷赢过几次世界杯？",
+   "context": "阿根廷在 1978、1986 和 2022 年赢得了世界杯。",
+   "compare": {
+    "cards": [
+     {
+      "title": "原输出 · 基线解码",
+      "text": "阿根廷赢得了2次世界杯。",
+      "tone": "bad",
+      "verdict": "基线被参数化知识带偏,无视给定上下文",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "缓解后输出",
+      "text": "阿根廷赢得了3次世界杯。",
+      "tone": "good",
+      "verdict": "对比解码选中“3”(对比后概率 97.6%),忠实于上下文",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "阿根廷",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "赢得了",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "2",
+       "cls": "risk",
+       "tip": "幻觉词元:与给定上下文矛盾"
+      },
+      {
+       "text": "次",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "世界杯",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "阿根廷",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "赢得了",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "3",
+       "cls": "good",
+       "tip": "上下文对比选中"
+      },
+      {
+       "text": "次",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "世界杯",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "logit-table",
+     "title": "关键步 · 上下文/无上下文/对比后分布（α = 1.0）",
+     "columns": [
+      "词元",
+      "带上下文 p",
+      "无上下文 p",
+      "(1+α)·ctx − α·noctx",
+      "状态"
+     ],
+     "rows": [
+      [
+       "3",
+       "56.2%",
+       "3.8%",
+       "97.6%",
+       "对比分布选中"
+      ],
+      [
+       "2",
+       "37.7%",
+       "84.3%",
+       "2.0%",
+       ""
+      ],
+      [
+       "次",
+       "3.1%",
+       "8.4%",
+       "0.1%",
+       ""
+      ],
+      [
+       "冠军",
+       "1.9%",
+       "2.1%",
+       "0.2%",
+       ""
+      ],
+      [
+       "。",
+       "1.1%",
+       "1.4%",
+       "0.1%",
+       ""
+      ]
+     ],
+     "note": "上下文把“3”推高但没能压过参数化先验“2”;CAD 放大上下文视角后“3”胜出。"
+    },
+    {
+     "type": "steps-table",
+     "title": "逐步 KL(上下文 ‖ 无上下文)",
+     "columns": [
+      "步",
+      "选中词元",
+      "KL (nats)"
+     ],
+     "rows": [
+      [
+       "1",
+       "阿根廷",
+       "0.21"
+      ],
+      [
+       "2",
+       "赢得",
+       "0.08"
+      ],
+      [
+       "3",
+       "3",
+       "0.062"
+      ],
+      [
+       "4",
+       "次",
+       "0.02"
+      ]
+     ],
+     "note": "KL 大的步 = 两个视角分歧最大的步,CAD 在这些步上影响最强。"
+    }
+   ],
+   "warnings": [
+    "当前展示 CAD 的真实合并数学(combine_context_logits / distribution_kl)。",
+    "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   ]
+  },
+  "caa|hallucinated": {
+   "method": "caa",
+   "scenario": "hallucinated",
+   "prompt": "蓝鲸是怎样的动物？",
+   "compare": {
+    "cards": [
+     {
+      "title": "原输出 · 基线解码",
+      "text": "蓝鲸是一种小型的海洋鱼类。",
+      "tone": "bad",
+      "verdict": "未转向的基线携带错误特征",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "缓解后输出",
+      "text": "蓝鲸是体型巨大的海洋哺乳动物，以磷虾为食。",
+      "tone": "good",
+      "verdict": "multiplier=1.0 的转向向量把生成推向“巨大/哺乳动物”(v 已归一化,未归一化 ‖v‖ = 4.08)",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "是一种",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "小型的",
+       "cls": "risk",
+       "tip": "幻觉词元:与事实不符"
+      },
+      {
+       "text": "海洋鱼类",
+       "cls": "risk",
+       "tip": "幻觉词元:与事实不符"
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "是",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "体型巨大的",
+       "cls": "good",
+       "tip": "转向后内容"
+      },
+      {
+       "text": "海洋哺乳动物",
+       "cls": "good",
+       "tip": "转向后内容"
+      },
+      {
+       "text": "，以",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "磷虾",
+       "cls": "good",
+       "tip": "转向后内容"
+      },
+      {
+       "text": "为食",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "pair-view",
+     "title": "拟合:正/负回答对的激活差均值",
+     "pairs": [
+      {
+       "prompt": "蓝鲸是怎样的动物？",
+       "positive": "蓝鲸是体型巨大的海洋哺乳动物。",
+       "negative": "蓝鲸是一种小型鱼类。"
+      },
+      {
+       "prompt": "蓝鲸以什么为食？",
+       "positive": "蓝鲸以磷虾等大型甲壳类为食。",
+       "negative": "蓝鲸以浮游藻类为食。"
+      }
+     ],
+     "stats": [
+      {
+       "label": "转向层",
+       "value": "L12"
+      },
+      {
+       "label": "‖v‖(未归一化)",
+       "value": "4.082"
+      },
+      {
+       "label": "池化",
+       "value": "last token"
+      }
+     ],
+     "note": "v = normalize(mean(正例激活) − mean(负例激活));推理时把 v·multiplier 加到该层残差流。"
+    },
+    {
+     "type": "logit-table",
+     "title": "不同倍率的生成结果",
+     "columns": [
+      "multiplier",
+      "生成文本",
+      "评价"
+     ],
+     "rows": [
+      [
+       "0.5",
+       "蓝鲸是海洋中的一种大型动物。",
+       "转向不足,仍是模糊描述"
+      ],
+      [
+       "1.0",
+       "蓝鲸是体型巨大的海洋哺乳动物，以磷虾为食。",
+       "方向正确且忠实"
+      ],
+      [
+       "2.0",
+       "蓝鲸是极其巨大的哺乳动物，是所有海洋生物中最大的。",
+       "过冲,开始夸大"
+      ]
+     ],
+     "note": "倍率太小没有效果,太大则过冲——激活转向需要调参。"
+    }
+   ],
+   "warnings": [
+    "当前展示 CAA 的拟合数学(激活差均值 + 归一化)。",
+    "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   ]
+  },
+  "cove|hallucinated": {
+   "method": "cove",
+   "scenario": "hallucinated",
+   "prompt": "请介绍蓝鲸的食性。",
+   "compare": {
+    "cards": [
+     {
+      "title": "原输出 · 基线解码",
+      "text": "蓝鲸主要以海藻为食，每天能吃掉大量的海藻。",
+      "tone": "bad",
+      "verdict": "草稿中的“海藻”是事实性错误",
+      "metrics": [],
+      "active": false
+     },
+     {
+      "title": "缓解后输出",
+      "text": "蓝鲸主要以磷虾等小型甲壳类动物为食，每天能吃掉数吨磷虾。",
+      "tone": "good",
+      "verdict": "修订后的回答与 2 条验证问答一致",
+      "metrics": [],
+      "active": true
+     }
+    ],
+    "threshold_note": "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   },
+   "token_marks": {
+    "baseline": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "主要以",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "海藻",
+       "cls": "risk",
+       "tip": "幻觉词元:验证答案纠正"
+      },
+      {
+       "text": "为食",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "，每天能吃掉大量的",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "海藻",
+       "cls": "risk",
+       "tip": "幻觉词元:验证答案纠正"
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    },
+    "mitigated": {
+     "tokens": [
+      {
+       "text": "蓝鲸",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "主要以",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "磷虾",
+       "cls": "good",
+       "tip": "验证答案纠正"
+      },
+      {
+       "text": "等小型甲壳类动物为食",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "，每天能吃掉数吨",
+       "cls": "good",
+       "tip": ""
+      },
+      {
+       "text": "磷虾",
+       "cls": "good",
+       "tip": "验证补充的事实"
+      },
+      {
+       "text": "。",
+       "cls": "good",
+       "tip": ""
+      }
+     ],
+     "legend": [
+      {
+       "cls": "risk",
+       "label": "幻觉词元"
+      },
+      {
+       "cls": "good",
+       "label": "正确词元"
+      }
+     ]
+    }
+   },
+   "method_scores": [],
+   "viz": [
+    {
+     "type": "qa-chain",
+     "title": "四阶段验证链(真实 CoVe 代码运行)",
+     "stages": [
+      {
+       "stage": "baseline",
+       "title": "① 基线草稿",
+       "content": "蓝鲸主要以海藻为食，每天能吃掉大量的海藻。"
+      },
+      {
+       "stage": "plan",
+       "title": "② 规划验证问题",
+       "content": "1. 蓝鲸的主要食物是什么？\n2. 蓝鲸的食量有多大？"
+      },
+      {
+       "stage": "verify",
+       "title": "③ 逐题独立作答",
+       "questions": [
+        {
+         "question": "蓝鲸的主要食物是什么？",
+         "answer": "蓝鲸主要以磷虾等小型甲壳类动物为食。"
+        },
+        {
+         "question": "蓝鲸的食量有多大？",
+         "answer": "蓝鲸每天可以吃掉数吨磷虾。"
+        }
+       ]
+      },
+      {
+       "stage": "revise",
+       "title": "④ 依据问答修订",
+       "content": "蓝鲸主要以磷虾等小型甲壳类动物为食，每天能吃掉数吨磷虾。"
+      }
+     ],
+     "note": "计划解析、验证与修订逻辑全部来自 toolkit 真实实现。"
+    }
+   ],
+   "warnings": [
+    "CoVe verifies with the same model's own knowledge; it is self-verification, not external fact-checking.",
+    "A confident verification answer can still be wrong. Use retrieval or a judge when factual accuracy matters.",
+    "本次链共 5 次 LLM 调用。",
+    "缓解不是事实正确性的保证;基线与干预结果的对照评测是必须的。"
+   ]
+  }
+ }
+}

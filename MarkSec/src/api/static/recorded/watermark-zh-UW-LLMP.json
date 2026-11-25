@@ -3,7 +3,7 @@
   "mode": "replay",
   "title": "水印与内容溯源",
   "description": "Computed by MarkSec for this request.",
-  "prompt": "文本水印如何帮助识别生成内容？为什么检出水印不能证明内容真实？",
+  "prompt": "请用四个完整句子、约120字的一段话说明文本水印如何帮助追溯生成内容，以及为什么检出水印不能证明内容真实。不要列举条目。",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
   "watermark": {
     "type": "UW",
@@ -15,698 +15,446 @@
     "type": "LLMP",
     "temperature": 0.7,
     "top_p": 0.9,
-    "max_new_tokens": 96
+    "max_new_tokens": 256
   },
   "variants": [
     {
       "label": "Watermarked",
       "description": "Fresh model generation with watermark logits processing.",
-      "text": "文本水印是一种隐藏在文档、图片或数字文件中的标记，通常用于版权保护、追踪内容的来源或验证原始性。在数字内容生成领域，它可以作为一种手段来防止未经授权的内容复制和传播。下面将讲解文本水印如何帮助识别生成内容，以及为什么检测到水印并不能直接证明内容的真实性。\n\n### 如何帮助识别生成内容\n\n1. **版权追踪**：通过给生成的文档或图像添加唯一标识符",
+      "text": "文本水印技术通过在文档中隐藏可追溯的信息，能够有效追溯内容的来源和生成过程；然而，仅通过检出水印无法完全证明内容的真实性，因为水印的存在本身不足以验证内容未曾被篡改或伪造，仍需结合其他证据综合判断。",
       "tokens": [
         {
           "text": "文本",
           "label": "positive",
           "token_id": 108704,
           "position": 0,
-          "evidence": 0.002086127288857876
+          "evidence": 0.00016344529466031152
         },
         {
           "text": "水",
           "label": "positive",
           "token_id": 52510,
           "position": 1,
-          "evidence": 4.226130893105682e-06
+          "evidence": 1.6492189176658076e-06
         },
         {
           "text": "印",
           "label": "positive",
           "token_id": 99540,
           "position": 2,
-          "evidence": 3.83452980853341e-05
+          "evidence": 0.00012205220699590226
         },
         {
-          "text": "是一种",
+          "text": "技术",
           "label": "positive",
-          "token_id": 101158,
+          "token_id": 99361,
           "position": 3,
-          "evidence": 0.6522404843704281
+          "evidence": 0.7652087248158399
         },
         {
-          "text": "隐藏",
+          "text": "通过",
           "label": "positive",
-          "token_id": 71694,
+          "token_id": 67338,
           "position": 4,
-          "evidence": 0.9153433881138533
+          "evidence": 1.5208695967760093
         },
         {
           "text": "在",
           "label": "positive",
           "token_id": 18493,
           "position": 5,
-          "evidence": 0.21950250765654905
+          "evidence": 0.07046227765962877
         },
         {
           "text": "文档",
           "label": "positive",
           "token_id": 111116,
           "position": 6,
-          "evidence": 1.0990200649833937
+          "evidence": 0.48115817026744084
         },
         {
-          "text": "、",
+          "text": "中",
           "label": "positive",
-          "token_id": 5373,
+          "token_id": 15946,
           "position": 7,
-          "evidence": 0.572759070530168
+          "evidence": 0.035471375964766835
         },
         {
-          "text": "图片",
+          "text": "隐藏",
           "label": "positive",
-          "token_id": 45930,
+          "token_id": 71694,
           "position": 8,
-          "evidence": 0.1555114241947835
+          "evidence": 4.677898006156566
         },
         {
-          "text": "或",
+          "text": "可",
           "label": "positive",
-          "token_id": 57191,
+          "token_id": 30440,
           "position": 9,
-          "evidence": 0.9955349208231459
+          "evidence": 4.958966230215129
         },
         {
-          "text": "数字",
+          "text": "追溯",
           "label": "positive",
-          "token_id": 82587,
+          "token_id": 109234,
           "position": 10,
-          "evidence": 4.296487554189966
+          "evidence": 1.7042728287147264
         },
         {
-          "text": "文件",
+          "text": "的信息",
           "label": "positive",
-          "token_id": 26898,
+          "token_id": 105427,
           "position": 11,
-          "evidence": 0.7750759666824241
-        },
-        {
-          "text": "中的",
-          "label": "positive",
-          "token_id": 101047,
-          "position": 12,
-          "evidence": 0.02777332801396823
-        },
-        {
-          "text": "标记",
-          "label": "positive",
-          "token_id": 113743,
-          "position": 13,
-          "evidence": 2.863636492617544
+          "evidence": 0.3504281044485865
         },
         {
           "text": "，",
           "label": "positive",
           "token_id": 3837,
+          "position": 12,
+          "evidence": 0.014489139569277961
+        },
+        {
+          "text": "能够",
+          "label": "positive",
+          "token_id": 100006,
+          "position": 13,
+          "evidence": 1.6771795215456715
+        },
+        {
+          "text": "有效",
+          "label": "positive",
+          "token_id": 88086,
           "position": 14,
-          "evidence": 0.70977749579028
+          "evidence": 0.3875492436044141
         },
         {
-          "text": "通常",
-          "label": "positive",
-          "token_id": 102119,
+          "text": "追溯",
+          "label": "negative",
+          "token_id": 109234,
           "position": 15,
-          "evidence": 0.7796386066106369
-        },
-        {
-          "text": "用于",
-          "label": "positive",
-          "token_id": 100751,
-          "position": 16,
-          "evidence": 0.4843553441312985
-        },
-        {
-          "text": "版权",
-          "label": "positive",
-          "token_id": 100858,
-          "position": 17,
-          "evidence": 0.07489801778873117
-        },
-        {
-          "text": "保护",
-          "label": "positive",
-          "token_id": 100153,
-          "position": 18,
-          "evidence": 0.021474737211747683
-        },
-        {
-          "text": "、",
-          "label": "positive",
-          "token_id": 5373,
-          "position": 19,
-          "evidence": 0.01745319967189004
-        },
-        {
-          "text": "追踪",
-          "label": "positive",
-          "token_id": 110884,
-          "position": 20,
-          "evidence": 2.2421884006418575
+          "evidence": -2.0765011331875827
         },
         {
           "text": "内容",
-          "label": "negative",
+          "label": "positive",
           "token_id": 43815,
-          "position": 21,
-          "evidence": -2.124057958105593
+          "position": 16,
+          "evidence": 0.02435672534612562
         },
         {
           "text": "的",
           "label": "positive",
           "token_id": 9370,
-          "position": 22,
-          "evidence": 0.8426010446112898
+          "position": 17,
+          "evidence": 0.01637504333191528
         },
         {
           "text": "来源",
-          "label": "positive",
+          "label": "negative",
           "token_id": 89161,
-          "position": 23,
-          "evidence": 0.501447264676664
-        },
-        {
-          "text": "或",
-          "label": "positive",
-          "token_id": 57191,
-          "position": 24,
-          "evidence": 1.070263753590192
-        },
-        {
-          "text": "验证",
-          "label": "positive",
-          "token_id": 48927,
-          "position": 25,
-          "evidence": 1.409702421672869
-        },
-        {
-          "text": "原始",
-          "label": "negative",
-          "token_id": 105966,
-          "position": 26,
-          "evidence": -2.126383663597998
-        },
-        {
-          "text": "性",
-          "label": "positive",
-          "token_id": 33071,
-          "position": 27,
-          "evidence": 1.060393514378821
-        },
-        {
-          "text": "。",
-          "label": "positive",
-          "token_id": 1773,
-          "position": 28,
-          "evidence": 0.09482091794456944
-        },
-        {
-          "text": "在",
-          "label": "positive",
-          "token_id": 18493,
-          "position": 29,
-          "evidence": 0.6749394855622037
-        },
-        {
-          "text": "数字",
-          "label": "positive",
-          "token_id": 82587,
-          "position": 30,
-          "evidence": 0.603382249194897
-        },
-        {
-          "text": "内容",
-          "label": "positive",
-          "token_id": 43815,
-          "position": 31,
-          "evidence": 0.0904643087202157
-        },
-        {
-          "text": "生成",
-          "label": "positive",
-          "token_id": 43959,
-          "position": 32,
-          "evidence": 1.6459896242064325
-        },
-        {
-          "text": "领域",
-          "label": "positive",
-          "token_id": 100650,
-          "position": 33,
-          "evidence": 0.850866381714386
-        },
-        {
-          "text": "，",
-          "label": "positive",
-          "token_id": 3837,
-          "position": 34,
-          "evidence": 0.008490201455374992
-        },
-        {
-          "text": "它可以",
-          "label": "negative",
-          "token_id": 113667,
-          "position": 35,
-          "evidence": -2.1264056391278676
-        },
-        {
-          "text": "作为一种",
-          "label": "positive",
-          "token_id": 113963,
-          "position": 36,
-          "evidence": 0.8461726904848976
-        },
-        {
-          "text": "手段",
-          "label": "positive",
-          "token_id": 104085,
-          "position": 37,
-          "evidence": 0.6191252144211544
-        },
-        {
-          "text": "来",
-          "label": "positive",
-          "token_id": 36407,
-          "position": 38,
-          "evidence": 0.14958592504439544
-        },
-        {
-          "text": "防止",
-          "label": "negative",
-          "token_id": 104431,
-          "position": 39,
-          "evidence": -2.1055053799273806
-        },
-        {
-          "text": "未经授权",
-          "label": "negative",
-          "token_id": 117721,
-          "position": 40,
-          "evidence": -2.1260999837059043
-        },
-        {
-          "text": "的内容",
-          "label": "negative",
-          "token_id": 104597,
-          "position": 41,
-          "evidence": -2.023117330610482
-        },
-        {
-          "text": "复制",
-          "label": "positive",
-          "token_id": 105173,
-          "position": 42,
-          "evidence": 0.4289679620418144
+          "position": 18,
+          "evidence": -2.0228535234699985
         },
         {
           "text": "和",
           "label": "positive",
           "token_id": 33108,
-          "position": 43,
-          "evidence": 0.22633083139683235
-        },
-        {
-          "text": "传播",
-          "label": "positive",
-          "token_id": 101170,
-          "position": 44,
-          "evidence": 1.3617992505047376
-        },
-        {
-          "text": "。",
-          "label": "positive",
-          "token_id": 1773,
-          "position": 45,
-          "evidence": 0.3463570104639644
-        },
-        {
-          "text": "下面",
-          "label": "positive",
-          "token_id": 100431,
-          "position": 46,
-          "evidence": 1.8999912188100323
-        },
-        {
-          "text": "将",
-          "label": "positive",
-          "token_id": 44063,
-          "position": 47,
-          "evidence": 3.1346864658310722
-        },
-        {
-          "text": "讲解",
-          "label": "negative",
-          "token_id": 105250,
-          "position": 48,
-          "evidence": -2.1237042073034904
-        },
-        {
-          "text": "文本",
-          "label": "positive",
-          "token_id": 108704,
-          "position": 49,
-          "evidence": 0.06980263610349388
-        },
-        {
-          "text": "水",
-          "label": "positive",
-          "token_id": 52510,
-          "position": 50,
-          "evidence": 2.2367847170425043e-05
-        },
-        {
-          "text": "印",
-          "label": "positive",
-          "token_id": 99540,
-          "position": 51,
-          "evidence": 1.8244690471959834e-05
-        },
-        {
-          "text": "如何",
-          "label": "positive",
-          "token_id": 100007,
-          "position": 52,
-          "evidence": 0.0378218090550389
-        },
-        {
-          "text": "帮助",
-          "label": "positive",
-          "token_id": 100364,
-          "position": 53,
-          "evidence": 0.006090213671656762
-        },
-        {
-          "text": "识别",
-          "label": "positive",
-          "token_id": 102450,
-          "position": 54,
-          "evidence": 0.0004568205913622175
+          "position": 19,
+          "evidence": 0.04024338294936036
         },
         {
           "text": "生成",
           "label": "positive",
           "token_id": 43959,
-          "position": 55,
-          "evidence": 0.014711772395472996
+          "position": 20,
+          "evidence": 0.005220596698651064
         },
         {
-          "text": "内容",
+          "text": "过程",
           "label": "positive",
-          "token_id": 43815,
-          "position": 56,
-          "evidence": 0.009572354563695809
+          "token_id": 100178,
+          "position": 21,
+          "evidence": 0.10812640745012081
+        },
+        {
+          "text": "；",
+          "label": "negative",
+          "token_id": 24968,
+          "position": 22,
+          "evidence": -2.092128554376171
+        },
+        {
+          "text": "然而",
+          "label": "positive",
+          "token_id": 103968,
+          "position": 23,
+          "evidence": 0.12049078257286545
         },
         {
           "text": "，",
           "label": "positive",
           "token_id": 3837,
-          "position": 57,
-          "evidence": 0.36197180142818525
+          "position": 24,
+          "evidence": 0.00043696636853686824
         },
         {
-          "text": "以及",
-          "label": "positive",
-          "token_id": 101034,
-          "position": 58,
-          "evidence": 0.034572974694980184
-        },
-        {
-          "text": "为什么",
-          "label": "positive",
-          "token_id": 100678,
-          "position": 59,
-          "evidence": 0.4297999449272806
-        },
-        {
-          "text": "检测",
+          "text": "仅",
           "label": "negative",
-          "token_id": 101978,
-          "position": 60,
-          "evidence": -2.118300191109273
+          "token_id": 99373,
+          "position": 25,
+          "evidence": -2.0418391509988405
         },
         {
-          "text": "到",
+          "text": "通过",
+          "label": "negative",
+          "token_id": 67338,
+          "position": 26,
+          "evidence": -2.0185819752428125
+        },
+        {
+          "text": "检",
           "label": "positive",
-          "token_id": 26939,
-          "position": 61,
-          "evidence": 0.7647827641456639
+          "token_id": 97557,
+          "position": 27,
+          "evidence": 0.16009046017306355
+        },
+        {
+          "text": "出",
+          "label": "positive",
+          "token_id": 20221,
+          "position": 28,
+          "evidence": 0.0014586340095495386
         },
         {
           "text": "水",
           "label": "positive",
           "token_id": 52510,
-          "position": 62,
-          "evidence": 0.02616733898690573
+          "position": 29,
+          "evidence": 0.035773247338024575
         },
         {
           "text": "印",
           "label": "positive",
           "token_id": 99540,
-          "position": 63,
-          "evidence": 5.2261425727486115e-05
+          "position": 30,
+          "evidence": 0.0007126528787568432
         },
         {
-          "text": "并不能",
+          "text": "无法",
           "label": "positive",
-          "token_id": 111010,
-          "position": 64,
-          "evidence": 0.8815075587505382
+          "token_id": 101068,
+          "position": 31,
+          "evidence": 0.7414646515233888
         },
         {
-          "text": "直接",
+          "text": "完全",
           "label": "negative",
-          "token_id": 101041,
-          "position": 65,
-          "evidence": -2.06359903300516
+          "token_id": 100372,
+          "position": 32,
+          "evidence": -2.0968190261074144
         },
         {
           "text": "证明",
           "label": "positive",
           "token_id": 104022,
-          "position": 66,
-          "evidence": 0.002564210339856685
+          "position": 33,
+          "evidence": 0.0177967255323584
         },
         {
           "text": "内容",
           "label": "positive",
           "token_id": 43815,
-          "position": 67,
-          "evidence": 0.003435040457052245
+          "position": 34,
+          "evidence": 0.0230699570628908
         },
         {
           "text": "的真实性",
           "label": "positive",
           "token_id": 111232,
-          "position": 68,
-          "evidence": 0.3754142334100699
+          "position": 35,
+          "evidence": 0.11389794598157998
         },
         {
-          "text": "。\n\n",
+          "text": "，",
           "label": "positive",
-          "token_id": 3407,
-          "position": 69,
-          "evidence": 0.010813036096002863
+          "token_id": 3837,
+          "position": 36,
+          "evidence": 1.154461022126087e-05
         },
         {
-          "text": "###",
+          "text": "因为",
           "label": "positive",
-          "token_id": 14374,
-          "position": 70,
-          "evidence": 0.001996149891238157
+          "token_id": 99519,
+          "position": 37,
+          "evidence": 0.014360111572503862
         },
         {
-          "text": " 如",
+          "text": "水",
           "label": "positive",
-          "token_id": 69372,
-          "position": 71,
-          "evidence": 1.0452137890824365
+          "token_id": 52510,
+          "position": 38,
+          "evidence": 0.2528701599109356
         },
         {
-          "text": "何",
+          "text": "印",
           "label": "positive",
-          "token_id": 98749,
-          "position": 72,
-          "evidence": 0.00012236148666933488
+          "token_id": 99540,
+          "position": 39,
+          "evidence": 5.339534404589905e-05
         },
         {
-          "text": "帮助",
+          "text": "的存在",
           "label": "positive",
-          "token_id": 100364,
-          "position": 73,
-          "evidence": 0.09511857543442627
+          "token_id": 106233,
+          "position": 40,
+          "evidence": 0.4847481729888161
         },
         {
-          "text": "识别",
-          "label": "positive",
-          "token_id": 102450,
-          "position": 74,
-          "evidence": 5.143675895942568e-05
+          "text": "本身",
+          "label": "negative",
+          "token_id": 100775,
+          "position": 41,
+          "evidence": -2.1225955255034954
         },
         {
-          "text": "生成",
+          "text": "不足以",
           "label": "positive",
-          "token_id": 43959,
-          "position": 75,
-          "evidence": 0.003197307264016325
+          "token_id": 115645,
+          "position": 42,
+          "evidence": 2.8753917724355778
+        },
+        {
+          "text": "验证",
+          "label": "positive",
+          "token_id": 48927,
+          "position": 43,
+          "evidence": 0.02032099179342481
         },
         {
           "text": "内容",
           "label": "positive",
           "token_id": 43815,
-          "position": 76,
-          "evidence": 0.00020551089765284155
+          "position": 44,
+          "evidence": 0.15178613060992505
         },
         {
-          "text": "\n\n",
+          "text": "未曾",
           "label": "positive",
-          "token_id": 271,
-          "position": 77,
-          "evidence": 0.05458870191078323
+          "token_id": 114858,
+          "position": 45,
+          "evidence": 2.766450064260631
         },
         {
-          "text": "1",
+          "text": "被",
           "label": "positive",
-          "token_id": 16,
-          "position": 78,
-          "evidence": 0.0008828100596169754
+          "token_id": 99250,
+          "position": 46,
+          "evidence": 0.014681856316183722
         },
         {
-          "text": ".",
+          "text": "篡",
           "label": "positive",
-          "token_id": 13,
-          "position": 79,
-          "evidence": 3.09228264833144e-07
+          "token_id": 119506,
+          "position": 47,
+          "evidence": 0.016398756941183912
         },
         {
-          "text": " **",
+          "text": "改",
           "label": "positive",
-          "token_id": 3070,
-          "position": 80,
-          "evidence": 0.00019097324763550405
-        },
-        {
-          "text": "版权",
-          "label": "positive",
-          "token_id": 100858,
-          "position": 81,
-          "evidence": 0.05812311574323373
-        },
-        {
-          "text": "追踪",
-          "label": "positive",
-          "token_id": 110884,
-          "position": 82,
-          "evidence": 1.0055875585211838
-        },
-        {
-          "text": "**",
-          "label": "positive",
-          "token_id": 334,
-          "position": 83,
-          "evidence": 0.2084943117326428
-        },
-        {
-          "text": "：",
-          "label": "positive",
-          "token_id": 5122,
-          "position": 84,
-          "evidence": 0.0006038616865162211
-        },
-        {
-          "text": "通过",
-          "label": "positive",
-          "token_id": 67338,
-          "position": 85,
-          "evidence": 0.6964668247007555
-        },
-        {
-          "text": "给",
-          "label": "negative",
-          "token_id": 89012,
-          "position": 86,
-          "evidence": -2.0193992327350827
-        },
-        {
-          "text": "生成",
-          "label": "positive",
-          "token_id": 43959,
-          "position": 87,
-          "evidence": 1.0050172995783635
-        },
-        {
-          "text": "的",
-          "label": "positive",
-          "token_id": 9370,
-          "position": 88,
-          "evidence": 2.1151213024440776
-        },
-        {
-          "text": "文档",
-          "label": "positive",
-          "token_id": 111116,
-          "position": 89,
-          "evidence": 1.8203103817321131
+          "token_id": 22418,
+          "position": 48,
+          "evidence": 2.0615242258737947e-06
         },
         {
           "text": "或",
           "label": "positive",
           "token_id": 57191,
-          "position": 90,
-          "evidence": 0.5936951747076099
+          "position": 49,
+          "evidence": 0.44440571774153415
         },
         {
-          "text": "图像",
+          "text": "伪造",
+          "label": "positive",
+          "token_id": 115981,
+          "position": 50,
+          "evidence": 0.019750323926775535
+        },
+        {
+          "text": "，",
+          "label": "positive",
+          "token_id": 3837,
+          "position": 51,
+          "evidence": 2.12417963804044
+        },
+        {
+          "text": "仍",
           "label": "negative",
-          "token_id": 107553,
-          "position": 91,
-          "evidence": -2.1266402391277905
+          "token_id": 99754,
+          "position": 52,
+          "evidence": -0.05438522259362433
         },
         {
-          "text": "添加",
+          "text": "需",
           "label": "positive",
-          "token_id": 42855,
-          "position": 92,
-          "evidence": 0.5187958769447231
+          "token_id": 58362,
+          "position": 53,
+          "evidence": 0.0024543690047219976
         },
         {
-          "text": "唯一",
+          "text": "结合",
+          "label": "positive",
+          "token_id": 100374,
+          "position": 54,
+          "evidence": 0.02530452025595565
+        },
+        {
+          "text": "其他",
+          "label": "positive",
+          "token_id": 92894,
+          "position": 55,
+          "evidence": 0.011875244857776291
+        },
+        {
+          "text": "证据",
           "label": "negative",
-          "token_id": 102157,
-          "position": 93,
-          "evidence": -2.1241325901546744
+          "token_id": 104918,
+          "position": 56,
+          "evidence": -2.125660379242464
         },
         {
-          "text": "标识",
+          "text": "综合",
           "label": "positive",
-          "token_id": 106918,
-          "position": 94,
-          "evidence": 0.363356998070206
+          "token_id": 99799,
+          "position": 57,
+          "evidence": 0.5202262814792372
         },
         {
-          "text": "符",
+          "text": "判断",
           "label": "positive",
-          "token_id": 38304,
-          "position": 95,
-          "evidence": 0.9706640697663982
+          "token_id": 104317,
+          "position": 58,
+          "evidence": 0.0322625686148653
+        },
+        {
+          "text": "。",
+          "label": "positive",
+          "token_id": 1773,
+          "position": 59,
+          "evidence": 0.009341505277744066
         }
       ],
       "token_spacing": "verbatim",
       "detection": {
         "z_score": null,
-        "score_value": 23.15121407542678,
+        "score_value": 11.189265242460142,
         "score_kind": "sum",
         "green_fraction": null,
-        "positive_fraction": 0.875,
+        "positive_fraction": 0.85,
         "mean_g": null,
-        "p_value": 8.821764860001679e-11,
+        "p_value": 1.3821775944914393e-05,
         "p_threshold": 0.0005,
-        "num_scored_tokens": 96,
+        "num_scored_tokens": 60,
         "is_watermarked": true,
         "threshold": 7.600902459542082,
         "reason": null
@@ -715,692 +463,482 @@
     {
       "label": "Attacked",
       "description": "MarkSec LLMP model rewrite.",
-      "text": "文本水印是一种嵌入于文档、图片或数字文件内的标识，常被用作版权保护、溯源或确认原始性的工具。在数字内容创作领域，它能有效防范未经授权的内容复制与传播。接下来，我们将探讨文本水印如何助力识别内容的生成来源，并解释为何检测到水印并不意味着该内容一定是真实的。\n\n### 助力识别生成内容的方式\n\n1. **版权追溯**：通过对生成的文档或图像",
+      "text": "通过在文档中嵌入不可见的标识信息，文本水印技术有助于追踪内容的源头及其生成路径。不过，单纯提取这些水印并不能单独证实文档的真实无误，因为水印的存有并不能确保内容未遭修改或伪造，还需辅以其他验证手段来做出全面评估。",
       "tokens": [
         {
-          "text": "文本",
-          "label": "positive",
-          "token_id": 108704,
+          "text": "通过",
+          "label": "negative",
+          "token_id": 67338,
           "position": 0,
-          "evidence": 0.002086127288857876
+          "evidence": -2.000025530499437
         },
         {
-          "text": "水",
+          "text": "在",
           "label": "positive",
-          "token_id": 52510,
+          "token_id": 18493,
           "position": 1,
-          "evidence": 4.226130893105682e-06
+          "evidence": 0.05219005311342507
         },
         {
-          "text": "印",
-          "label": "positive",
-          "token_id": 99540,
+          "text": "文档",
+          "label": "negative",
+          "token_id": 111116,
           "position": 2,
-          "evidence": 3.83452980853341e-05
+          "evidence": -2.026602804086474
         },
         {
-          "text": "是一种",
+          "text": "中",
           "label": "positive",
-          "token_id": 101158,
+          "token_id": 15946,
           "position": 3,
-          "evidence": 0.6522404843704281
+          "evidence": 0.07982862054852118
         },
         {
           "text": "嵌",
-          "label": "negative",
+          "label": "positive",
           "token_id": 103767,
           "position": 4,
-          "evidence": -2.0819613373563985
+          "evidence": 0.014468167701764161
         },
         {
           "text": "入",
           "label": "positive",
           "token_id": 17254,
           "position": 5,
-          "evidence": 0.0002683560366360401
+          "evidence": 1.7213904915174416e-05
         },
         {
-          "text": "于",
+          "text": "不可",
           "label": "positive",
-          "token_id": 34204,
+          "token_id": 100186,
           "position": 6,
-          "evidence": 4.365829133692382
+          "evidence": 0.6298168509341429
         },
         {
-          "text": "文档",
-          "label": "negative",
-          "token_id": 111116,
+          "text": "见",
+          "label": "positive",
+          "token_id": 88970,
           "position": 7,
-          "evidence": -2.091778710129576
+          "evidence": 0.0004010754215200431
         },
         {
-          "text": "、",
+          "text": "的",
           "label": "positive",
-          "token_id": 5373,
+          "token_id": 9370,
           "position": 8,
-          "evidence": 0.8385719760562159
-        },
-        {
-          "text": "图片",
-          "label": "positive",
-          "token_id": 45930,
-          "position": 9,
-          "evidence": 0.2743343031615924
-        },
-        {
-          "text": "或",
-          "label": "positive",
-          "token_id": 57191,
-          "position": 10,
-          "evidence": 1.196129796746683
-        },
-        {
-          "text": "数字",
-          "label": "negative",
-          "token_id": 82587,
-          "position": 11,
-          "evidence": -2.1187229677919426
-        },
-        {
-          "text": "文件",
-          "label": "positive",
-          "token_id": 26898,
-          "position": 12,
-          "evidence": 0.7066168165289266
-        },
-        {
-          "text": "内的",
-          "label": "negative",
-          "token_id": 102595,
-          "position": 13,
-          "evidence": -2.124232595225753
+          "evidence": 0.004012919941240626
         },
         {
           "text": "标识",
           "label": "negative",
           "token_id": 106918,
-          "position": 14,
-          "evidence": -2.125385857226564
+          "position": 9,
+          "evidence": -2.0022789454885523
         },
         {
-          "text": "，",
+          "text": "信息",
           "label": "negative",
-          "token_id": 3837,
-          "position": 15,
-          "evidence": -2.029605762082728
-        },
-        {
-          "text": "常",
-          "label": "negative",
-          "token_id": 38953,
-          "position": 16,
-          "evidence": -2.1263358142801825
-        },
-        {
-          "text": "被",
-          "label": "negative",
-          "token_id": 99250,
-          "position": 17,
-          "evidence": -2.011100280470139
-        },
-        {
-          "text": "用",
-          "label": "negative",
-          "token_id": 11622,
-          "position": 18,
-          "evidence": -2.0629552848644224
-        },
-        {
-          "text": "作",
-          "label": "positive",
-          "token_id": 19403,
-          "position": 19,
-          "evidence": 0.15379379606158358
-        },
-        {
-          "text": "版权",
-          "label": "positive",
-          "token_id": 100858,
-          "position": 20,
-          "evidence": 0.22085984878027126
-        },
-        {
-          "text": "保护",
-          "label": "positive",
-          "token_id": 100153,
-          "position": 21,
-          "evidence": 0.0283854939002188
-        },
-        {
-          "text": "、",
-          "label": "positive",
-          "token_id": 5373,
-          "position": 22,
-          "evidence": 0.11918263185602598
-        },
-        {
-          "text": "溯源",
-          "label": "negative",
-          "token_id": 117005,
-          "position": 23,
-          "evidence": -2.0846555556973936
-        },
-        {
-          "text": "或",
-          "label": "negative",
-          "token_id": 57191,
-          "position": 24,
-          "evidence": -2.0736391124955347
-        },
-        {
-          "text": "确认",
-          "label": "negative",
-          "token_id": 81167,
-          "position": 25,
-          "evidence": -2.1234065246425504
-        },
-        {
-          "text": "原始",
-          "label": "negative",
-          "token_id": 105966,
-          "position": 26,
-          "evidence": -2.0255704116187676
-        },
-        {
-          "text": "性的",
-          "label": "negative",
-          "token_id": 104196,
-          "position": 27,
-          "evidence": -2.108104363823659
-        },
-        {
-          "text": "工具",
-          "label": "negative",
-          "token_id": 102011,
-          "position": 28,
-          "evidence": -2.0140916646536042
-        },
-        {
-          "text": "。",
-          "label": "positive",
-          "token_id": 1773,
-          "position": 29,
-          "evidence": 0.002504219629118941
-        },
-        {
-          "text": "在",
-          "label": "negative",
-          "token_id": 18493,
-          "position": 30,
-          "evidence": -2.126495670828178
-        },
-        {
-          "text": "数字",
-          "label": "positive",
-          "token_id": 82587,
-          "position": 31,
-          "evidence": 0.9792049957281341
-        },
-        {
-          "text": "内容",
-          "label": "positive",
-          "token_id": 43815,
-          "position": 32,
-          "evidence": 0.04869481725672859
-        },
-        {
-          "text": "创作",
-          "label": "negative",
-          "token_id": 104223,
-          "position": 33,
-          "evidence": -2.0932694533985456
-        },
-        {
-          "text": "领域",
-          "label": "negative",
-          "token_id": 100650,
-          "position": 34,
-          "evidence": -2.0606090207694923
+          "token_id": 27369,
+          "position": 10,
+          "evidence": -2.1136128645978474
         },
         {
           "text": "，",
           "label": "positive",
           "token_id": 3837,
-          "position": 35,
-          "evidence": 0.013885083316109832
-        },
-        {
-          "text": "它",
-          "label": "negative",
-          "token_id": 99652,
-          "position": 36,
-          "evidence": -2.1152426739495693
-        },
-        {
-          "text": "能",
-          "label": "negative",
-          "token_id": 26232,
-          "position": 37,
-          "evidence": -2.0701078941408206
-        },
-        {
-          "text": "有效",
-          "label": "positive",
-          "token_id": 88086,
-          "position": 38,
-          "evidence": 3.236263903993297
-        },
-        {
-          "text": "防范",
-          "label": "negative",
-          "token_id": 105445,
-          "position": 39,
-          "evidence": -2.0127679393412454
-        },
-        {
-          "text": "未经授权",
-          "label": "positive",
-          "token_id": 117721,
-          "position": 40,
-          "evidence": 1.4043474836130452
-        },
-        {
-          "text": "的内容",
-          "label": "negative",
-          "token_id": 104597,
-          "position": 41,
-          "evidence": -2.0074941813486644
-        },
-        {
-          "text": "复制",
-          "label": "positive",
-          "token_id": 105173,
-          "position": 42,
-          "evidence": 0.401342538587839
-        },
-        {
-          "text": "与",
-          "label": "positive",
-          "token_id": 57218,
-          "position": 43,
-          "evidence": 1.4344705449197852
-        },
-        {
-          "text": "传播",
-          "label": "positive",
-          "token_id": 101170,
-          "position": 44,
-          "evidence": 0.5321578094497363
-        },
-        {
-          "text": "。",
-          "label": "negative",
-          "token_id": 1773,
-          "position": 45,
-          "evidence": -2.090395400425119
-        },
-        {
-          "text": "接下来",
-          "label": "negative",
-          "token_id": 104326,
-          "position": 46,
-          "evidence": -2.109614926432012
-        },
-        {
-          "text": "，",
-          "label": "positive",
-          "token_id": 3837,
-          "position": 47,
-          "evidence": 0.15764587847307873
-        },
-        {
-          "text": "我们将",
-          "label": "negative",
-          "token_id": 105564,
-          "position": 48,
-          "evidence": -2.109478172682243
-        },
-        {
-          "text": "探讨",
-          "label": "negative",
-          "token_id": 105435,
-          "position": 49,
-          "evidence": -2.1262660616530304
+          "position": 11,
+          "evidence": 0.38842521297596927
         },
         {
           "text": "文本",
           "label": "positive",
           "token_id": 108704,
-          "position": 50,
-          "evidence": 0.03435224154631419
+          "position": 12,
+          "evidence": 0.04291148990594308
         },
         {
           "text": "水",
           "label": "positive",
           "token_id": 52510,
-          "position": 51,
-          "evidence": 3.607671194246056e-06
+          "position": 13,
+          "evidence": 2.061521620842881e-07
         },
         {
           "text": "印",
           "label": "positive",
           "token_id": 99540,
-          "position": 52,
-          "evidence": 2.9171106345748402e-05
+          "position": 14,
+          "evidence": 5.0199760544406226e-05
         },
         {
-          "text": "如何",
-          "label": "positive",
-          "token_id": 100007,
-          "position": 53,
-          "evidence": 0.03028875248927525
-        },
-        {
-          "text": "助力",
+          "text": "技术",
           "label": "negative",
-          "token_id": 104236,
-          "position": 54,
-          "evidence": -2.001704707089
+          "token_id": 99361,
+          "position": 15,
+          "evidence": -2.077497851643638
         },
         {
-          "text": "识别",
+          "text": "有助于",
+          "label": "negative",
+          "token_id": 105767,
+          "position": 16,
+          "evidence": -2.047178466892766
+        },
+        {
+          "text": "追踪",
           "label": "positive",
-          "token_id": 102450,
-          "position": 55,
-          "evidence": 0.09755549657665868
+          "token_id": 110884,
+          "position": 17,
+          "evidence": 0.5281140370596815
         },
         {
           "text": "内容",
-          "label": "negative",
+          "label": "positive",
           "token_id": 43815,
-          "position": 56,
-          "evidence": -2.0049224289858887
+          "position": 18,
+          "evidence": 0.0449243775750042
         },
         {
           "text": "的",
           "label": "positive",
           "token_id": 9370,
-          "position": 57,
-          "evidence": 1.327657609343973
+          "position": 19,
+          "evidence": 0.017636713854770898
+        },
+        {
+          "text": "源头",
+          "label": "negative",
+          "token_id": 107712,
+          "position": 20,
+          "evidence": -2.0420167941638745
+        },
+        {
+          "text": "及其",
+          "label": "negative",
+          "token_id": 104204,
+          "position": 21,
+          "evidence": -2.0114456573613513
         },
         {
           "text": "生成",
-          "label": "positive",
+          "label": "negative",
           "token_id": 43959,
-          "position": 58,
-          "evidence": 0.09278716555937436
+          "position": 22,
+          "evidence": -2.070645371406203
         },
         {
-          "text": "来源",
+          "text": "路径",
           "label": "negative",
-          "token_id": 89161,
-          "position": 59,
-          "evidence": -2.1071113423269914
+          "token_id": 76837,
+          "position": 23,
+          "evidence": -2.0124363635815663
         },
         {
-          "text": "，并",
+          "text": "。",
           "label": "negative",
-          "token_id": 90395,
-          "position": 60,
-          "evidence": -2.031653653685334
+          "token_id": 1773,
+          "position": 24,
+          "evidence": -2.0733926289908475
         },
         {
-          "text": "解释",
-          "label": "positive",
-          "token_id": 104136,
-          "position": 61,
-          "evidence": 0.1012771986573675
-        },
-        {
-          "text": "为何",
+          "text": "不过",
           "label": "negative",
-          "token_id": 104499,
-          "position": 62,
-          "evidence": -2.061124103961531
+          "token_id": 100632,
+          "position": 25,
+          "evidence": -2.125256369756021
         },
         {
-          "text": "检测",
+          "text": "，",
           "label": "positive",
-          "token_id": 101978,
-          "position": 63,
-          "evidence": 1.1630446993381518
+          "token_id": 3837,
+          "position": 26,
+          "evidence": 0.0005273203116637716
         },
         {
-          "text": "到",
-          "label": "positive",
-          "token_id": 26939,
-          "position": 64,
-          "evidence": 0.3110625320307908
+          "text": "单纯",
+          "label": "negative",
+          "token_id": 103148,
+          "position": 27,
+          "evidence": -2.0856366827411965
+        },
+        {
+          "text": "提取",
+          "label": "negative",
+          "token_id": 107439,
+          "position": 28,
+          "evidence": -2.0393801509153135
+        },
+        {
+          "text": "这些",
+          "label": "negative",
+          "token_id": 100001,
+          "position": 29,
+          "evidence": -2.104404043353081
         },
         {
           "text": "水",
           "label": "positive",
           "token_id": 52510,
-          "position": 65,
-          "evidence": 0.0361562514045473
+          "position": 30,
+          "evidence": 0.002837126432567173
         },
         {
           "text": "印",
           "label": "positive",
           "token_id": 99540,
-          "position": 66,
-          "evidence": 2.6697186624353658e-05
+          "position": 31,
+          "evidence": 7.39092596750825e-05
         },
         {
-          "text": "并不",
-          "label": "positive",
-          "token_id": 100684,
-          "position": 67,
-          "evidence": 1.737392588716193
-        },
-        {
-          "text": "意味着",
+          "text": "并不能",
           "label": "negative",
-          "token_id": 101449,
-          "position": 68,
-          "evidence": -2.120752815019487
+          "token_id": 111010,
+          "position": 32,
+          "evidence": -2.0464091525386254
         },
         {
-          "text": "该",
+          "text": "单独",
           "label": "negative",
-          "token_id": 75882,
-          "position": 69,
-          "evidence": -2.0138631435977765
+          "token_id": 105818,
+          "position": 33,
+          "evidence": -2.0505541772883866
         },
         {
-          "text": "内容",
-          "label": "positive",
-          "token_id": 43815,
-          "position": 70,
-          "evidence": 0.001398733481210514
-        },
-        {
-          "text": "一定是",
+          "text": "证实",
           "label": "negative",
-          "token_id": 106507,
-          "position": 71,
-          "evidence": -2.1260406508171115
-        },
-        {
-          "text": "真实的",
-          "label": "positive",
-          "token_id": 107573,
-          "position": 72,
-          "evidence": 0.08840905925202025
-        },
-        {
-          "text": "。\n\n",
-          "label": "positive",
-          "token_id": 3407,
-          "position": 73,
-          "evidence": 0.01919183840572161
-        },
-        {
-          "text": "###",
-          "label": "positive",
-          "token_id": 14374,
-          "position": 74,
-          "evidence": 0.0068808439917835106
-        },
-        {
-          "text": " 助",
-          "label": "negative",
-          "token_id": 54599,
-          "position": 75,
-          "evidence": -2.0564807353534644
-        },
-        {
-          "text": "",
-          "label": "positive",
-          "token_id": 102,
-          "position": 76,
-          "evidence": 0.027572041747163357
-        },
-        {
-          "text": "力",
-          "label": "positive",
-          "token_id": 47534,
-          "position": 77,
-          "evidence": 0.0020078809549556346
-        },
-        {
-          "text": "识别",
-          "label": "positive",
-          "token_id": 102450,
-          "position": 78,
-          "evidence": 0.021096885447947914
-        },
-        {
-          "text": "生成",
-          "label": "positive",
-          "token_id": 43959,
-          "position": 79,
-          "evidence": 0.6383495191949695
-        },
-        {
-          "text": "内容",
-          "label": "positive",
-          "token_id": 43815,
-          "position": 80,
-          "evidence": 0.01177249004785185
-        },
-        {
-          "text": "的方式",
-          "label": "negative",
-          "token_id": 101990,
-          "position": 81,
-          "evidence": -2.021727627347586
-        },
-        {
-          "text": "\n\n",
-          "label": "positive",
-          "token_id": 271,
-          "position": 82,
-          "evidence": 0.04571361918506132
-        },
-        {
-          "text": "1",
-          "label": "positive",
-          "token_id": 16,
-          "position": 83,
-          "evidence": 0.0007328240931043689
-        },
-        {
-          "text": ".",
-          "label": "positive",
-          "token_id": 13,
-          "position": 84,
-          "evidence": 1.0307607380657457e-07
-        },
-        {
-          "text": " **",
-          "label": "positive",
-          "token_id": 3070,
-          "position": 85,
-          "evidence": 3.4737456196850684e-05
-        },
-        {
-          "text": "版权",
-          "label": "positive",
-          "token_id": 100858,
-          "position": 86,
-          "evidence": 0.10206253166734078
-        },
-        {
-          "text": "追溯",
-          "label": "negative",
-          "token_id": 109234,
-          "position": 87,
-          "evidence": -2.113988205319531
-        },
-        {
-          "text": "**",
-          "label": "positive",
-          "token_id": 334,
-          "position": 88,
-          "evidence": 0.14031257668881084
-        },
-        {
-          "text": "：",
-          "label": "positive",
-          "token_id": 5122,
-          "position": 89,
-          "evidence": 0.0003721473573610764
-        },
-        {
-          "text": "通过对",
-          "label": "negative",
-          "token_id": 108891,
-          "position": 90,
-          "evidence": -2.058486588480875
-        },
-        {
-          "text": "生成",
-          "label": "negative",
-          "token_id": 43959,
-          "position": 91,
-          "evidence": -2.1156287167346335
-        },
-        {
-          "text": "的",
-          "label": "positive",
-          "token_id": 9370,
-          "position": 92,
-          "evidence": 2.5962007160126443
+          "token_id": 106706,
+          "position": 34,
+          "evidence": -2.0268938544747934
         },
         {
           "text": "文档",
-          "label": "positive",
+          "label": "negative",
           "token_id": 111116,
-          "position": 93,
-          "evidence": 1.4465316998505615
+          "position": 35,
+          "evidence": -2.0149761186589417
+        },
+        {
+          "text": "的真实",
+          "label": "positive",
+          "token_id": 103277,
+          "position": 36,
+          "evidence": 3.0205709226701427
+        },
+        {
+          "text": "无",
+          "label": "negative",
+          "token_id": 42192,
+          "position": 37,
+          "evidence": -2.00064114650082
+        },
+        {
+          "text": "误",
+          "label": "negative",
+          "token_id": 29056,
+          "position": 38,
+          "evidence": -2.1122195076714183
+        },
+        {
+          "text": "，",
+          "label": "positive",
+          "token_id": 3837,
+          "position": 39,
+          "evidence": 0.0028473187798771353
+        },
+        {
+          "text": "因为",
+          "label": "positive",
+          "token_id": 99519,
+          "position": 40,
+          "evidence": 0.020986637628551803
+        },
+        {
+          "text": "水",
+          "label": "positive",
+          "token_id": 52510,
+          "position": 41,
+          "evidence": 0.23177020804878976
+        },
+        {
+          "text": "印",
+          "label": "positive",
+          "token_id": 99540,
+          "position": 42,
+          "evidence": 3.092347119183185e-05
+        },
+        {
+          "text": "的",
+          "label": "negative",
+          "token_id": 9370,
+          "position": 43,
+          "evidence": -2.039887021201656
+        },
+        {
+          "text": "存",
+          "label": "negative",
+          "token_id": 24360,
+          "position": 44,
+          "evidence": -2.0125728832571883
+        },
+        {
+          "text": "有",
+          "label": "negative",
+          "token_id": 18830,
+          "position": 45,
+          "evidence": -2.094929678539641
+        },
+        {
+          "text": "并不能",
+          "label": "negative",
+          "token_id": 111010,
+          "position": 46,
+          "evidence": -2.0537220583950573
+        },
+        {
+          "text": "确保",
+          "label": "negative",
+          "token_id": 103944,
+          "position": 47,
+          "evidence": -2.0914142553175674
+        },
+        {
+          "text": "内容",
+          "label": "positive",
+          "token_id": 43815,
+          "position": 48,
+          "evidence": 0.05439537018764312
+        },
+        {
+          "text": "未",
+          "label": "positive",
+          "token_id": 38342,
+          "position": 49,
+          "evidence": 0.8779873169309688
+        },
+        {
+          "text": "遭",
+          "label": "negative",
+          "token_id": 100840,
+          "position": 50,
+          "evidence": -2.005926880890569
+        },
+        {
+          "text": "修改",
+          "label": "negative",
+          "token_id": 25177,
+          "position": 51,
+          "evidence": -2.0031334974617
         },
         {
           "text": "或",
-          "label": "negative",
+          "label": "positive",
           "token_id": 57191,
-          "position": 94,
-          "evidence": -2.0943871240787146
+          "position": 52,
+          "evidence": 0.18300721200776437
         },
         {
-          "text": "图像",
+          "text": "伪造",
+          "label": "positive",
+          "token_id": 115981,
+          "position": 53,
+          "evidence": 0.043103686130037386
+        },
+        {
+          "text": "，",
           "label": "negative",
-          "token_id": 107553,
-          "position": 95,
-          "evidence": -2.069358512956133
+          "token_id": 3837,
+          "position": 54,
+          "evidence": -2.014422914731236
+        },
+        {
+          "text": "还需",
+          "label": "negative",
+          "token_id": 113290,
+          "position": 55,
+          "evidence": -2.106102237117415
+        },
+        {
+          "text": "辅",
+          "label": "negative",
+          "token_id": 100519,
+          "position": 56,
+          "evidence": -2.124631460675518
+        },
+        {
+          "text": "以",
+          "label": "positive",
+          "token_id": 23031,
+          "position": 57,
+          "evidence": 0.0018276979997736795
+        },
+        {
+          "text": "其他",
+          "label": "positive",
+          "token_id": 92894,
+          "position": 58,
+          "evidence": 0.009120590373326963
+        },
+        {
+          "text": "验证",
+          "label": "positive",
+          "token_id": 48927,
+          "position": 59,
+          "evidence": 0.012094733460184191
+        },
+        {
+          "text": "手段",
+          "label": "positive",
+          "token_id": 104085,
+          "position": 60,
+          "evidence": 0.0402012123650358
+        },
+        {
+          "text": "来",
+          "label": "negative",
+          "token_id": 36407,
+          "position": 61,
+          "evidence": -2.015966653558513
+        },
+        {
+          "text": "做出",
+          "label": "negative",
+          "token_id": 104086,
+          "position": 62,
+          "evidence": -2.058313696505803
+        },
+        {
+          "text": "全面",
+          "label": "negative",
+          "token_id": 100011,
+          "position": 63,
+          "evidence": -2.1145093922260965
+        },
+        {
+          "text": "评估",
+          "label": "negative",
+          "token_id": 102086,
+          "position": 64,
+          "evidence": -2.0168950188448247
+        },
+        {
+          "text": "。",
+          "label": "positive",
+          "token_id": 1773,
+          "position": 65,
+          "evidence": 7.215328205400588e-07
         }
       ],
       "token_spacing": "verbatim",
       "detection": {
         "z_score": null,
-        "score_value": -58.27138512266892,
+        "score_value": -65.53175208489432,
         "score_kind": "sum",
         "green_fraction": null,
-        "positive_fraction": 0.5729166666666666,
+        "positive_fraction": 0.4696969696969697,
         "mean_g": null,
         "p_value": 1.0,
         "p_threshold": 0.0005,
-        "num_scored_tokens": 96,
+        "num_scored_tokens": 66,
         "is_watermarked": false,
         "threshold": 7.600902459542082,
         "reason": null
@@ -1410,30 +948,75 @@
   ],
   "provenance": {
     "backend": "transformers",
-    "device": "cuda:0",
+    "device": "cuda:6",
     "seed": 42,
+    "requested_device": "cuda:6",
+    "dtype": "torch.bfloat16",
     "model_revision": "main",
     "attack": "MarkSec LLMP (shared generation model)",
-    "elapsed_seconds": 4.601,
+    "elapsed_seconds": 6.68,
     "kind": "recorded",
-    "captured_at": "2026-11-11T08:43:56.061295+00:00",
-    "source": "真实本地模型运行记录",
+    "captured_at": "2026-11-24T07:22:57.356020+00:00",
     "source_sha256": {
-      "src/api/engine.py": "d5a0bc8cd5271d36f7f02dab64c2aeb57a4512f7bcc611e24bb1f63d514aa6cf",
+      "src/api/engine.py": "61ca09a97c5aff4d100c682b59cc24793f259932394f5ec8d388a8df640801c6",
       "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
       "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
       "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
       "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
       "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
       "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/api/static/LLMP.json": "d3e02ed5fa825c9901a41b1623fda791471f107489547ddd2db2f5309eb80bec",
+      "src/api/static/SA.json": "72b489e73a0847d022bedde5622f67ed5a55ae1fd6b928f1223c09c51673c64d",
+      "src/api/static/SIRA.json": "3c3b2a10ce9b595973af03a623983b5ca7e22ed9fb0f1a69b2f58cc06884d766",
+      "src/api/static/examples.json": "efe600d8eb4a136c8e674e8031ed255604177ab2eb4ea11135a55c72c3ba45e9",
+      "src/api/static/principles.json": "c8bc8bc5a0d0ec782a260aa0a24c1c540b1cabe722b59c00f271ec4d19692961",
+      "src/api/static/replays.json": "966dd41b6221fa8383c4aa53bcbd59425361d89f0d105cad846de316176a37b6",
+      "src/attack/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/attack/b4/__init__.py": "622ee26deb78cb3ae5d88e559de736dc07cf4a1bda9cd2b064233086625e5571",
+      "src/attack/b4/b4.py": "2b352f35d8cc30c88c0bb752ee47b7a0967624abe627bf1e972e777977d8bf1c",
+      "src/attack/b4/distiller.py": "b54351b2a84f62b113ff5b9a39a77770a155b34814f2f576cbd9f964d3c08e9d",
+      "src/attack/b4/fusion.py": "d708aac1a17716b216f0117acf0203aec6990961a1b0cc669002f127dafcd776",
+      "src/attack/b4/prompts.py": "60249f9627ca8615a29a1ec922e29ce6d62aa6ec91ec341a4aebf30ba64d413b",
+      "src/attack/b4/solver.py": "ff79bfd87af4c273254fd835b20f29451b9573fb5490307aadd62b1558848e0c",
+      "src/attack/b4/train_proxy.py": "d002f28c80c493c9503bf799461bf4589d52e3ee3d2d14220db3a20b6147b7a3",
+      "src/attack/b4/utils.py": "704b1714e98fb77de451c5573f30f2affd645c3f68151a2d2b23e99a729252cb",
+      "src/attack/base.py": "eaa097ccd958c9ee92e1c2a60e2b8c2eadfd729c0c01a0cc2b2ba6db777af4ab",
+      "src/attack/demark/demark.py": "ef307f490dddb143d926104e3c4b90561c67f2d77c25bdb4b6967ef2f786bf64",
+      "src/attack/dipper/__init__.py": "d3c3e40181400460097f34106dc17a7c783ee7d38f0553135b24d2744957aee2",
+      "src/attack/dipper/dipper.py": "4793172bc3fddc60b633da0d53fdbb678611614527d0707a28e2d3f5f7d5414d",
+      "src/attack/dipper/wrapped_paraphrasers.py": "92a7c932f9c99bd53da0e084491aa6fdd3b3da4d98efc5d22bd6d51290f5226c",
+      "src/attack/factory.py": "b6bb9a9aa98df28dc71ac89b1bcb2021d8c4e1f90327cfef361ba4bf4204f3bd",
+      "src/attack/jsv/__init__.py": "36e425f5d518cba6ebcf327e079f27704edb7c7f69deadb956f15c46f5c9fe86",
+      "src/attack/jsv/count_store.py": "ae1fd39bae7b6ac4fbda5152f21192cdc18a63f17d809f7905164a0ccb45de7b",
+      "src/attack/jsv/jsv.py": "c1ab9ba5daaa34eb9b82b005e60927356a572a40948c388f2e229ae15a1c17dc",
+      "src/attack/jsv/processors.py": "f160367ead2984857a17df2acea0758353a13ff3a156cc7d32ee18fb84535145",
       "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/mip/GensimModel.py": "8b36bdf4eec2d34760983f9d071aec44706412dd73431fd0051e2ccfd9ccaab3",
+      "src/attack/mip/__init__.py": "60074d0e0fc20e6eef187750b889dbe0016d42e7c9c63b2463b1d39e6cd7a1b4",
+      "src/attack/mip/greenlist_inversion_base.py": "44235c7af9a15a84117e75ba06a5d80d6e2e8aeb21f3e0879ce8160cd74c2527",
+      "src/attack/mip/greenlist_inversion_plus.py": "03d1f4f1ab4cf2ae5424577fcf2062c704a0f16f48445ec92106923eb67da333",
+      "src/attack/mip/mip.py": "86ab6a9f3151af826e72620a8635c2b95fe00118a39f0080a46987c1517ab2e1",
+      "src/attack/mip/run_removal.py": "2512894c80ca2f3d57d7b6ed60e3de8298890fc1199c659faf0e51e2b37136f7",
+      "src/attack/mip/run_steal.py": "f86d2337425d1ac71a20ac8c69e0a8384096098d5ae3dda18048a42d528142ef",
+      "src/attack/mip/util_mip.py": "a2b755e6d3262f1b7ad3980848a856f3ea2c951cd4004ca1d83d620539503199",
+      "src/attack/mip/wm_wiper.py": "c38efbb9073fa5af4083d4baa81e0a803bc259f41545a75234e0449b46fe0059",
+      "src/attack/rw/RandomWalk.py": "360c7aa3f6801eaba50c113d4b9d2e0cda50aa45ab0eca8f0e71948418589eb1",
+      "src/attack/rw/__init__.py": "c11e51f21639ed2b30375b77e620e9e46eeb822b49ee3195eb713839d58ee022",
+      "src/attack/scts/__init__.py": "ef1c59dfec0eac590ad38a52c826cde681aef7e9345a24ed4d2c9577681b818b",
+      "src/attack/scts/scts.py": "30ca7e13daa119321def4f0220ea5e0fd723a765653221bf32e8c8bde4c1b2ca",
+      "src/attack/sira/__init__.py": "7048fbcf45c8f9e698c8a3f9d38438772cac9d4561d6824030c52e962715fa46",
       "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
-      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+      "src/attack/smoothing/__init__.py": "f05acedf58b809b5b55a1936dc4bdcf469f5ec2418d01e32075f16482c023698",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6",
+      "src/attack/steal_corpus.py": "b0dfb6f6966fc758694af70e730b498e9eacd589f6b3e5e6167c5e43a4ec5caf"
     },
     "checkpoint_metadata_sha256": {
+      "generation_config.json": "3a8f9087e486054c8a4a08dae2e5a3ba62e23da212b5b8c08bc42cb983c3459f",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+      "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
       "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
-      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
-      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
     },
     "uw_key_fingerprint": "cb3cb962d2ab6928"
   },
@@ -1444,7 +1027,7 @@
     "chapter": 7,
     "toolkit": "marksec",
     "common": {
-      "device": "cuda:0",
+      "device": "cuda:6",
       "dtype": "bfloat16",
       "seed": 42
     },
@@ -1455,15 +1038,15 @@
       }
     },
     "chapter_params": {
-      "prompt": "文本水印如何帮助识别生成内容？为什么检出水印不能证明内容真实？",
+      "prompt": "请用四个完整句子、约120字的一段话说明文本水印如何帮助追溯生成内容，以及为什么检出水印不能证明内容真实。不要列举条目。",
       "watermark": "UW",
       "attack": "LLMP",
-      "max_new_tokens": 96,
+      "max_new_tokens": 256,
       "context_length": 5,
       "p_threshold": 0.0005,
       "attack_temperature": 0.7,
       "attack_top_p": 0.9,
-      "attack_max_new_tokens": 96
+      "attack_max_new_tokens": 256
     }
   }
 }

@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .registry import normalize_language
+
 DEFAULTS: dict[str, Any] = {
     "host": "127.0.0.1",
     "port": 8680,
@@ -24,6 +26,9 @@ DEFAULTS: dict[str, Any] = {
     "frontend_ports": {},
     "max_concurrent_runs": 1,
     "frontend_server_timeout": 3600,
+    # Deployment default UI language ("zh" or "en"), used only when the browser
+    # has no language preference of its own.
+    "default_lang": "zh",
     # Directories scanned by GET /api/models/local to offer a model dropdown.
     "model_dirs": ["models"],
     # GitHub <owner>/<repo> whose main-branch versions.json advertises the
@@ -73,6 +78,10 @@ class HubConfig:
     @property
     def frontend_server_timeout(self) -> int:
         return int(self.get("frontend_server_timeout"))
+
+    @property
+    def default_lang(self) -> str:
+        return normalize_language(self.get("default_lang"))
 
     @property
     def update_check_repo(self) -> str:

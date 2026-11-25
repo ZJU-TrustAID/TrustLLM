@@ -40,7 +40,8 @@ def test_four_bilingual_examples_and_fixed_replay_evidence():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1] / 'src/api/static/recorded'
     scenes = client.get('/v1/replays').json()
-    assert len(scenes) == 112
+    assert len(scenes) == len({item['id'] for item in scenes})
+    assert {(item['language'],item['watermark'],item['attack']) for item in scenes} == {(lang,wm,attack) for lang in ('en','zh') for wm in ('KGW','Unigram','SynthID','UW') for attack in ('none','LLMP','SIRA','SA') if attack!='SA' or wm in ('KGW','Unigram')}
     assert {item['language'] for item in scenes} == {'en', 'zh'}
     for item in scenes:
         raw = (root / (item['id'] + '.json')).read_bytes()

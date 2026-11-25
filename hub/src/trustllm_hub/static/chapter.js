@@ -100,7 +100,11 @@ function initRoles() {
   for (const spec of chapter.models || []) {
     const persisted = storedEnv && storedEnv.roles && storedEnv.roles[spec.role];
     let entry = (persisted && persisted.entry && entryUsable(persisted.entry)) ? persisted.entry : null;
-    if (!entry && spec.role === "default") entry = CommonStore.entry(common);
+    if (!entry && spec.role === "default") {
+      const inherited = CommonStore.entry(common);
+      if (toolkit !== 'marksec' || (entryUsable(inherited) && spec.accepts.includes(inherited.source))) entry = inherited;
+    }
+    if (toolkit === 'marksec' && entry && !spec.accepts.includes(entry.source)) entry = null;
     roles.push({
       role: spec.role, title: spec.title, accepts: spec.accepts, required: spec.required !== false,
       entry: entry || defaultEntry(spec),
@@ -143,7 +147,10 @@ function renderParams() {
     let input;
     if (type === "enum") {
       input = el("select", { onchange: (e) => { paramValues[key] = e.target.value; syncWhen(); } });
-      for (const option of spec.options) input.append(el("option", { value: option }, option));
+      // option_labels：清单覆盖层给枚举选项的显示名（提交的值不变）；没有就显示选项值本身
+      for (const option of spec.options) {
+        input.append(el("option", { value: option }, (spec.option_labels && spec.option_labels[option]) || option));
+      }
       input.value = String(paramValues[key]);
       wrap.append(el("span", null, spec.title || key), input);
     } else if (type === "bool") {

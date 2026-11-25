@@ -38,6 +38,7 @@ from real_backend import (  # noqa: E402  (sys.path setup above)
     WHITEBOX_METHODS,
     RealBackendError,
 )
+from lang import tr  # noqa: E402
 
 from hallucination.detection.backends.embeddings import (  # noqa: E402
     SentenceTransformerEmbeddingBackend,
@@ -150,7 +151,7 @@ class WorkerContext:
         if self._backend is None:
             model = self.cfg.get("model")
             if not model:
-                raise RealBackendError("缺少模型配置：请在 hub 章节参数卡选择模型后启动服务")
+                raise RealBackendError(tr("error.model_missing"))
             device = _resolve_device(self.cfg.get("device"))
             load_kwargs: dict[str, Any] = {"device": device}
             dtype = self.cfg.get("dtype", "auto")
@@ -409,7 +410,7 @@ def action_detect_whitebox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
     hidden_state_layer = int(payload.get("hidden_state_layer", -1))
     generate_kwargs = dict(payload.get("generate_kwargs") or {})
     if method not in WHITEBOX_METHODS:
-        raise RealBackendError(f"未知白盒方法: {method}")
+        raise RealBackendError(tr("error.unknown_whitebox", method=method))
 
     if method in {"eigenscore", "effective_rank"}:
         started = time.time()
@@ -456,11 +457,7 @@ def action_detect_whitebox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
                 "effective_rank": round(effective_rank, 3),
                 "spectral_entropy": round(spectral_entropy, 3),
                 "eigenvalues_gram": spectrum,
-                "note": (
-                    "方法语义（INSIDE）：n 条独立回答各取生成 token 的平均隐状态向量，"
-                    "谱分析衡量样本间一致性——表示越聚集（有效秩低）= 模型越确定 = 风险越低；"
-                    "表示越分散（有效秩高）= 模型在猜 = 风险越高。绝对阈值需在验证集上拟合。"
-                ),
+                "note": tr("note.eigenscore_meaning"),
             },
             "per_sample": [],
             "latency_seconds": round(time.time() - started, 2),
@@ -480,7 +477,7 @@ def action_detect_whitebox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
         per_token = [-float(lp) for lp in generation.token_logprobs]
         intermediates["per_token_entropy"] = per_token
         intermediates["mean_entropy"] = round(sum(per_token) / max(1, len(per_token)), 4)
-        intermediates["note"] = "entropy = -log p(token)，均值即这段生成的不确定性"
+        intermediates["note"] = tr("note.entropy")
     return _detection_payload(result, started, intermediates=intermediates)
 
 
@@ -494,7 +491,7 @@ def action_detect_blackbox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
     max_sample_tokens = int(payload.get("max_sample_tokens") or 64)
     sample_kwargs = dict(payload.get("sample_kwargs") or {})
     if method not in BLACKBOX_METHODS:
-        raise RealBackendError(f"未知黑盒方法: {method}")
+        raise RealBackendError(tr("error.unknown_blackbox", method=method))
     started = time.time()
     if not response:
         generation = backend.generate_with_scores(prompt, max_new_tokens=max_sample_tokens)
@@ -543,9 +540,9 @@ def action_detect_blackbox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
     elif method == "p_true":
         backend_with_generate = _GenerateAdapter(ctx)
         result = PTrueScorer(backend_with_generate).score(example)
-        intermediates = {"samples": samples, "note": "P(True) 另需少量采样做头脑风暴，已自动完成"}
+        intermediates = {"samples": samples, "note": tr("note.p_true")}
     else:  # pragma: no cover - guarded above
-        raise RealBackendError(f"未知黑盒方法: {method}")
+        raise RealBackendError(tr("error.unknown_blackbox", method=method))
 
     return _detection_payload(result, started, intermediates=intermediates, per_sample=per_sample)
 
@@ -555,14 +552,11 @@ def action_mitigate(ctx: WorkerContext, payload: dict[str, Any]) -> dict[str, An
 
     method = str(payload.get("method") or "")
     if method not in MITIGATION_METHODS:
-        raise RealBackendError(f"未知缓解方法: {method}（CAA 已忽略）")
+        raise RealBackendError(tr("error.unknown_mitigation", method=method))
     backend = ctx.backend
     probe_arg = str(payload.get("probe") or "") or None
     if probe_arg and Path(probe_arg).is_dir():
-        raise RealBackendError(
-            "probe 路径是目录：请填入拟合产物的文件路径（.json）；"
-            "可重新点击「拟合 probe」自动生成"
-        )
+        raise RealBackendError(tr("error.probe_is_dir"))
     started = time.time()
     mitigator = Mitigator(
         method=method,
@@ -605,24 +599,24 @@ def action_fit_iti(ctx: WorkerContext, payload: dict[str, Any]):
     dataset_path = str(payload.get("dataset_path") or "").strip()
     probe_path = str(payload.get("probe") or "").strip()
     if not dataset_path:
-        raise RealBackendError("缺少数据集路径：请先在参数卡填写 dataset_path")
+        raise RealBackendError(tr("error.dataset_missing"))
     if not probe_path:
-        raise RealBackendError("缺少 probe 保存路径：请先填写 probe 路径")
+        raise RealBackendError(tr("error.probe_missing"))
     target = Path(probe_path).expanduser()
     if not target.is_absolute():
         target = Path(__file__).resolve().parents[1] / target  # toolkit root
     if target.is_dir():
         # 常见误用：填了目录而非文件 → 自动命名产物文件，避免 IsADirectoryError
         target = target / f"iti_probe_{time.strftime('%Y%m%d_%H%M%S')}.json"
-        yield {"log": f"probe 路径是目录，已自动命名产物文件：{target}"}
+        yield {"log": tr("fit.auto_named", path=target)}
     target.parent.mkdir(parents=True, exist_ok=True)
-    yield {"log": f"probe 产物将保存到 {target}"}
+    yield {"log": tr("fit.save_to", path=target)}
     engine = ctx.engine
     style = str(payload.get("qa_style") or "chat")
     if style not in {"completion", "chat"}:
-        raise RealBackendError(f"qa_style 仅支持 completion/chat，收到 {style!r}")
+        raise RealBackendError(tr("error.qa_style", style=repr(style)))
     limit = payload.get("limit")
-    yield {"log": f"读取并转换数据集 {dataset_path} …"}
+    yield {"log": tr("fit.reading", path=dataset_path)}
     samples = convert(
         str(payload.get("dataset") or "truthfulqa"),
         dataset_path,
@@ -631,7 +625,7 @@ def action_fit_iti(ctx: WorkerContext, payload: dict[str, Any]):
         limit=int(limit) if str(limit or "").strip() else None,
     )
     questions = {str(sample.get("question")) for sample in samples}
-    yield {"log": f"转换完成：{len(samples)} 条带标签样本 / {len(questions)} 题（style={style}）"}
+    yield {"log": tr("fit.converted", samples=len(samples), questions=len(questions), style=style)}
     direction = str(payload.get("direction") or "coef")
     config = ITIConfig(
         top_k=int(payload.get("top_k") or 48),
@@ -718,7 +712,7 @@ def run_action(action: str, payload: dict[str, Any], model_cfg: dict[str, Any], 
     流式动作（generate_stream / fit_iti）的最后一个业务 yield 即 result。
     """
     if action not in ACTIONS:
-        raise RealBackendError(f"未知 worker 动作: {action}")
+        raise RealBackendError(tr("error.unknown_action", action=action))
     ctx = WorkerContext(model_cfg, backend=backend, engine=engine, aux_cfg=aux_cfg)
     output = ACTIONS[action](ctx, payload)
     if inspect.isgenerator(output):

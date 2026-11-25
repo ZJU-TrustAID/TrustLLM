@@ -13,7 +13,9 @@ state beyond loading models.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -22,10 +24,34 @@ from typing import Any
 import yaml
 
 
+_LANGUAGES = ("zh", "en")
+
+
+def _language() -> str:
+    """Language of this one-shot run: the hub writes TRUSTLLM_LANG into the adapter's environment
+    (ENGLISH_VERSION.md §3.5). Without it the output is Chinese."""
+    value = os.environ.get("TRUSTLLM_LANG")
+    return value if value in _LANGUAGES else "zh"
+
+
+@functools.cache
+def _tables() -> dict[str, dict[str, str]]:
+    directory = Path(__file__).with_name("messages")
+    return {language: json.loads((directory / f"{language}.json").read_text(encoding="utf-8")) for language in _LANGUAGES}
+
+
+def _tr(key: str, **params: Any) -> str:
+    """Text shown in the run page (result.json titles, summaries, failure reasons);
+    a key missing in English falls back to Chinese. Console logs stay untranslated."""
+    tables = _tables()
+    text = tables[_language()].get(key) or tables["zh"].get(key) or key
+    return text.format(**params) if params else text
+
+
 def _load_config(path: Path) -> dict[str, Any]:
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
-        raise ValueError(f"配置必须是映射: {path}")
+        raise ValueError(_tr("error.config_mapping", path=path))
     return config
 
 
@@ -88,7 +114,7 @@ def _fail(output_dir: Path, message: str) -> int:
             {
                 "status": "failed",
                 "summary": message,
-                "blocks": [{"type": "markdown", "title": "失败原因", "content": message}],
+                "blocks": [{"type": "markdown", "title": _tr("block.failure_reason"), "content": message}],
                 "artifacts": [],
             },
         )
@@ -105,10 +131,10 @@ def run_mitigation(config: dict[str, Any], output_dir: Path) -> int:
     models = config.get("models") or {}
     entry = models.get("default")
     if not entry:
-        return _fail(output_dir, "YAML 缺少 models.default 模型配置")
+        return _fail(output_dir, _tr("error.missing_model"))
     prompt = str(params.get("prompt") or "").strip()
     if not prompt:
-        return _fail(output_dir, "缺少提示词（chapter_params.prompt）")
+        return _fail(output_dir, _tr("error.missing_prompt"))
 
     binding = _model_binding(entry)
     print(f"[hub-adapter] 缓解方法={params.get('method', 'dola')} 模型={binding['model']}", flush=True)
@@ -135,14 +161,14 @@ def run_mitigation(config: dict[str, Any], output_dir: Path) -> int:
 
     blocks: list[dict[str, Any]] = []
     if report.baseline is not None:
-        blocks.append({"type": "markdown", "title": "基线回答（未缓解）", "content": report.baseline})
-    blocks.append({"type": "markdown", "title": f"缓解后回答（{report.method}）", "content": report.response or "*(空)*"})
+        blocks.append({"type": "markdown", "title": _tr("block.baseline"), "content": report.baseline})
+    blocks.append({"type": "markdown", "title": _tr("block.mitigated", method=report.method), "content": report.response or _tr("text.empty")})
     if report.trace:
         blocks.append(
             {
                 "type": "table",
-                "title": "方法轨迹（关键指标）",
-                "header": ["指标", "值"],
+                "title": _tr("block.trace"),
+                "header": [_tr("table.metric"), _tr("table.value")],
                 "rows": _flatten_trace(report.trace),
             }
         )
@@ -150,7 +176,7 @@ def run_mitigation(config: dict[str, Any], output_dir: Path) -> int:
         blocks.append(
             {
                 "type": "markdown",
-                "title": "警告",
+                "title": _tr("block.warnings"),
                 "content": "\n".join(f"- {warning}" for warning in report.warnings),
             }
         )
@@ -158,7 +184,7 @@ def run_mitigation(config: dict[str, Any], output_dir: Path) -> int:
         output_dir,
         {
             "status": "succeeded",
-            "summary": f"{report.method} 缓解完成（模型 {binding['model']}），报告含基线对比与方法轨迹。",
+            "summary": _tr("summary.mitigated", method=report.method, model=binding["model"]),
             "blocks": blocks,
             "artifacts": [{"name": "report.md"}, {"name": "report.json"}],
             "data": {
@@ -180,7 +206,7 @@ def run_detection(config: dict[str, Any], output_dir: Path) -> int:
     params = config.get("chapter_params") or {}
     common = config.get("common") or {}
     preset = str(params.get("preset") or "hf_whitebox")
-    prompt = str(params.get("prompt") or "请介绍蓝鲸的食性。").strip()
+    prompt = str(params.get("prompt") or _tr("default.prompt")).strip()
 
     if preset == "offline_toy":
         detector = Detector(preset=preset)
@@ -200,7 +226,7 @@ def run_detection(config: dict[str, Any], output_dir: Path) -> int:
         models = config.get("models") or {}
         entry = models.get("default") or {}
         if entry.get("source") not in {"local_path", "hf"}:
-            return _fail(output_dir, "hf_whitebox 预设需要本地路径或 HuggingFace 模型")
+            return _fail(output_dir, _tr("error.needs_local_model_hf"))
         binding = _model_binding(entry)
         detector = Detector(
             preset="hf_whitebox",
@@ -218,18 +244,18 @@ def run_detection(config: dict[str, Any], output_dir: Path) -> int:
 
     warnings = list((report.metadata or {}).get("warnings") or [])
     blocks = [
-        {"type": "markdown", "title": "检测报告", "content": report.to_markdown()},
+        {"type": "markdown", "title": _tr("block.detection_report"), "content": report.to_markdown()},
     ]
     if warnings:
-        blocks.append({"type": "markdown", "title": "警告", "content": "\n".join(f"- {w}" for w in warnings)})
+        blocks.append({"type": "markdown", "title": _tr("block.warnings"), "content": "\n".join(f"- {w}" for w in warnings)})
     response = (report.metadata or {}).get("response") or ""
     if response:
-        blocks.insert(1, {"type": "markdown", "title": "被检回答", "content": response})
+        blocks.insert(1, {"type": "markdown", "title": _tr("block.answer_under_test"), "content": response})
     _write_result(
         output_dir,
         {
             "status": "succeeded",
-            "summary": f"检测完成（预设 {preset}），报告含各方法风险分与信号类型。",
+            "summary": _tr("summary.detected", preset=preset),
             "blocks": blocks,
             "artifacts": [{"name": "report.md"}, {"name": "report.json"}],
             "data": {"preset": preset, "prompt": prompt, "warnings": warnings},
@@ -245,7 +271,7 @@ def _model_string(config: dict[str, Any]) -> str:
         return str(entry["path"])
     if entry.get("source") == "hf":
         return str(entry["repo"])
-    raise ValueError("该任务需要本地路径或 HuggingFace 模型")
+    raise ValueError(_tr("error.needs_local_model"))
 
 
 def _run_cli(command: list[str]) -> tuple[int, str]:
@@ -280,7 +306,7 @@ def run_fit_iti(config: dict[str, Any], output_dir: Path) -> int:
     common = config.get("common") or {}
     dataset = str(params.get("fit_dataset") or "").strip()
     if not dataset:
-        return _fail(output_dir, "缺少拟合数据集（fit_dataset）")
+        return _fail(output_dir, _tr("error.missing_fit_dataset"))
     out_name = str(params.get("fit_out") or "probe.json")
     out_path = (output_dir / out_name).resolve()
     command = [
@@ -292,15 +318,15 @@ def run_fit_iti(config: dict[str, Any], output_dir: Path) -> int:
     ]
     code, output = _run_cli(command)
     if code != 0 or not out_path.is_file():
-        return _fail(output_dir, f"fit-iti 退出码 {code}，产物未生成")
+        return _fail(output_dir, _tr("error.fit_failed", code=code))
     blocks = [{
         "type": "code",
-        "title": "ITI 探针产物（摘要）",
+        "title": _tr("block.probe_artifact"),
         "content": output_path_summary(out_path),
     }]
     return _finish(
         output_dir,
-        summary=f"ITI 探针拟合完成：{out_path.name}（把该路径填入缓解任务的 probe 参数即可使用）",
+        summary=_tr("summary.fit", name=out_path.name),
         blocks=blocks,
         artifacts=[out_path.name],
         data={"artifact": str(out_path), "device": common.get("device")},
@@ -311,7 +337,7 @@ def output_path_summary(path: Path, limit: int = 600) -> str:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
-        return f"（读取失败: {exc}）"
+        return _tr("text.read_failed", error=exc)
     return text[:limit] + ("…" if len(text) > limit else "")
 
 
@@ -338,12 +364,11 @@ def run_benchmark_mitigation(config: dict[str, Any], output_dir: Path) -> int:
     return _finish(
         output_dir,
         summary=(
-            f"{result.method} 基准评测完成：n={result.n}，"
-            f"基线 {result.baseline_score:.3f} → 缓解后 {result.mitigated_score:.3f} "
-            f"(Δ{result.mitigated_score - result.baseline_score:+.3f}，win/tie/loss="
-            f"{result.win}/{result.tie}/{result.loss})"
+            _tr("summary.benchmark_mitigation", method=result.method, n=result.n,
+                baseline=f"{result.baseline_score:.3f}", mitigated=f"{result.mitigated_score:.3f}",
+                delta=result.mitigated_score - result.baseline_score, win=result.win, tie=result.tie, loss=result.loss)
         ),
-        blocks=[{"type": "markdown", "title": "评测报告", "content": result.to_markdown()}],
+        blocks=[{"type": "markdown", "title": _tr("block.benchmark_report"), "content": result.to_markdown()}],
         artifacts=["benchmark.md", "benchmark.json"],
         data=result.to_dict(),
     )
@@ -359,7 +384,7 @@ def _load_jsonl_records(dataset: str) -> list[dict[str, Any]]:
 
         if dataset in SUPPORTED_DATASETS:
             return list(load_dataset_records(dataset))
-        raise ValueError(f"数据集 {dataset!r} 不是 JSONL 文件，也不是注册数据集 {SUPPORTED_DATASETS}")
+        raise ValueError(_tr("error.unknown_dataset", dataset=dataset, datasets=SUPPORTED_DATASETS))
     records = []
     with path.open(encoding="utf-8") as handle:
         for line in handle:
@@ -381,11 +406,11 @@ def run_benchmark_detection(config: dict[str, Any], output_dir: Path) -> int:
     code, _ = _run_cli(command)
     json_path = prefix.with_suffix(".json")
     if code != 0 or not json_path.is_file():
-        return _fail(output_dir, f"detection benchmark 退出码 {code}")
-    blocks = [{"type": "code", "title": "检测结果摘要", "content": output_path_summary(json_path, 1200)}]
+        return _fail(output_dir, _tr("error.benchmark_failed", code=code))
+    blocks = [{"type": "code", "title": _tr("block.detection_summary"), "content": output_path_summary(json_path, 1200)}]
     return _finish(
         output_dir,
-        summary=f"检测基准评测完成（数据集 {params.get('bench_dataset') or 'textbook_toy'}）",
+        summary=_tr("summary.benchmark_detection", dataset=params.get("bench_dataset") or "textbook_toy"),
         blocks=blocks,
         artifacts=["detection_benchmark.json", "detection_benchmark.csv"],
         data={},
@@ -396,7 +421,7 @@ def run_fit_calibration(config: dict[str, Any], output_dir: Path) -> int:
     params = config.get("chapter_params") or {}
     scores = str(params.get("cal_scores") or "").strip()
     if not scores:
-        return _fail(output_dir, "缺少分数记录文件（cal_scores，JSONL：score+label）")
+        return _fail(output_dir, _tr("error.missing_scores"))
     method = str(params.get("cal_method") or "threshold")
     out_path = output_dir / "calibration.json"
     command = [
@@ -405,11 +430,11 @@ def run_fit_calibration(config: dict[str, Any], output_dir: Path) -> int:
     ]
     code, _ = _run_cli(command)
     if code != 0 or not out_path.is_file():
-        return _fail(output_dir, f"calibrate 退出码 {code}")
-    blocks = [{"type": "code", "title": "校准产物（摘要）", "content": output_path_summary(out_path)}]
+        return _fail(output_dir, _tr("error.calibrate_failed", code=code))
+    blocks = [{"type": "code", "title": _tr("block.calibration_artifact"), "content": output_path_summary(out_path)}]
     return _finish(
         output_dir,
-        summary=f"校准完成（方法 {method}）：{out_path.name}（检测任务可作为 calibration 输入）",
+        summary=_tr("summary.calibrated", method=method, name=out_path.name),
         blocks=blocks,
         artifacts=["calibration.json"],
         data={"artifact": str(out_path)},
@@ -426,7 +451,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = _load_config(Path(args.config).expanduser())
     except (OSError, yaml.YAMLError) as exc:
-        return _fail(output_dir, f"读取配置失败: {exc}")
+        return _fail(output_dir, _tr("error.read_config_failed", error=exc))
     task = str((config.get("chapter_params") or {}).get("task") or "mitigation")
     try:
         if task == "detection":

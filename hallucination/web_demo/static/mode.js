@@ -1,7 +1,10 @@
 /* 选择模式框（同越狱攻击工具包）：预设回放 / 实时模型。
    切换在两棵常驻的面板树之间互斥（preset-app 教材第六章 Demo 静态回放 ↔
    .tut-shell 真后端工作台），双方状态各自保留；「实时模型」按钮的小字轮询
-   /api/real/status，显示模型服务状态。 */
+   /api/real/status，显示模型服务状态。
+   文案走 lang.js 词典（mode.*）；当前语言有没有回放数据以内容包清单
+   content/{lang}/index.json 为准（ENGLISH_VERSION.md §4.3）：清单声明缺失时
+   「预设回放」页签禁用，页面直接进入实时模型。 */
 "use strict";
 
 const $mode = (id) => document.getElementById(id);
@@ -11,6 +14,8 @@ const modeState = {
   liveReady: false,
   reachable: false, // 实时服务是否可达（可达但模型未驻留也算）
   model: "",      // 模型名（仅末级目录/仓库名，避免长路径撑破按钮）
+  demoAvailable: true, // 当前语言是否有回放数据
+  lastStatus: null,
 };
 
 /* 面板互斥：hidden 开关（[hidden]{display:none!important} 在 preset.css 末尾，
@@ -29,28 +34,28 @@ function applyModePanels() {
 /* 右侧说明文字：与越狱攻击工具包保持同一套文案语义 */
 function renderModeDescription(status) {
   const node = $mode("mode-description");
-  const stale = status && status.probe_stale
-    ? "（当前模型与上次拟合 probe 用的模型不同，ITI 请重新拟合）"
-    : "";
+  const stale = status && status.probe_stale ? t("mode.stale.note") : "";
   if (modeState.mode === "demo") {
-    node.textContent = "浏览教材第六章的预设教学演示（离线，不调用模型）；切换到实时模型后，才会调用真实模型。";
+    // 预设回放：静态数据，不调用模型；切换到实时模型后才会调用真实模型
+    node.textContent = t("mode.desc.demo");
   } else if (status && status.service_mode === "worker") {
     // 轻服务模式：无常驻权重，每次真实调用在独立子进程加载、结束即释放
-    node.textContent = `实时连接到${modeState.model}${stale}。`;
+    node.textContent = tf("mode.desc.live_worker", { model: modeState.model, stale });
   } else if (modeState.liveReady) {
     const idle = status && Number(status.idle_unload_minutes) > 0
-      ? `空闲 ${status.idle_unload_minutes} 分钟后自动释放显存`
-      : "模型常驻显存";
-    node.textContent = `实时连接到${modeState.model}（${idle}）；提交后才会生成新的回答${stale}。`;
+      ? tf("mode.desc.idle", { minutes: status.idle_unload_minutes })
+      : t("mode.desc.resident");
+    node.textContent = tf("mode.desc.live", { model: modeState.model, idle, stale });
   } else if (modeState.reachable) {
-    node.textContent = "实时服务已连接；模型未驻留显存，提交实验时会自动加载。";
+    node.textContent = t("mode.desc.reachable");
   } else {
-    node.textContent = "实时模型服务当前未启动；可先继续浏览离线记录。";
+    node.textContent = t("mode.desc.offline");
   }
 }
 
 function setMode(next) {
   if (!["demo", "live"].includes(next)) return;
+  if (next === "demo" && !modeState.demoAvailable) return;
   modeState.mode = next;
   $mode("mode-demo").classList.toggle("active", next === "demo");
   $mode("mode-live").classList.toggle("active", next === "live");
@@ -65,11 +70,11 @@ function setMode(next) {
    可达但未配置模型 → 未配置模型；服务不可达 → 模型服务离线。 */
 function renderLiveBadge(reachable, status) {
   let text;
-  if (!reachable) text = "模型服务离线";
-  else if (status.fitting) text = "ITI 拟合中";
+  if (!reachable) text = t("mode.badge.offline");
+  else if (status.fitting) text = t("mode.badge.fitting");
   else if (status.loaded || (status.service_mode === "worker" && status.model)) {
-    text = shortModelName(status.model) || "模型已就绪";
-  } else text = status.model ? "模型待加载" : "未配置模型";
+    text = shortModelName(status.model) || t("mode.badge.ready");
+  } else text = status.model ? t("mode.badge.pending") : t("mode.badge.unset");
   $mode("live-mode-status").textContent = text;
 }
 
@@ -88,27 +93,27 @@ function renderUnloadButton(reachable, status) {
     !status.loaded || status.fitting || Number(status.active_runs) > 0
   );
   unloadBtn.title = unloadBtn.disabled
-    ? (status.fitting ? "ITI 拟合进行中，暂不能释放" : "当前没有驻留的模型显存")
-    : "释放已加载的模型显存；下次真实运行会自动重新加载";
+    ? (status.fitting ? t("mode.unload.busy") : t("mode.unload.empty"))
+    : t("mode.unload.title");
 }
 unloadBtn.addEventListener("click", async () => {
   if (unloadBtn.disabled) return;
   unloadBtn.disabled = true;
   const label = unloadBtn.textContent;
-  unloadBtn.textContent = "释放中…";
+  unloadBtn.textContent = t("mode.unload.doing");
   try {
-    const response = await fetch("api/real/unload", {
+    const response = await apiFetch("api/real/unload", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    unloadBtn.textContent = "已释放";
+    unloadBtn.textContent = t("mode.unload.done");
     setTimeout(() => { unloadBtn.textContent = label; checkLiveStatus(); }, 1200);
   } catch (err) {
     unloadBtn.textContent = label;
-    if (modeState.mode === "live") $mode("mode-description").textContent = `释放失败：${err.message}`;
+    if (modeState.mode === "live") $mode("mode-description").textContent = tf("mode.unload.failed", { message: err.message });
   }
 });
 
@@ -116,7 +121,7 @@ async function checkLiveStatus() {
   let reachable = false;
   let status = {};
   try {
-    const response = await fetch("api/real/status");
+    const response = await apiFetch("api/real/status");
     if (response.ok) {
       status = await response.json();
       reachable = true;
@@ -132,9 +137,28 @@ async function checkLiveStatus() {
   if (modeState.mode === "live") renderModeDescription(status);
 }
 
+/* 内容包清单：当前语言声明缺少回放数据时禁用「预设回放」，已停在回放页则切到实时模型。 */
+async function checkDemoAvailability() {
+  try {
+    const response = await fetch(contentUrl("index.json"), { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const index = await response.json();
+    modeState.demoAvailable = !((index.missing || []).includes("demo"));
+  } catch (err) {
+    modeState.demoAvailable = false;   // 清单都读不到：按没有回放数据处理
+  }
+  if (!modeState.demoAvailable) {
+    const tab = $mode("mode-demo");
+    tab.disabled = true;
+    tab.title = t("mode.demo.missing");
+    if (modeState.mode === "demo") setMode("live");
+  }
+}
+
 $mode("mode-demo").addEventListener("click", () => setMode("demo"));
 $mode("mode-live").addEventListener("click", () => setMode("live"));
 applyModePanels(); // 默认 demo：显示预设回放面板，隐藏实时工作台
 renderModeDescription();
+checkDemoAvailability();
 checkLiveStatus();
 setInterval(checkLiveStatus, 5000);

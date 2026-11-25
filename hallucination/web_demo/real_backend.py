@@ -16,12 +16,15 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any
+
+from lang import current_lang, lang_env, tr
 
 WORKER = Path(__file__).resolve().parent / "worker.py"
 
@@ -77,8 +80,8 @@ class RealModelManager:
         if not self._fit_running:
             return
         raise RealBackendError(
-            "已有拟合任务在进行中，请等待完成" if is_fit
-            else "ITI probe 拟合正在进行中，模型被占用；请等待拟合完成后再执行其他操作"
+            tr("error.fit_running_self") if is_fit
+            else tr("error.fit_busy")
         )
 
     def _worker_chunks(self, action: str, payload: dict[str, Any], *, is_fit: bool = False):
@@ -90,7 +93,7 @@ class RealModelManager:
           显存随进程退出交还操作系统。
         """
         if not self._worker_lock.acquire(timeout=self.LOCK_WAIT_SECONDS):
-            raise RealBackendError("另一个真实调用长时间未结束，已放弃本次请求；请稍后重试")
+            raise RealBackendError(tr("error.lock_timeout"))
         if is_fit:
             self._fit_running = True
         request = json.dumps(
@@ -102,6 +105,7 @@ class RealModelManager:
             [sys.executable, str(WORKER)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None,
             text=True, encoding="utf-8", bufsize=1, cwd=str(WORKER.parent),
+            env={**os.environ, **lang_env()},
         )
         self._active_workers += 1
         if is_fit:
@@ -116,7 +120,7 @@ class RealModelManager:
                     continue
                 chunk = json.loads(line)
                 if chunk.get("ok") is False:
-                    raise RealBackendError(str(chunk.get("error") or "worker 执行失败"))
+                    raise RealBackendError(str(chunk.get("error") or tr("error.worker_failed")))
                 yield chunk
         finally:
             if process.poll() is None:
@@ -137,7 +141,7 @@ class RealModelManager:
             if chunk.get("ok") is True:
                 result = chunk.get("result") or {}
         if result is None:
-            raise RealBackendError("worker 未返回结果")
+            raise RealBackendError(tr("error.worker_no_result"))
         return result
 
     # -- status / 轻量接口 ------------------------------------------------------
@@ -335,7 +339,11 @@ class RealModelManager:
         """
         self._ensure_not_fitting(is_fit=True)
         # 即时反馈：worker 冷加载 + 数据集转换需要时间，先让日志面板立刻有内容
-        yield {"log": f"已发起 ITI probe 拟合（模型 {self._pending_model or '未设置'} @ {self._pending_device or 'auto'}），正在启动 worker 与加载数据集…"}
+        yield {"log": tr(
+            "fit.started",
+            model=self._pending_model or tr("fit.model_unset"),
+            device=self._pending_device or "auto",
+        )}
         for chunk in self._worker_chunks("fit_iti", dict(payload), is_fit=True):
             if "log" in chunk:
                 yield {"log": chunk["log"]}
