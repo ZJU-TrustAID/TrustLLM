@@ -1,7 +1,7 @@
 {
   "id": "whales-en-Unigram-SIRA",
   "mode": "replay",
-  "title": "蓝鲸取食",
+  "title": "Blue whale feeding",
   "description": "Computed by MarkSec for this request.",
   "prompt": "In one paragraph of four complete sentences (about 100 words), explain what blue whales eat and how baleen helps them feed. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",

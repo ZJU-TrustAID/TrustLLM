@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -29,6 +31,51 @@ MIN_MAX_NEW_TOKENS = 16
 MAX_MAX_NEW_TOKENS = 256
 DEFAULT_SEED = 42
 MAX_SEED = 2**31 - 1
+LANGUAGES = {'zh', 'en'}
+METHOD_NAMES = {
+    'KGW': {'zh': '上下文红绿名单', 'en': 'Context-seeded green/red list'},
+    'Unigram': {'zh': '固定红绿名单', 'en': 'Fixed green/red list'},
+    'SynthID': {'zh': '分层密钥打分', 'en': 'Layered secret-key scoring'},
+    'UW': {'zh': '无偏重加权', 'en': 'Unbiased reweighting'},
+}
+ERRORS_EN = {
+    '示例语言只能是 English 或 中文': 'Example language must be English or Chinese.',
+    '缺少提示词（chapter_params.prompt）': 'Prompt is missing (chapter_params.prompt).',
+    '生成长度、随机种子和方法参数必须是有效数字': 'Generation length, random seed, and method parameters must be valid numbers.',
+    '水印参数需满足 0<gamma<1、0≤delta≤10、0≤z_threshold≤10': 'Watermark parameters must satisfy 0<gamma<1, 0≤delta≤10, and 0≤z_threshold≤10.',
+    'SynthID 参数需满足 2≤ngram_len≤8、0≤z_threshold≤10': 'SynthID parameters must satisfy 2≤ngram_len≤8 and 0≤z_threshold≤10.',
+    'UW 参数需满足 1≤context_length≤32、0<p_threshold<1': 'UW parameters must satisfy 1≤context_length≤32 and 0<p_threshold<1.',
+    'LLMP 参数需满足 0.1≤temperature≤2、0.1≤top_p≤1': 'LLMP parameters must satisfy 0.1≤temperature≤2 and 0.1≤top_p≤1.',
+    'SA 参数需满足 2≤Top-k≤100、0<α≤5、8≤校准样本数≤200': 'SA parameters must satisfy 2≤Top-k≤100, 0<α≤5, and 8≤calibration samples≤200.',
+    '缺少 models.default（生成模型）': 'YAML is missing models.default (generation model).',
+}
+
+def _language(common=None):
+    value = (common or {}).get('lang') or os.environ.get('TRUSTLLM_LANG', 'zh')
+    return value if value in LANGUAGES else 'zh'
+
+def _english_error(message):
+    if message in ERRORS_EN:
+        return ERRORS_EN[message]
+    match = re.fullmatch(r'未知水印算法: (.+)（可选 (.+)）', message)
+    if match:
+        return f'Unknown watermark method: {match.group(1)}. Choose from {match.group(2)}.'
+    match = re.fullmatch(r'未知擦除方法: (.+)（当前支持 (.+)）', message)
+    if match:
+        return f'Unknown erasure method: {match.group(1)}. Supported methods: {match.group(2)}.'
+    match = re.fullmatch(r'max_new_tokens 需在 (.+) 之间', message)
+    if match:
+        return f'max_new_tokens must be between {match.group(1)}.'
+    match = re.fullmatch(r'seed 需在 (.+) 之间', message)
+    if match:
+        return f'seed must be between {match.group(1)}.'
+    if message.startswith('参数或上下文不满足要求: '):
+        return 'Parameters or context are invalid: ' + message.split(': ', 1)[1]
+    if message.startswith('模型执行失败: '):
+        return 'Model execution failed: ' + message.split(': ', 1)[1]
+    if message.startswith('读取配置失败: '):
+        return 'Failed to read configuration: ' + message.split(': ', 1)[1]
+    return message
 EXAMPLE_PROMPTS = {
     "en": "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.",
     "zh": "请用一段话介绍蓝鲸的食物和取食方式。",
@@ -57,18 +104,21 @@ def _write_result(output_dir: Path, payload: dict[str, Any]) -> None:
 
 
 def _fail(output_dir: Path, message: str) -> int:
+    language = _language()
+    if language == 'en':
+        message = _english_error(message)
+    title = 'Failure reason' if language == 'en' else '失败原因'
     _write_result(
         output_dir,
         {
-            "status": "failed",
-            "summary": message,
-            "blocks": [{"type": "markdown", "title": "失败原因", "content": message}],
-            "artifacts": [],
+            'status': 'failed',
+            'summary': message,
+            'blocks': [{'type': 'markdown', 'title': title, 'content': message}],
+            'artifacts': [],
         },
     )
-    print(f"[hub-adapter] 失败: {message}", file=sys.stderr)
+    print(f"[hub-adapter] {'failed' if language == 'en' else '失败'}: {message}", file=sys.stderr)
     return 2
-
 
 def load_engine(settings):
     """Build the toolkit engine from settings (model loads lazily on first run)."""
@@ -168,11 +218,12 @@ def _run_params(params: dict[str, Any], common: dict[str, Any], output_dir: Path
     }
 
 
-def _verdict(detection: dict[str, Any]) -> str:
+def _verdict(detection: dict[str, Any], language: str = 'zh') -> str:
     if _statistic(detection) is None:
-        return "token 不足，无法判定"
-    return "检出水印" if detection.get("is_watermarked") else "低于阈值"
-
+        return 'Too few scoreable tokens' if language == 'en' else 'token 不足，无法判定'
+    if language == 'en':
+        return 'Watermark detected' if detection.get('is_watermarked') else 'Below threshold'
+    return '检出水印' if detection.get('is_watermarked') else '低于阈值'
 
 def _statistic(detection: dict[str, Any]) -> float | None:
     return (detection.get("score_value") if detection.get("score_kind") == "sum"
@@ -188,91 +239,114 @@ def _format_score(detection: dict[str, Any]) -> str:
     return "—" if value is None else f"{float(value):.2f}"
 
 
-def _conclusion(scenario: dict[str, Any]) -> str:
-    watermarked = scenario["variants"][0]
-    attacked = scenario["variants"][1] if len(scenario["variants"]) > 1 else None
-    source_detection = watermarked["detection"]
+def _conclusion(scenario: dict[str, Any], language: str = 'zh') -> str:
+    watermarked = scenario['variants'][0]
+    attacked = scenario['variants'][1] if len(scenario['variants']) > 1 else None
+    source_detection = watermarked['detection']
     source_score = _statistic(source_detection)
     score_name = _stat_name(source_detection)
     if source_score is None:
-        return "水印文本的可计分 token 不足，无法得出结论；可增大生成长度上限后重试。"
-    attack_name = (scenario.get("attack") or {}).get("type", "LLMP")
+        return ('The watermarked text has too few scoreable tokens to reach a conclusion. Increase the generation limit and try again.'
+                if language == 'en' else '水印文本的可计分 token 不足，无法得出结论；可增大生成长度上限后重试。')
+    attack_name = (scenario.get('attack') or {}).get('type', 'LLMP')
     lines = []
-    if source_detection.get("is_watermarked"):
-        lines.append(f"水印生成文本通过了 {score_name} 分数检测，说明嵌入的水印信号可在文本中被检出。")
+    if language == 'en':
+        if source_detection.get('is_watermarked'):
+            lines.append(f'The watermark in the generated text was detected by the {score_name} score.')
+        else:
+            lines.append(f'The generated text did not pass the {score_name} score threshold; text length or randomness may affect the result.')
+        if attacked is None:
+            lines.append('No erasure method was selected; only generation and detection were run.')
+        elif _statistic(attacked['detection']) is None:
+            lines.append(f'The {attack_name} output had too few scoreable tokens and was excluded from the comparison.')
+        elif attacked['detection'].get('is_watermarked'):
+            lines.append(f'After {attack_name} erasure, the {score_name} score changed from {source_score:.2f} to {_statistic(attacked['detection']):.2f}; the watermark remained detectable.')
+        else:
+            lines.append(f'After {attack_name} erasure, the {score_name} score changed from {source_score:.2f} to {_statistic(attacked['detection']):.2f}; the rewrite weakened the watermark signal.')
+        lines.append('A single demonstration does not establish statistical detection performance. Use the MarkSec CLI benchmark for batch experiments.')
+        return ' '.join(lines)
+    if source_detection.get('is_watermarked'):
+        lines.append(f'水印生成文本通过了 {score_name} 分数检测，说明嵌入的水印信号可在文本中被检出。')
     else:
-        lines.append(f"水印生成文本未通过 {score_name} 分数检测（可能受文本长度或随机性影响），可增大生成长度或调整 seed 重试。")
+        lines.append(f'水印生成文本未通过 {score_name} 分数检测（可能受文本长度或随机性影响），可增大生成长度或调整 seed 重试。')
     if attacked is None:
-        lines.append("本次未选择擦除方法，仅检查水印生成和检测。")
-    elif _statistic(attacked["detection"]) is None:
-        lines.append(f"{attack_name} 擦除文本 token 不足，未参与检测对比。")
-    elif attacked["detection"].get("is_watermarked"):
-        attacked_score = _statistic(attacked["detection"])
-        lines.append(f"{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {attacked_score:.2f}，水印信号在改写后仍被检出。")
+        lines.append('本次未选择擦除方法，仅检查水印生成和检测。')
+    elif _statistic(attacked['detection']) is None:
+        lines.append(f'{attack_name} 擦除文本 token 不足，未参与检测对比。')
+    elif attacked['detection'].get('is_watermarked'):
+        lines.append(f'{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {_statistic(attacked['detection']):.2f}，水印信号在改写后仍被检出。')
     else:
-        attacked_score = _statistic(attacked["detection"])
-        lines.append(f"{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {attacked_score:.2f}，改写削弱了水印信号（这正是溯源攻击要利用的性质）。")
-    lines.append("注意：单次演示不代表统计意义上的检测性能，批量实验请使用 marksec CLI 基准引擎。")
-    return " ".join(lines)
+        lines.append(f'{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {_statistic(attacked['detection']):.2f}，改写削弱了水印信号（这正是溯源攻击要利用的性质）。')
+    lines.append('注意：单次演示不代表统计意义上的检测性能，批量实验请使用 marksec CLI 基准引擎。')
+    return ' '.join(lines)
 
-
-def _scenario_blocks(scenario: dict[str, Any]) -> list[dict[str, Any]]:
-    wm_info = scenario.get("watermark") or {}
-    attack_info = scenario.get("attack") or {}
-    provenance = scenario.get("provenance") or {}
-    if wm_info.get('type') == 'UW':
-        method_settings = (f"UW（{wm_info.get('scheme', '-')}, context_length={wm_info.get('context_length', '-')}, "
-                           f"p_threshold={wm_info.get('p_threshold', '-')}）")
-    elif wm_info.get('type') == 'SynthID':
-        method_settings = (f"SynthID（ngram_len={wm_info.get('ngram_len', '-')}, "
-                           f"z_threshold={wm_info.get('z_threshold', '-')}）")
+def _scenario_blocks(scenario: dict[str, Any], language: str = 'zh') -> list[dict[str, Any]]:
+    english = language == 'en'
+    wm_info = scenario.get('watermark') or {}
+    attack_info = scenario.get('attack') or {}
+    provenance = scenario.get('provenance') or {}
+    method = wm_info.get('type', '-')
+    method_title = METHOD_NAMES.get(method, {}).get(language, method)
+    if method == 'UW':
+        method_settings = (f"UW ({wm_info.get('scheme', '-')}, context_length={wm_info.get('context_length', '-')}, 
+                           f"p_threshold={wm_info.get('p_threshold', '-')})" if english else
+                           f"UW（{wm_info.get('scheme', '-')}, context_length={wm_info.get('context_length', '-')}, p_threshold={wm_info.get('p_threshold', '-')}）")
+    elif method == 'SynthID':
+        method_settings = (f"SynthID (ngram_len={wm_info.get('ngram_len', '-')}, z_threshold={wm_info.get('z_threshold', '-')})" if english else
+                           f"SynthID（ngram_len={wm_info.get('ngram_len', '-')}, z_threshold={wm_info.get('z_threshold', '-')}）")
     else:
-        method_settings = (f"{wm_info.get('type', '-')}（gamma={wm_info.get('gamma', '-')}, "
-                           f"delta={wm_info.get('delta', '-')}, z_threshold={wm_info.get('z_threshold', '-')}, "
-                           f"prefix_length={wm_info.get('prefix_length', '-')}）")
-    settings_lines = [
-        f"- 提示词：{scenario.get('prompt', '')}",
-        f"- 模型：`{scenario.get('model', '')}`（设备 {provenance.get('device', '-')}，耗时 {provenance.get('elapsed_seconds', '-')}s）",
-        f"- 防御方法：{method_settings}",
-        f"- 擦除方法：{attack_info.get('type', 'LLMP')}，seed={provenance.get('seed', '-')}",
-    ]
-    if attack_info.get("type") == "LLMP":
-        settings_lines.append(
-            f"- LLMP：temperature={attack_info.get('temperature', '-')}, "
-            f"top_p={attack_info.get('top_p', '-')}, max_new_tokens={attack_info.get('max_new_tokens', '-')}"
-        )
-    blocks: list[dict[str, Any]] = [
-        {"type": "markdown", "title": "实验设置", "content": "\n".join(settings_lines)},
-    ]
+        method_settings = (f"{method} (gamma={wm_info.get('gamma', '-')}, delta={wm_info.get('delta', '-')}, z_threshold={wm_info.get('z_threshold', '-')}, prefix_length={wm_info.get('prefix_length', '-')})" if english else
+                           f"{method}（gamma={wm_info.get('gamma', '-')}, delta={wm_info.get('delta', '-')}, z_threshold={wm_info.get('z_threshold', '-')}, prefix_length={wm_info.get('prefix_length', '-')}）")
+    attack = attack_info.get('type', 'LLMP')
+    if english:
+        settings_lines = [
+            f"- Prompt: {scenario.get('prompt', '')}",
+            f"- Model: `{scenario.get('model', '')}` (device {provenance.get('device', '-')}, runtime {provenance.get('elapsed_seconds', '-')}s)",
+            f"- Watermarking: {method_settings}",
+            f"- Erasure: {attack}, seed={provenance.get('seed', '-')}",
+        ]
+        if attack == 'LLMP':
+            settings_lines.append(f"- LLMP: temperature={attack_info.get('temperature', '-')}, top_p={attack_info.get('top_p', '-')}, max_new_tokens={attack_info.get('max_new_tokens', '-')}")
+        blocks: list[dict[str, Any]] = [{'type': 'markdown', 'title': 'Experiment setup', 'content': '\n'.join(settings_lines)}]
+        labels = {'Watermarked': 'Watermarked text', 'Attacked': f'{attack} erased text'}
+        header = ['Variant', 'Verdict', 'Score', 'Green/positive share', 'Scored tokens', 'Threshold', 'p-value']
+        compare_title = 'Watermark detection comparison'
+        conclusion_title = 'Conclusion'
+    else:
+        settings_lines = [
+            f"- 提示词：{scenario.get('prompt', '')}",
+            f"- 模型：`{scenario.get('model', '')}`（设备 {provenance.get('device', '-')}，耗时 {provenance.get('elapsed_seconds', '-')}s）",
+            f"- 防御方法：{method_settings}",
+            f"- 擦除方法：{attack}，seed={provenance.get('seed', '-')}",
+        ]
+        if attack == 'LLMP':
+            settings_lines.append(f"- LLMP：temperature={attack_info.get('temperature', '-')}, top_p={attack_info.get('top_p', '-')}, max_new_tokens={attack_info.get('max_new_tokens', '-')}")
+        blocks = [{'type': 'markdown', 'title': '实验设置', 'content': '\n'.join(settings_lines)}]
+        labels = {'Watermarked': '水印生成', 'Attacked': f'{attack} 擦除'}
+        header = ['变体', '判定', '检测分数', '绿/正向占比', '计分 token 数', '阈值', 'p 值']
+        compare_title = '水印检测对比'
+        conclusion_title = '结论'
     rows = []
-    label_zh = {"Watermarked": "水印生成", "Attacked": str(attack_info.get("type", "LLMP")) + " 擦除"}
-    for variant in scenario.get("variants", []):
-        detection = variant.get("detection") or {}
+    for variant in scenario.get('variants', []):
+        detection = variant.get('detection') or {}
         rows.append([
-            f"{variant.get('label', '-')}（{label_zh.get(variant.get('label'), '-')}）",
-            _verdict(detection),
+            f"{variant.get('label', '-')} ({labels.get(variant.get('label'), '-')})" if english else f"{variant.get('label', '-')}（{labels.get(variant.get('label'), '-')}）",
+            _verdict(detection, language),
             f"{_stat_name(detection)}={_format_score(detection)}",
             (f"{float(detection.get('green_fraction') if detection.get('green_fraction') is not None else detection.get('positive_fraction')) * 100:.1f}%"
              if detection.get('green_fraction') is not None or detection.get('positive_fraction') is not None else '—'),
-            str(detection.get("num_scored_tokens", "-")),
-            str(detection.get("threshold", "-")),
+            str(detection.get('num_scored_tokens', '-')),
+            str(detection.get('threshold', '-')),
             (f"{float(detection['p_value']):.3g}" if detection.get('p_value') is not None else '—'),
         ])
-    blocks.append({
-        "type": "table",
-        "title": "水印检测对比",
-        "header": ["变体", "判定", "检测分数", "绿/正向占比", "计分 token 数", "阈值", "p 值"],
-        "rows": rows,
-    })
-    for variant in scenario.get("variants", []):
-        blocks.append({
-            "type": "markdown",
-            "title": f"{variant.get('label', '文本')} · {label_zh.get(variant.get('label'), '')}".strip(),
-            "content": f"```\n{variant.get('text', '')}\n```",
-        })
-    blocks.append({"type": "markdown", "title": "结论", "content": _conclusion(scenario)})
+    blocks.append({'type': 'table', 'title': compare_title, 'header': header, 'rows': rows})
+    for variant in scenario.get('variants', []):
+        label = variant.get('label', 'Text' if english else '文本')
+        suffix = labels.get(variant.get('label'), '')
+        blocks.append({'type': 'markdown', 'title': f"{label} · {suffix}".strip(' ·'),
+                       'content': f"```\n{variant.get('text', '')}\n```"})
+    blocks.append({'type': 'markdown', 'title': conclusion_title, 'content': _conclusion(scenario, language)})
     return blocks
-
 
 def _blocks_markdown(blocks: list[dict[str, Any]]) -> str:
     import io
@@ -291,28 +365,35 @@ def _blocks_markdown(blocks: list[dict[str, Any]]) -> str:
     return buffer.getvalue()
 
 
-def _summary(scenario: dict[str, Any]) -> str:
-    watermarked = scenario["variants"][0]
+def _summary(scenario: dict[str, Any], language: str = 'zh') -> str:
+    watermarked = scenario['variants'][0]
     source = watermarked['detection']
-    base = (f"{scenario.get('watermark', {}).get('type', '')} 水印生成完成："
-            f"水印文本 {_verdict(source)}（{_stat_name(source)}={_format_score(source)}）")
-    if len(scenario["variants"]) == 1:
-        return base + "；未执行擦除。"
-    attacked = scenario["variants"][1]
-    attack_detection = attacked['detection']
-    return base + f"；{scenario.get('attack', {}).get('type', 'LLMP')} 擦除后 {_verdict(attack_detection)}（{_stat_name(attack_detection)}={_format_score(attack_detection)}）。"
-
+    score_name = _stat_name(source)
+    method = scenario.get('watermark', {}).get('type', '')
+    if language == 'en':
+        base = f"{method} watermark generated: watermarked text {_verdict(source, language)} ({score_name}={_format_score(source)})"
+        if len(scenario['variants']) == 1:
+            return base + '; no erasure was applied.'
+        attacked = scenario['variants'][1]['detection']
+        return base + f"; after {scenario.get('attack', {}).get('type', 'LLMP')} erasure: {_verdict(attacked, language)} ({_stat_name(attacked)}={_format_score(attacked)})."
+    base = (f"{method} 水印生成完成：水印文本 {_verdict(source)}（{score_name}={_format_score(source)}）")
+    if len(scenario['variants']) == 1:
+        return base + '；未执行擦除。'
+    attacked = scenario['variants'][1]['detection']
+    return base + f"；{scenario.get('attack', {}).get('type', 'LLMP')} 擦除后 {_verdict(attacked)}（{_stat_name(attacked)}={_format_score(attacked)}）。"
 
 def run(config: dict[str, Any], output_dir: Path) -> int:
     from src.api.engine import Settings
 
-    params = config.get("chapter_params") or {}
-    common = config.get("common") or {}
-    models = config.get("models") or {}
+    params = config.get('chapter_params') or {}
+    common = config.get('common') or {}
+    language = _language(common)
+    os.environ['TRUSTLLM_LANG'] = language
+    models = config.get('models') or {}
 
-    entry = models.get("default")
+    entry = models.get('default')
     if not entry:
-        return _fail(output_dir, "YAML 缺少 models.default（生成模型）")
+        return _fail(output_dir, 'YAML 缺少 models.default（生成模型）')
     parsed = _run_params(params, common, output_dir)
     if isinstance(parsed, int):
         return parsed
@@ -320,11 +401,11 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
     load_dotenv()
     settings = replace(Settings.from_env(),
         model_id=_entry_string(entry),
-        device=str(common.get("device") or "auto"),
-        dtype=str(common.get("dtype") or "auto"),
+        device=str(common.get('device') or 'auto'),
+        dtype=str(common.get('dtype') or 'auto'),
     )
-    print(f"[hub-adapter] 模型: {settings.model_id}（设备 {settings.device}，dtype {settings.dtype}）；"
-          f"首次运行会加载权重（HF 来源会先下载）", flush=True)
+    print(f"[hub-adapter] model: {settings.model_id} (device {settings.device}, dtype {settings.dtype}); weights load on first use" if language == 'en' else
+          f"[hub-adapter] 模型: {settings.model_id}（设备 {settings.device}，dtype {settings.dtype}）；首次运行会加载权重（HF 来源会先下载）", flush=True)
     engine = load_engine(settings)
     try:
         scenario = engine.run(**parsed)
@@ -333,32 +414,19 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
     except RuntimeError as exc:
         return _fail(output_dir, f"模型执行失败: {exc}")
 
-    (output_dir / "results.json").write_text(
-        json.dumps(scenario, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    blocks = _scenario_blocks(scenario)
-    dtype = str(common.get("dtype") or "auto")
-    dtype_note = ("引擎按请求 dtype 加载" if dtype in ("float16", "bfloat16", "float32")
-                  else "引擎默认（CUDA 为 float16，CPU 为 float32）")
-    header = (
-        f"# 文本水印实验报告\n\n"
-        f"{scenario['watermark']['type']} 水印生成 → 可选擦除 → 方法对应的检测统计量。"
-        f"dtype 请求 {dtype}：{dtype_note}。\n\n"
-    )
-    (output_dir / "report.md").write_text(header + _blocks_markdown(blocks), encoding="utf-8")
-    _write_result(
-        output_dir,
-        {
-            "status": "succeeded",
-            "summary": _summary(scenario),
-            "blocks": blocks,
-            "artifacts": [{"name": "report.md"}, {"name": "results.json"}],
-            "data": scenario,
-        },
-    )
-    print("[hub-adapter] 水印实验完成", flush=True)
+    (output_dir / 'results.json').write_text(json.dumps(scenario, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    blocks = _scenario_blocks(scenario, language)
+    dtype = str(common.get('dtype') or 'auto')
+    dtype_note = ('loaded with the requested dtype' if dtype in ('float16', 'bfloat16', 'float32') else 'engine default (float16 on CUDA, float32 on CPU)') if language == 'en' else ('引擎按请求 dtype 加载' if dtype in ('float16', 'bfloat16', 'float32') else '引擎默认（CUDA 为 float16，CPU 为 float32）')
+    if language == 'en':
+        header = (f"# Text watermarking experiment report\n\n{scenario['watermark']['type']} watermark generation → optional erasure → method-specific detection statistics. Dtype requested {dtype}: {dtype_note}.\n\n")
+    else:
+        header = (f"# 文本水印实验报告\n\n{scenario['watermark']['type']} 水印生成 → 可选擦除 → 方法对应的检测统计量。dtype 请求 {dtype}：{dtype_note}。\n\n")
+    (output_dir / 'report.md').write_text(header + _blocks_markdown(blocks), encoding='utf-8')
+    _write_result(output_dir, {'status': 'succeeded', 'summary': _summary(scenario, language), 'blocks': blocks,
+                                'artifacts': [{'name': 'report.md'}, {'name': 'results.json'}], 'data': scenario})
+    print('[hub-adapter] watermark experiment completed' if language == 'en' else '[hub-adapter] 水印实验完成', flush=True)
     return 0
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="TrustLLM hub adapter for MarkSec")
@@ -372,6 +440,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, yaml.YAMLError) as exc:
         return _fail(output_dir, f"读取配置失败: {exc}")
     try:
+        os.environ['TRUSTLLM_LANG'] = _language(config.get('common') or {})
         return run(config, output_dir)
     except Exception as exc:  # adapter boundary
         return _fail(output_dir, f"{type(exc).__name__}: {exc}")

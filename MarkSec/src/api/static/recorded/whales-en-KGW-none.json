@@ -1,7 +1,7 @@
 {
   "id": "whales-en-KGW-none",
   "mode": "replay",
-  "title": "蓝鲸取食",
+  "title": "Blue whale feeding",
   "description": "Computed by MarkSec for this request.",
   "prompt": "In one paragraph of four complete sentences (about 100 words), explain what blue whales eat and how baleen helps them feed. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
@@ -844,7 +844,7 @@
     "requested_device": "cuda:6",
     "dtype": "torch.bfloat16",
     "model_revision": "main",
-    "attack": "none",
+    "attack": "MarkSec LLMP (shared generation model)",
     "elapsed_seconds": 16.369,
     "kind": "recorded",
     "captured_at": "2026-11-24T07:10:26.572146+00:00",
@@ -910,7 +910,8 @@
       "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
     },
     "uw_key_fingerprint": null,
-    "derived_from": "whales-en-KGW-LLMP"
+    "derived_from": "whales-en-KGW-LLMP",
+    "source": "Pre-scrubbing baseline derived from the same recorded run"
   },
   "example_id": "whales",
   "language": "en",

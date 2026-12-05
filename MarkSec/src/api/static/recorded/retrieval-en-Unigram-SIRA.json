@@ -1,7 +1,7 @@
 {
   "id": "retrieval-en-Unigram-SIRA",
   "mode": "replay",
-  "title": "检索与事实核验",
+  "title": "Retrieval and fact-checking",
   "description": "Computed by MarkSec for this request.",
   "prompt": "In one paragraph of four complete sentences (about 100 words), explain how retrieved sources can help an AI answer and why those sources still need verification. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",

@@ -1,0 +1,1060 @@
+{
+  "id": "whales-en-UW-RW",
+  "example_id": "whales",
+  "language": "en",
+  "title": "Blue whale feeding · Unbiased reweighting · Random Walk scrubbing",
+  "prompt": "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.",
+  "mode": "preset",
+  "model": "Preset illustration (no model call)",
+  "watermark": {
+    "type": "UW",
+    "scheme": "δ-reweight",
+    "context_length": 5
+  },
+  "attack": {
+    "type": "RW"
+  },
+  "variants": [
+    {
+      "label": "Watermarked illustrative text",
+      "text": "Blue whales feed mainly on krill, which are small crustaceans that gather in large groups in the ocean. A whale opens its mouth and takes in a large volume of water containing these animals. It then pushes the water out through plates of baleen, trapping the krill inside its mouth. This filtering process allows a very large animal to eat many small prey at once. The whale's size does not mean that large fish are its main food.",
+      "tokens": [
+        {
+          "text": "Blue ",
+          "position": 0,
+          "token_id": 29986,
+          "label": "neutral"
+        },
+        {
+          "text": "whales ",
+          "position": 1,
+          "token_id": 11028,
+          "label": "neutral"
+        },
+        {
+          "text": "feed ",
+          "position": 2,
+          "token_id": 24928,
+          "label": "neutral"
+        },
+        {
+          "text": "mainly ",
+          "position": 3,
+          "token_id": 12347,
+          "label": "neutral"
+        },
+        {
+          "text": "on ",
+          "position": 4,
+          "token_id": 1010,
+          "label": "neutral"
+        },
+        {
+          "text": "krill, ",
+          "position": 5,
+          "token_id": 24962,
+          "label": "positive",
+          "evidence": 0.521
+        },
+        {
+          "text": "which ",
+          "position": 6,
+          "token_id": 6956,
+          "label": "positive",
+          "evidence": 0.408
+        },
+        {
+          "text": "are ",
+          "position": 7,
+          "token_id": 12333,
+          "label": "positive",
+          "evidence": 0.867
+        },
+        {
+          "text": "small ",
+          "position": 8,
+          "token_id": 9444,
+          "label": "positive",
+          "evidence": 1.146
+        },
+        {
+          "text": "crustaceans ",
+          "position": 9,
+          "token_id": 28016,
+          "label": "positive",
+          "evidence": 0.628
+        },
+        {
+          "text": "that ",
+          "position": 10,
+          "token_id": 20035,
+          "label": "positive",
+          "evidence": 0.921
+        },
+        {
+          "text": "gather ",
+          "position": 11,
+          "token_id": 16162,
+          "label": "positive",
+          "evidence": 0.898
+        },
+        {
+          "text": "in ",
+          "position": 12,
+          "token_id": 14517,
+          "label": "positive",
+          "evidence": 0.582
+        },
+        {
+          "text": "large ",
+          "position": 13,
+          "token_id": 9883,
+          "label": "positive",
+          "evidence": 0.492
+        },
+        {
+          "text": "groups ",
+          "position": 14,
+          "token_id": 23588,
+          "label": "positive",
+          "evidence": 0.615
+        },
+        {
+          "text": "in ",
+          "position": 15,
+          "token_id": 14517,
+          "label": "positive",
+          "evidence": 0.364
+        },
+        {
+          "text": "the ",
+          "position": 16,
+          "token_id": 13795,
+          "label": "negative",
+          "evidence": -1.285
+        },
+        {
+          "text": "ocean. ",
+          "position": 17,
+          "token_id": 17325,
+          "label": "positive",
+          "evidence": 0.615
+        },
+        {
+          "text": "A ",
+          "position": 18,
+          "token_id": 15305,
+          "label": "positive",
+          "evidence": 0.441
+        },
+        {
+          "text": "whale ",
+          "position": 19,
+          "token_id": 685,
+          "label": "positive",
+          "evidence": 1.125
+        },
+        {
+          "text": "opens ",
+          "position": 20,
+          "token_id": 25152,
+          "label": "positive",
+          "evidence": 0.912
+        },
+        {
+          "text": "its ",
+          "position": 21,
+          "token_id": 15311,
+          "label": "negative",
+          "evidence": -1.245
+        },
+        {
+          "text": "mouth ",
+          "position": 22,
+          "token_id": 7342,
+          "label": "positive",
+          "evidence": 0.837
+        },
+        {
+          "text": "and ",
+          "position": 23,
+          "token_id": 8309,
+          "label": "positive",
+          "evidence": 0.476
+        },
+        {
+          "text": "takes ",
+          "position": 24,
+          "token_id": 8262,
+          "label": "positive",
+          "evidence": 0.927
+        },
+        {
+          "text": "in ",
+          "position": 25,
+          "token_id": 14517,
+          "label": "positive",
+          "evidence": 1.009
+        },
+        {
+          "text": "a ",
+          "position": 26,
+          "token_id": 12689,
+          "label": "positive",
+          "evidence": 1.062
+        },
+        {
+          "text": "large ",
+          "position": 27,
+          "token_id": 9883,
+          "label": "positive",
+          "evidence": 0.32
+        },
+        {
+          "text": "volume ",
+          "position": 28,
+          "token_id": 10286,
+          "label": "positive",
+          "evidence": 0.561
+        },
+        {
+          "text": "of ",
+          "position": 29,
+          "token_id": 9349,
+          "label": "positive",
+          "evidence": 1.077
+        },
+        {
+          "text": "water ",
+          "position": 30,
+          "token_id": 5802,
+          "label": "positive",
+          "evidence": 0.779
+        },
+        {
+          "text": "containing ",
+          "position": 31,
+          "token_id": 21515,
+          "label": "negative",
+          "evidence": -1.196
+        },
+        {
+          "text": "these ",
+          "position": 32,
+          "token_id": 9379,
+          "label": "negative",
+          "evidence": -1.246
+        },
+        {
+          "text": "animals. ",
+          "position": 33,
+          "token_id": 6488,
+          "label": "positive",
+          "evidence": 0.394
+        },
+        {
+          "text": "It ",
+          "position": 34,
+          "token_id": 4623,
+          "label": "positive",
+          "evidence": 0.417
+        },
+        {
+          "text": "then ",
+          "position": 35,
+          "token_id": 25792,
+          "label": "positive",
+          "evidence": 1.136
+        },
+        {
+          "text": "pushes ",
+          "position": 36,
+          "token_id": 21211,
+          "label": "positive",
+          "evidence": 0.578
+        },
+        {
+          "text": "the ",
+          "position": 37,
+          "token_id": 13795,
+          "label": "positive",
+          "evidence": 0.389
+        },
+        {
+          "text": "water ",
+          "position": 38,
+          "token_id": 5802,
+          "label": "positive",
+          "evidence": 0.405
+        },
+        {
+          "text": "out ",
+          "position": 39,
+          "token_id": 4725,
+          "label": "positive",
+          "evidence": 0.568
+        },
+        {
+          "text": "through ",
+          "position": 40,
+          "token_id": 25975,
+          "label": "positive",
+          "evidence": 0.458
+        },
+        {
+          "text": "plates ",
+          "position": 41,
+          "token_id": 1925,
+          "label": "positive",
+          "evidence": 0.963
+        },
+        {
+          "text": "of ",
+          "position": 42,
+          "token_id": 9349,
+          "label": "negative",
+          "evidence": -1.277
+        },
+        {
+          "text": "baleen, ",
+          "position": 43,
+          "token_id": 30342,
+          "label": "positive",
+          "evidence": 0.458
+        },
+        {
+          "text": "trapping ",
+          "position": 44,
+          "token_id": 12635,
+          "label": "positive",
+          "evidence": 0.847
+        },
+        {
+          "text": "the ",
+          "position": 45,
+          "token_id": 13795,
+          "label": "positive",
+          "evidence": 0.721
+        },
+        {
+          "text": "krill ",
+          "position": 46,
+          "token_id": 22156,
+          "label": "positive",
+          "evidence": 0.879
+        },
+        {
+          "text": "inside ",
+          "position": 47,
+          "token_id": 18626,
+          "label": "positive",
+          "evidence": 0.483
+        },
+        {
+          "text": "its ",
+          "position": 48,
+          "token_id": 15311,
+          "label": "positive",
+          "evidence": 1.042
+        },
+        {
+          "text": "mouth. ",
+          "position": 49,
+          "token_id": 967,
+          "label": "positive",
+          "evidence": 1.014
+        },
+        {
+          "text": "This ",
+          "position": 50,
+          "token_id": 27746,
+          "label": "positive",
+          "evidence": 0.57
+        },
+        {
+          "text": "filtering ",
+          "position": 51,
+          "token_id": 14120,
+          "label": "positive",
+          "evidence": 0.938
+        },
+        {
+          "text": "process ",
+          "position": 52,
+          "token_id": 6399,
+          "label": "positive",
+          "evidence": 0.796
+        },
+        {
+          "text": "allows ",
+          "position": 53,
+          "token_id": 12730,
+          "label": "negative",
+          "evidence": -1.293
+        },
+        {
+          "text": "a ",
+          "position": 54,
+          "token_id": 12689,
+          "label": "positive",
+          "evidence": 0.481
+        },
+        {
+          "text": "very ",
+          "position": 55,
+          "token_id": 8851,
+          "label": "positive",
+          "evidence": 0.688
+        },
+        {
+          "text": "large ",
+          "position": 56,
+          "token_id": 9883,
+          "label": "positive",
+          "evidence": 0.905
+        },
+        {
+          "text": "animal ",
+          "position": 57,
+          "token_id": 14827,
+          "label": "positive",
+          "evidence": 0.371
+        },
+        {
+          "text": "to ",
+          "position": 58,
+          "token_id": 9375,
+          "label": "negative",
+          "evidence": -1.187
+        },
+        {
+          "text": "eat ",
+          "position": 59,
+          "token_id": 24463,
+          "label": "positive",
+          "evidence": 0.452
+        },
+        {
+          "text": "many ",
+          "position": 60,
+          "token_id": 28748,
+          "label": "positive",
+          "evidence": 1.019
+        },
+        {
+          "text": "small ",
+          "position": 61,
+          "token_id": 9444,
+          "label": "positive",
+          "evidence": 0.323
+        },
+        {
+          "text": "prey ",
+          "position": 62,
+          "token_id": 7189,
+          "label": "positive",
+          "evidence": 0.55
+        },
+        {
+          "text": "at ",
+          "position": 63,
+          "token_id": 24814,
+          "label": "positive",
+          "evidence": 0.944
+        },
+        {
+          "text": "once. ",
+          "position": 64,
+          "token_id": 18814,
+          "label": "positive",
+          "evidence": 0.439
+        },
+        {
+          "text": "The ",
+          "position": 65,
+          "token_id": 2029,
+          "label": "positive",
+          "evidence": 0.651
+        },
+        {
+          "text": "whale's ",
+          "position": 66,
+          "token_id": 3481,
+          "label": "negative",
+          "evidence": -1.3
+        },
+        {
+          "text": "size ",
+          "position": 67,
+          "token_id": 7429,
+          "label": "positive",
+          "evidence": 0.304
+        },
+        {
+          "text": "does ",
+          "position": 68,
+          "token_id": 29124,
+          "label": "positive",
+          "evidence": 1.068
+        },
+        {
+          "text": "not ",
+          "position": 69,
+          "token_id": 31444,
+          "label": "positive",
+          "evidence": 0.889
+        },
+        {
+          "text": "mean ",
+          "position": 70,
+          "token_id": 24097,
+          "label": "positive",
+          "evidence": 0.837
+        },
+        {
+          "text": "that ",
+          "position": 71,
+          "token_id": 20035,
+          "label": "negative",
+          "evidence": -1.247
+        },
+        {
+          "text": "large ",
+          "position": 72,
+          "token_id": 9883,
+          "label": "positive",
+          "evidence": 0.801
+        },
+        {
+          "text": "fish ",
+          "position": 73,
+          "token_id": 21747,
+          "label": "positive",
+          "evidence": 0.596
+        },
+        {
+          "text": "are ",
+          "position": 74,
+          "token_id": 12333,
+          "label": "positive",
+          "evidence": 0.821
+        },
+        {
+          "text": "its ",
+          "position": 75,
+          "token_id": 15311,
+          "label": "positive",
+          "evidence": 0.701
+        },
+        {
+          "text": "main ",
+          "position": 76,
+          "token_id": 15693,
+          "label": "positive",
+          "evidence": 0.344
+        },
+        {
+          "text": "food.",
+          "position": 77,
+          "token_id": 21592,
+          "label": "positive",
+          "evidence": 0.332
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "num_scored_tokens": 73,
+        "threshold": 8,
+        "is_watermarked": true,
+        "score_kind": "sum",
+        "z_score": null,
+        "score_value": 32.88,
+        "p_value": null
+      }
+    },
+    {
+      "label": "RW scrubbing illustration",
+      "text": "Krill form most of a blue whale's diet. These tiny marine crustaceans often collect in dense swarms. To capture them, the whale gulps a mixture of seawater and prey, then forces the water through its baleen plates. The plates retain the food while the water escapes. Feeding this way lets an enormous mammal harvest large numbers of very small animals, rather than relying mainly on big fish.",
+      "tokens": [
+        {
+          "text": "Krill ",
+          "position": 0,
+          "token_id": 30077,
+          "label": "neutral"
+        },
+        {
+          "text": "form ",
+          "position": 1,
+          "token_id": 2989,
+          "label": "neutral"
+        },
+        {
+          "text": "most ",
+          "position": 2,
+          "token_id": 23769,
+          "label": "neutral"
+        },
+        {
+          "text": "of ",
+          "position": 3,
+          "token_id": 9349,
+          "label": "neutral"
+        },
+        {
+          "text": "a ",
+          "position": 4,
+          "token_id": 12689,
+          "label": "neutral"
+        },
+        {
+          "text": "blue ",
+          "position": 5,
+          "token_id": 6459,
+          "label": "positive",
+          "evidence": 0.708
+        },
+        {
+          "text": "whale's ",
+          "position": 6,
+          "token_id": 3481,
+          "label": "positive",
+          "evidence": 0.316
+        },
+        {
+          "text": "diet. ",
+          "position": 7,
+          "token_id": 18768,
+          "label": "negative",
+          "evidence": -1.016
+        },
+        {
+          "text": "These ",
+          "position": 8,
+          "token_id": 17910,
+          "label": "negative",
+          "evidence": -1.186
+        },
+        {
+          "text": "tiny ",
+          "position": 9,
+          "token_id": 30487,
+          "label": "negative",
+          "evidence": -1.179
+        },
+        {
+          "text": "marine ",
+          "position": 10,
+          "token_id": 25015,
+          "label": "negative",
+          "evidence": -1.016
+        },
+        {
+          "text": "crustaceans ",
+          "position": 11,
+          "token_id": 28016,
+          "label": "negative",
+          "evidence": -1.28
+        },
+        {
+          "text": "often ",
+          "position": 12,
+          "token_id": 28009,
+          "label": "negative",
+          "evidence": -1.198
+        },
+        {
+          "text": "collect ",
+          "position": 13,
+          "token_id": 25731,
+          "label": "positive",
+          "evidence": 0.593
+        },
+        {
+          "text": "in ",
+          "position": 14,
+          "token_id": 14517,
+          "label": "positive",
+          "evidence": 0.421
+        },
+        {
+          "text": "dense ",
+          "position": 15,
+          "token_id": 5364,
+          "label": "negative",
+          "evidence": -1.236
+        },
+        {
+          "text": "swarms. ",
+          "position": 16,
+          "token_id": 19970,
+          "label": "negative",
+          "evidence": -1.178
+        },
+        {
+          "text": "To ",
+          "position": 17,
+          "token_id": 16232,
+          "label": "negative",
+          "evidence": -1.139
+        },
+        {
+          "text": "capture ",
+          "position": 18,
+          "token_id": 27232,
+          "label": "negative",
+          "evidence": -1.291
+        },
+        {
+          "text": "them, ",
+          "position": 19,
+          "token_id": 17776,
+          "label": "positive",
+          "evidence": 0.706
+        },
+        {
+          "text": "the ",
+          "position": 20,
+          "token_id": 13795,
+          "label": "positive",
+          "evidence": 0.775
+        },
+        {
+          "text": "whale ",
+          "position": 21,
+          "token_id": 685,
+          "label": "negative",
+          "evidence": -1.14
+        },
+        {
+          "text": "gulps ",
+          "position": 22,
+          "token_id": 23380,
+          "label": "positive",
+          "evidence": 0.798
+        },
+        {
+          "text": "a ",
+          "position": 23,
+          "token_id": 12689,
+          "label": "negative",
+          "evidence": -0.885
+        },
+        {
+          "text": "mixture ",
+          "position": 24,
+          "token_id": 4781,
+          "label": "negative",
+          "evidence": -0.874
+        },
+        {
+          "text": "of ",
+          "position": 25,
+          "token_id": 9349,
+          "label": "negative",
+          "evidence": -0.806
+        },
+        {
+          "text": "seawater ",
+          "position": 26,
+          "token_id": 11805,
+          "label": "negative",
+          "evidence": -1.167
+        },
+        {
+          "text": "and ",
+          "position": 27,
+          "token_id": 8309,
+          "label": "negative",
+          "evidence": -0.96
+        },
+        {
+          "text": "prey, ",
+          "position": 28,
+          "token_id": 3874,
+          "label": "negative",
+          "evidence": -1.08
+        },
+        {
+          "text": "then ",
+          "position": 29,
+          "token_id": 25792,
+          "label": "positive",
+          "evidence": 0.343
+        },
+        {
+          "text": "forces ",
+          "position": 30,
+          "token_id": 3327,
+          "label": "negative",
+          "evidence": -1.153
+        },
+        {
+          "text": "the ",
+          "position": 31,
+          "token_id": 13795,
+          "label": "positive",
+          "evidence": 0.488
+        },
+        {
+          "text": "water ",
+          "position": 32,
+          "token_id": 5802,
+          "label": "negative",
+          "evidence": -1.259
+        },
+        {
+          "text": "through ",
+          "position": 33,
+          "token_id": 25975,
+          "label": "positive",
+          "evidence": 0.715
+        },
+        {
+          "text": "its ",
+          "position": 34,
+          "token_id": 15311,
+          "label": "negative",
+          "evidence": -0.896
+        },
+        {
+          "text": "baleen ",
+          "position": 35,
+          "token_id": 15516,
+          "label": "positive",
+          "evidence": 0.786
+        },
+        {
+          "text": "plates. ",
+          "position": 36,
+          "token_id": 11513,
+          "label": "positive",
+          "evidence": 0.613
+        },
+        {
+          "text": "The ",
+          "position": 37,
+          "token_id": 2029,
+          "label": "negative",
+          "evidence": -1.095
+        },
+        {
+          "text": "plates ",
+          "position": 38,
+          "token_id": 1925,
+          "label": "positive",
+          "evidence": 0.375
+        },
+        {
+          "text": "retain ",
+          "position": 39,
+          "token_id": 12581,
+          "label": "negative",
+          "evidence": -0.869
+        },
+        {
+          "text": "the ",
+          "position": 40,
+          "token_id": 13795,
+          "label": "negative",
+          "evidence": -0.802
+        },
+        {
+          "text": "food ",
+          "position": 41,
+          "token_id": 5648,
+          "label": "negative",
+          "evidence": -1.081
+        },
+        {
+          "text": "while ",
+          "position": 42,
+          "token_id": 26950,
+          "label": "positive",
+          "evidence": 0.712
+        },
+        {
+          "text": "the ",
+          "position": 43,
+          "token_id": 13795,
+          "label": "negative",
+          "evidence": -1.23
+        },
+        {
+          "text": "water ",
+          "position": 44,
+          "token_id": 5802,
+          "label": "negative",
+          "evidence": -1.179
+        },
+        {
+          "text": "escapes. ",
+          "position": 45,
+          "token_id": 30249,
+          "label": "negative",
+          "evidence": -1.164
+        },
+        {
+          "text": "Feeding ",
+          "position": 46,
+          "token_id": 11838,
+          "label": "negative",
+          "evidence": -0.845
+        },
+        {
+          "text": "this ",
+          "position": 47,
+          "token_id": 7734,
+          "label": "negative",
+          "evidence": -1.188
+        },
+        {
+          "text": "way ",
+          "position": 48,
+          "token_id": 16567,
+          "label": "positive",
+          "evidence": 0.604
+        },
+        {
+          "text": "lets ",
+          "position": 49,
+          "token_id": 15643,
+          "label": "negative",
+          "evidence": -0.887
+        },
+        {
+          "text": "an ",
+          "position": 50,
+          "token_id": 18986,
+          "label": "negative",
+          "evidence": -1.181
+        },
+        {
+          "text": "enormous ",
+          "position": 51,
+          "token_id": 15450,
+          "label": "negative",
+          "evidence": -1.156
+        },
+        {
+          "text": "mammal ",
+          "position": 52,
+          "token_id": 7626,
+          "label": "negative",
+          "evidence": -1.166
+        },
+        {
+          "text": "harvest ",
+          "position": 53,
+          "token_id": 29076,
+          "label": "negative",
+          "evidence": -0.851
+        },
+        {
+          "text": "large ",
+          "position": 54,
+          "token_id": 9883,
+          "label": "positive",
+          "evidence": 0.448
+        },
+        {
+          "text": "numbers ",
+          "position": 55,
+          "token_id": 1378,
+          "label": "positive",
+          "evidence": 0.553
+        },
+        {
+          "text": "of ",
+          "position": 56,
+          "token_id": 9349,
+          "label": "positive",
+          "evidence": 0.508
+        },
+        {
+          "text": "very ",
+          "position": 57,
+          "token_id": 8851,
+          "label": "positive",
+          "evidence": 0.412
+        },
+        {
+          "text": "small ",
+          "position": 58,
+          "token_id": 9444,
+          "label": "negative",
+          "evidence": -1.162
+        },
+        {
+          "text": "animals, ",
+          "position": 59,
+          "token_id": 7910,
+          "label": "positive",
+          "evidence": 0.469
+        },
+        {
+          "text": "rather ",
+          "position": 60,
+          "token_id": 20146,
+          "label": "positive",
+          "evidence": 0.785
+        },
+        {
+          "text": "than ",
+          "position": 61,
+          "token_id": 5439,
+          "label": "negative",
+          "evidence": -1.063
+        },
+        {
+          "text": "relying ",
+          "position": 62,
+          "token_id": 22610,
+          "label": "negative",
+          "evidence": -1.09
+        },
+        {
+          "text": "mainly ",
+          "position": 63,
+          "token_id": 12347,
+          "label": "negative",
+          "evidence": -1.127
+        },
+        {
+          "text": "on ",
+          "position": 64,
+          "token_id": 1010,
+          "label": "positive",
+          "evidence": 0.556
+        },
+        {
+          "text": "big ",
+          "position": 65,
+          "token_id": 15428,
+          "label": "positive",
+          "evidence": 0.664
+        },
+        {
+          "text": "fish.",
+          "position": 66,
+          "token_id": 3422,
+          "label": "negative",
+          "evidence": -0.812
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "num_scored_tokens": 62,
+        "threshold": 8,
+        "is_watermarked": false,
+        "score_kind": "sum",
+        "z_score": null,
+        "score_value": -28.54,
+        "p_value": null
+      }
+    }
+  ],
+  "provenance": {
+    "kind": "illustrative",
+    "source": "Illustrative text and evidence written for teaching; not measured on a real model and not for comparing scrubbing methods."
+  }
+}

@@ -16,8 +16,8 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
       const max = isUW ? Math.max(20,...values.map(item => item > 0 ? item*1.1 : item)) : 8;
       const scale = number => (Math.max(min,Math.min(max,number))-min)/(max-min)*100;
       const zero = scale(0); const end = scale(Number(value ?? 0));
-      text(name,label(variant)); text(verdict,value == null ? '样本不足' : isUW && state.result?.provenance?.kind === 'illustrative'
-        ? d.is_watermarked ? '高于示意线' : '低于示意线' : d.is_watermarked ? '检出水印' : '未检出'); top.append(name,verdict);
+      text(name,label(variant)); text(verdict,value == null ? t("evidence.insufficient") : isUW && state.result?.provenance?.kind === 'illustrative'
+        ? d.is_watermarked ? t("evidence.above_demo_line") : t("evidence.below_demo_line") : d.is_watermarked ? t("evidence.detected") : t("evidence.not_detected")); top.append(name,verdict);
       const track = document.createElement('div'); track.className = 'score-track'; track.setAttribute('role','img');
       track.setAttribute('aria-label',label(variant) + ' ' + signalName(variant) + ' ' + score(value));
       track.style.setProperty('--threshold-position',scale(Number(d.threshold ?? (isUW ? 8 : 4))) + '%');
@@ -26,7 +26,7 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
       fill.style.width = Math.abs(end-zero) + '%'; track.append(origin,fill);
       const meta = document.createElement('div'); meta.className = 'score-meta';
       const left = document.createElement('span'); const right = document.createElement('span');
-      text(left,signalName(variant) + ' = ' + score(value)); text(right,'阈值 ' + score(d.threshold) + ' · ' + (d.num_scored_tokens ?? 0) + ' token'); meta.append(left,right);
+      text(left,signalName(variant) + ' = ' + score(value)); text(right,tf("evidence.score_meta",{score:signalName(variant),value:score(value),threshold:score(d.threshold),count:d.num_scored_tokens??0})); meta.append(left,right);
       row.append(top,track,meta); area.append(row);
     }
 
@@ -43,11 +43,11 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
       span.className = 'token ' + (colored ? method === 'SynthID' && token.mean_g != null && !token.masked
         ? 'synth-' + Math.round(token.mean_g * 3) : token.label : 'neutral');
       const detail = method === 'UW' && token.evidence != null
-        ? (state.result?.provenance?.kind === 'illustrative' ? '示意贡献 ' : '检测贡献 ') + (token.evidence > 0 ? '+' : '') + score(token.evidence)
+        ? (state.result?.provenance?.kind === 'illustrative' ? t("evidence.illustrative_contribution") : t("evidence.detected_contribution")) + (token.evidence > 0 ? '+' : '') + score(token.evidence)
         : method === 'SynthID' && token.layers?.length
-          ? '分层 ' + token.layers.join('/') + ' · ' + (token.masked ? '重复上下文屏蔽' : '计入统计')
-          : ({green:'绿名单',red:'红名单',neutral:'不计分',masked:'屏蔽',positive:'正向证据',negative:'负向证据'}[token.label] || '不计分');
-      text(span,part); span.title = '位置 ' + (token.position ?? '') + ' · ' + detail; area.append(span);
+          ? t("evidence.layer_prefix") + token.layers.join('/') + ' · ' + (token.masked ? t("evidence.repeated_context_masked") : t("evidence.counted"))
+          : ({green:t("evidence.green_list"),red:t("evidence.red_list"),neutral:t("evidence.unscored"),masked:t("evidence.masked"),positive:t("evidence.positive"),negative:t("evidence.negative")}[token.label] || t("evidence.unscored"));
+      text(span,part); span.title = t("evidence.position") + (token.position ?? '') + ' · ' + detail; area.append(span);
       cursor = index + part.length;
     }
     if (cursor < raw.length) area.append(document.createTextNode(raw.slice(cursor)));
@@ -57,65 +57,65 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
     if (!variant) return;
     const data = state.result; const method = data.watermark.type; const detection = variant.detection;
     const head = make('div','principle-head');
-    head.append(make('strong','',method === 'UW' ? '无偏重加权' : method === 'SynthID' ? '分层密钥打分'
-      : method === 'KGW' ? '上下文红绿名单' : '固定红绿名单'));
-    head.append(make('span','',method === 'UW' ? 'δ-reweight · ' + (data.provenance?.kind === 'illustrative' ? '教材示意' : '提示词参与检测') : method === 'SynthID'
-      ? (data.watermark.depth ?? 3) + ' 层 · ' + (data.watermark.ngram_len ?? 5) + ' 元上下文'
+    head.append(make('strong','',method === 'UW' ? t("method.uw.description") : method === 'SynthID' ? t("method.synthid.description")
+      : method === 'KGW' ? t("method.kgw.description") : t("method.unigram.description")));
+    head.append(make('span','',method === 'UW' ? 'δ-reweight · ' + (data.provenance?.kind === 'illustrative' ? t("evidence.textbook_illustration") : t("evidence.prompt_in_detection")) : method === 'SynthID'
+      ? tf("evidence.layer_summary",{layers:data.watermark.depth??3,tokens:data.watermark.ngram_len??5})
       : 'γ = ' + (data.watermark.gamma ?? 0.5)));
     area.append(head);
 
     const flow = make('div','principle-flow');
     const steps = method === 'UW'
-      ? ['水印码 + 原始概率','词元选择','S = Σ sᵢ = ' + score(detection.score_value)]
+      ? [t("evidence.watermark_code_probability"),t("evidence.token_selection"),tf("evidence.uw_score",{value:score(detection.score_value)})]
       : method === 'SynthID'
-        ? ['上下文 + 密钥','逐层 g 值','重复上下文屏蔽','统计 z = ' + score(detection.z_score)]
-        : [method === 'KGW' ? '前一词元 + 密钥' : '固定密钥','绿名单命中','z = ' + score(detection.z_score)];
+        ? [t("evidence.context_key"),t("evidence.layer_g"),t("evidence.repeated_context_masked"),tf("evidence.synthid_score",{value:score(detection.z_score)})]
+        : [method === 'KGW' ? t("evidence.previous_token_key") : t("evidence.fixed_key"),t("evidence.green_hit"),tf("evidence.z_score",{value:score(detection.z_score)})];
     steps.forEach((step,index) => { if (index) flow.append(make('i','','→'));
       flow.append(make(index === steps.length - 1 ? 'b' : 'span','',step)); });
 
     if (method === 'UW') {
       const scale = make('div','uw-scale'); scale.setAttribute('role','img');
-      scale.setAttribute('aria-label','原始概率：磷虾 0.5，小鱼 0.3，乌贼 0.2；示意水印码 E 等于 0.65，落在小鱼区间');
+      scale.setAttribute('aria-label',t("evidence.uw_scale_aria"));
       const prob = make('div','uw-prob'); for (let index=0; index<3; index++) prob.append(make('span'));
       scale.append(prob,make('i'),make('b','','E = 0.65')); area.append(scale);
-      const legend = make('div','uw-legend'); ['磷虾 0.50','小鱼 0.30','乌贼 0.20'].forEach(item => legend.append(make('span','',item)));
+      const legend = make('div','uw-legend'); [t("evidence.krill_legend"),t("evidence.small_fish_legend"),t("evidence.squid_legend")].forEach(item => legend.append(make('span','',item)));
       area.append(legend,flow);
       const strip = make('div','contribution'); strip.setAttribute('aria-label',state.result?.provenance?.kind === 'illustrative'
-        ? '前 24 个示意词元的检测贡献' : '前 24 个检测词元的贡献');
+        ? t("evidence.first24_illustrative") : t("evidence.first24_measured"));
       variant.tokens.filter(token => token.evidence).slice(0,24).forEach(token => {
         const bar = make('span',token.evidence > 0 ? 'up' : 'down');
         bar.title = token.text + ' · s=' + (token.evidence > 0 ? '+' : '') + score(token.evidence);
         strip.append(bar);
       });
-      area.append(strip,make('p','principle-note','概率区间取自教材的独立单步示例；' + (data.provenance?.kind === 'illustrative'
-        ? 'S 和逐词元贡献是预设示意，阈值未作真实校准。' : 'S 和逐词元贡献来自本次模型检测，p 值上界由累积证据计算。')));
+      area.append(strip,make('p','principle-note',t("evidence.uw_note_intro") + (data.provenance?.kind === 'illustrative'
+        ? t("evidence.uw_note_demo") : t("evidence.uw_note_measured"))));
     } else if (method === 'SynthID') {
       area.append(flow);
       const scroller = make('div','layer-scroll'); const table = make('table','layer-table' + ((data.watermark.depth ?? 3) > 4 ? ' wide' : ''));
-      const header = make('tr'); header.append(make('th','','词元'));
+      const header = make('tr'); header.append(make('th','',t("evidence.token")));
       const depth = data.watermark.depth ?? 3;
       for (let index=0; index<depth; index++) header.append(make('th','','g' + (index+1)));
-      header.append(make('th','','统计'));
+      header.append(make('th','',t("evidence.statistic")));
       const thead = make('thead'); thead.append(header); table.append(thead);
       const tbody = make('tbody');
       variant.tokens.filter(token => token.layers?.length).slice(0,12).forEach(token => {
-        const row = make('tr'); const tokenCell = make('th','',token.text ? token.text.trim() || '空格' : '#' + token.position);
-        if (!token.text) tokenCell.title = '该词元没有独立可见字符'; row.append(tokenCell);
+        const row = make('tr'); const tokenCell = make('th','',token.text ? token.text.trim() || t("evidence.space") : '#' + token.position);
+        if (!token.text) tokenCell.title = t("evidence.no_visible_char"); row.append(tokenCell);
         token.layers.forEach(bit => { const cell = make('td'); cell.append(make('span',bit ? 'bit on' : 'bit',bit)); row.append(cell); });
-        row.append(make('td','',token.masked ? '屏蔽' : token.mean_g > 0.5 ? '计入 +' : '计入 −'));
+        row.append(make('td','',token.masked ? t("evidence.masked") : token.mean_g > 0.5 ? t("evidence.counted_positive") : t("evidence.counted_negative")));
         tbody.append(row);
       });
       table.append(tbody); scroller.append(table); area.append(scroller);
-      area.append(make('p','principle-note','层均值 ' + score(detection.mean_g) + ' · ' + detection.num_scored_tokens
-        + ' 个位置计入统计；起始上下文和重复窗口不计分。' + (data.provenance?.kind === 'illustrative'
-          ? '分层值为教学示意。' : '分层值来自本次检测；无独立可见字符的词元以位置编号表示。')));
+      area.append(make('p','principle-note',t("evidence.layer_mean") + score(detection.mean_g) + ' · ' + detection.num_scored_tokens
+        + t("evidence.layer_count_suffix") + (data.provenance?.kind === 'illustrative'
+          ? t("evidence.layer_demo") : t("evidence.layer_measured"))));
     } else {
       area.append(flow);
-      const count = make('div','principle-count'); count.append(make('span','','绿名单比例'));
+      const count = make('div','principle-count'); count.append(make('span','',t("evidence.green_fraction")));
       const track = make('div'); const fill = make('i'); fill.style.width = Number(detection.green_fraction || 0)*100 + '%';
       track.append(fill); count.append(track,make('strong','',(Number(detection.green_fraction || 0)*100).toFixed(1) + '%'));
-      area.append(count,make('p','principle-note','按密钥重建每个位置的名单，累计命中后与期望比例比较。'
-        + (data.provenance?.kind === 'illustrative' ? '当前颜色和分数为示意数据。' : '当前颜色和分数来自本次检测。')));
+      area.append(count,make('p','principle-note',t("evidence.green_rule")
+        + (data.provenance?.kind === 'illustrative' ? t("evidence.demo_values") : t("evidence.measured_values"))));
     }
   }
   function renderVariant() {
@@ -125,7 +125,7 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
       const body=make('div','token-output');body.classList.toggle('is-colored',byId('coloring').checked);
       appendTokens(body,item);column.append(body);output.append(column);
     }
-    if(variants.length===1)output.append(make('p','result-placeholder','未执行擦除'));
+    if(variants.length===1)output.append(make('p','result-placeholder',t("output.not_erased")));
     const principles=byId('principle-body');principles.replaceChildren();
     for(const item of variants) {
       const column=make('article','principle-column');

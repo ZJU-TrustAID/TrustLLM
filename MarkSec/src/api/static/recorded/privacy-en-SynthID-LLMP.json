@@ -1,7 +1,7 @@
 {
   "id": "privacy-en-SynthID-LLMP",
   "mode": "replay",
-  "title": "训练数据与隐私",
+  "title": "Training data and privacy",
   "description": "Computed by MarkSec for this request.",
   "prompt": "In one paragraph of four complete sentences (about 100 words), explain why removing names from training data is insufficient for privacy and name one additional safeguard. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",

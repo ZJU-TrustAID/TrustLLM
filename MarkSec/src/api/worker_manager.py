@@ -25,7 +25,7 @@ class WorkerManager:
         self.last_used_at = None
         self._cleanup_tasks = set()
 
-    async def stream(self, params: dict, request=None, *, settings_override=None):
+    async def stream(self, params: dict, request=None, *, settings_override=None, language='zh'):
         """Incrementally forward worker NDJSON; reap the process on every exit path."""
         if not self.lock.acquire(blocking=False):
             raise RuntimeError('busy')
@@ -72,6 +72,7 @@ class WorkerManager:
             process = await asyncio.create_subprocess_exec(
                 *self.command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE, limit=2 * 1024 * 1024,
+                env={**os.environ, 'TRUSTLLM_LANG': language},
                 **({'start_new_session': True} if os.name == 'posix' else {}),
             )
             stderr_task = asyncio.create_task(drain_stderr())
@@ -86,7 +87,7 @@ class WorkerManager:
                     read_task = asyncio.create_task(process.stdout.readline())
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
-                    raise TimeoutError('模型请求超时。')
+                    raise TimeoutError('The model request timed out.' if language == 'en' else '模型请求超时。')
                 try:
                     line = await asyncio.wait_for(asyncio.shield(read_task), min(.25, remaining))
                 except asyncio.TimeoutError:
@@ -144,7 +145,7 @@ class WorkerManager:
             'description': 'Real generation, MarkSec LLMP rewriting, and watermark detection.',
         }
 
-    async def execute(self, operation: str, params: dict, request=None, *, settings_override=None):
+    async def execute(self, operation: str, params: dict, request=None, *, settings_override=None, language='zh'):
         if not self.lock.acquire(blocking=False):
             raise RuntimeError('busy')
         process = None
@@ -157,6 +158,7 @@ class WorkerManager:
             process = await asyncio.create_subprocess_exec(
                 *self.command, stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                env={**os.environ, 'TRUSTLLM_LANG': language},
                 **({'start_new_session': True} if os.name == 'posix' else {}),
             )
             communication = asyncio.create_task(process.communicate((payload + '\n').encode('utf-8')))
@@ -164,7 +166,7 @@ class WorkerManager:
             while not communication.done():
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
-                    raise TimeoutError('Model request timed out.')
+                    raise TimeoutError('The model request timed out.' if language == 'en' else '模型请求超时。')
                 try:
                     await asyncio.wait_for(asyncio.shield(communication), min(0.25, remaining))
                 except asyncio.TimeoutError:

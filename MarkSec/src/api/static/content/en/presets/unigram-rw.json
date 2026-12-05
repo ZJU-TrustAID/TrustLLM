@@ -1,0 +1,928 @@
+{
+  "id": "whales-en-Unigram-RW",
+  "example_id": "whales",
+  "language": "en",
+  "title": "Blue whale feeding · Fixed green/red list · Random Walk scrubbing",
+  "prompt": "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.",
+  "mode": "preset",
+  "model": "Preset illustration (no model call)",
+  "watermark": {
+    "type": "Unigram",
+    "gamma": 0.5,
+    "delta": 2,
+    "prefix_length": 0
+  },
+  "attack": {
+    "type": "RW"
+  },
+  "variants": [
+    {
+      "label": "Watermarked illustrative text",
+      "text": "Blue whales feed mainly on krill, which are small crustaceans that gather in large groups in the ocean. A whale opens its mouth and takes in a large volume of water containing these animals. It then pushes the water out through plates of baleen, trapping the krill inside its mouth. This filtering process allows a very large animal to eat many small prey at once. The whale's size does not mean that large fish are its main food.",
+      "tokens": [
+        {
+          "text": "Blue ",
+          "position": 0,
+          "token_id": 29986,
+          "label": "green"
+        },
+        {
+          "text": "whales ",
+          "position": 1,
+          "token_id": 11028,
+          "label": "green"
+        },
+        {
+          "text": "feed ",
+          "position": 2,
+          "token_id": 24928,
+          "label": "green"
+        },
+        {
+          "text": "mainly ",
+          "position": 3,
+          "token_id": 12347,
+          "label": "green"
+        },
+        {
+          "text": "on ",
+          "position": 4,
+          "token_id": 1010,
+          "label": "green"
+        },
+        {
+          "text": "krill, ",
+          "position": 5,
+          "token_id": 24962,
+          "label": "green"
+        },
+        {
+          "text": "which ",
+          "position": 6,
+          "token_id": 6956,
+          "label": "green"
+        },
+        {
+          "text": "are ",
+          "position": 7,
+          "token_id": 12333,
+          "label": "green"
+        },
+        {
+          "text": "small ",
+          "position": 8,
+          "token_id": 9444,
+          "label": "green"
+        },
+        {
+          "text": "crustaceans ",
+          "position": 9,
+          "token_id": 28016,
+          "label": "green"
+        },
+        {
+          "text": "that ",
+          "position": 10,
+          "token_id": 20035,
+          "label": "red"
+        },
+        {
+          "text": "gather ",
+          "position": 11,
+          "token_id": 16162,
+          "label": "green"
+        },
+        {
+          "text": "in ",
+          "position": 12,
+          "token_id": 14517,
+          "label": "green"
+        },
+        {
+          "text": "large ",
+          "position": 13,
+          "token_id": 9883,
+          "label": "green"
+        },
+        {
+          "text": "groups ",
+          "position": 14,
+          "token_id": 23588,
+          "label": "green"
+        },
+        {
+          "text": "in ",
+          "position": 15,
+          "token_id": 14517,
+          "label": "green"
+        },
+        {
+          "text": "the ",
+          "position": 16,
+          "token_id": 13795,
+          "label": "red"
+        },
+        {
+          "text": "ocean. ",
+          "position": 17,
+          "token_id": 17325,
+          "label": "green"
+        },
+        {
+          "text": "A ",
+          "position": 18,
+          "token_id": 15305,
+          "label": "green"
+        },
+        {
+          "text": "whale ",
+          "position": 19,
+          "token_id": 685,
+          "label": "green"
+        },
+        {
+          "text": "opens ",
+          "position": 20,
+          "token_id": 25152,
+          "label": "green"
+        },
+        {
+          "text": "its ",
+          "position": 21,
+          "token_id": 15311,
+          "label": "green"
+        },
+        {
+          "text": "mouth ",
+          "position": 22,
+          "token_id": 7342,
+          "label": "green"
+        },
+        {
+          "text": "and ",
+          "position": 23,
+          "token_id": 8309,
+          "label": "red"
+        },
+        {
+          "text": "takes ",
+          "position": 24,
+          "token_id": 8262,
+          "label": "green"
+        },
+        {
+          "text": "in ",
+          "position": 25,
+          "token_id": 14517,
+          "label": "green"
+        },
+        {
+          "text": "a ",
+          "position": 26,
+          "token_id": 12689,
+          "label": "green"
+        },
+        {
+          "text": "large ",
+          "position": 27,
+          "token_id": 9883,
+          "label": "green"
+        },
+        {
+          "text": "volume ",
+          "position": 28,
+          "token_id": 10286,
+          "label": "green"
+        },
+        {
+          "text": "of ",
+          "position": 29,
+          "token_id": 9349,
+          "label": "green"
+        },
+        {
+          "text": "water ",
+          "position": 30,
+          "token_id": 5802,
+          "label": "green"
+        },
+        {
+          "text": "containing ",
+          "position": 31,
+          "token_id": 21515,
+          "label": "green"
+        },
+        {
+          "text": "these ",
+          "position": 32,
+          "token_id": 9379,
+          "label": "green"
+        },
+        {
+          "text": "animals. ",
+          "position": 33,
+          "token_id": 6488,
+          "label": "green"
+        },
+        {
+          "text": "It ",
+          "position": 34,
+          "token_id": 4623,
+          "label": "green"
+        },
+        {
+          "text": "then ",
+          "position": 35,
+          "token_id": 25792,
+          "label": "green"
+        },
+        {
+          "text": "pushes ",
+          "position": 36,
+          "token_id": 21211,
+          "label": "green"
+        },
+        {
+          "text": "the ",
+          "position": 37,
+          "token_id": 13795,
+          "label": "red"
+        },
+        {
+          "text": "water ",
+          "position": 38,
+          "token_id": 5802,
+          "label": "green"
+        },
+        {
+          "text": "out ",
+          "position": 39,
+          "token_id": 4725,
+          "label": "green"
+        },
+        {
+          "text": "through ",
+          "position": 40,
+          "token_id": 25975,
+          "label": "green"
+        },
+        {
+          "text": "plates ",
+          "position": 41,
+          "token_id": 1925,
+          "label": "green"
+        },
+        {
+          "text": "of ",
+          "position": 42,
+          "token_id": 9349,
+          "label": "green"
+        },
+        {
+          "text": "baleen, ",
+          "position": 43,
+          "token_id": 30342,
+          "label": "green"
+        },
+        {
+          "text": "trapping ",
+          "position": 44,
+          "token_id": 12635,
+          "label": "green"
+        },
+        {
+          "text": "the ",
+          "position": 45,
+          "token_id": 13795,
+          "label": "red"
+        },
+        {
+          "text": "krill ",
+          "position": 46,
+          "token_id": 22156,
+          "label": "green"
+        },
+        {
+          "text": "inside ",
+          "position": 47,
+          "token_id": 18626,
+          "label": "red"
+        },
+        {
+          "text": "its ",
+          "position": 48,
+          "token_id": 15311,
+          "label": "green"
+        },
+        {
+          "text": "mouth. ",
+          "position": 49,
+          "token_id": 967,
+          "label": "green"
+        },
+        {
+          "text": "This ",
+          "position": 50,
+          "token_id": 27746,
+          "label": "green"
+        },
+        {
+          "text": "filtering ",
+          "position": 51,
+          "token_id": 14120,
+          "label": "green"
+        },
+        {
+          "text": "process ",
+          "position": 52,
+          "token_id": 6399,
+          "label": "green"
+        },
+        {
+          "text": "allows ",
+          "position": 53,
+          "token_id": 12730,
+          "label": "red"
+        },
+        {
+          "text": "a ",
+          "position": 54,
+          "token_id": 12689,
+          "label": "green"
+        },
+        {
+          "text": "very ",
+          "position": 55,
+          "token_id": 8851,
+          "label": "green"
+        },
+        {
+          "text": "large ",
+          "position": 56,
+          "token_id": 9883,
+          "label": "green"
+        },
+        {
+          "text": "animal ",
+          "position": 57,
+          "token_id": 14827,
+          "label": "green"
+        },
+        {
+          "text": "to ",
+          "position": 58,
+          "token_id": 9375,
+          "label": "green"
+        },
+        {
+          "text": "eat ",
+          "position": 59,
+          "token_id": 24463,
+          "label": "green"
+        },
+        {
+          "text": "many ",
+          "position": 60,
+          "token_id": 28748,
+          "label": "green"
+        },
+        {
+          "text": "small ",
+          "position": 61,
+          "token_id": 9444,
+          "label": "green"
+        },
+        {
+          "text": "prey ",
+          "position": 62,
+          "token_id": 7189,
+          "label": "green"
+        },
+        {
+          "text": "at ",
+          "position": 63,
+          "token_id": 24814,
+          "label": "green"
+        },
+        {
+          "text": "once. ",
+          "position": 64,
+          "token_id": 18814,
+          "label": "green"
+        },
+        {
+          "text": "The ",
+          "position": 65,
+          "token_id": 2029,
+          "label": "green"
+        },
+        {
+          "text": "whale's ",
+          "position": 66,
+          "token_id": 3481,
+          "label": "green"
+        },
+        {
+          "text": "size ",
+          "position": 67,
+          "token_id": 7429,
+          "label": "green"
+        },
+        {
+          "text": "does ",
+          "position": 68,
+          "token_id": 29124,
+          "label": "green"
+        },
+        {
+          "text": "not ",
+          "position": 69,
+          "token_id": 31444,
+          "label": "red"
+        },
+        {
+          "text": "mean ",
+          "position": 70,
+          "token_id": 24097,
+          "label": "green"
+        },
+        {
+          "text": "that ",
+          "position": 71,
+          "token_id": 20035,
+          "label": "red"
+        },
+        {
+          "text": "large ",
+          "position": 72,
+          "token_id": 9883,
+          "label": "green"
+        },
+        {
+          "text": "fish ",
+          "position": 73,
+          "token_id": 21747,
+          "label": "red"
+        },
+        {
+          "text": "are ",
+          "position": 74,
+          "token_id": 12333,
+          "label": "green"
+        },
+        {
+          "text": "its ",
+          "position": 75,
+          "token_id": 15311,
+          "label": "green"
+        },
+        {
+          "text": "main ",
+          "position": 76,
+          "token_id": 15693,
+          "label": "green"
+        },
+        {
+          "text": "food.",
+          "position": 77,
+          "token_id": 21592,
+          "label": "green"
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "num_scored_tokens": 78,
+        "threshold": 4,
+        "is_watermarked": true,
+        "score_kind": "z",
+        "z_score": 6.57,
+        "score_value": null,
+        "p_value": null,
+        "green_fraction": 0.8718
+      }
+    },
+    {
+      "label": "RW scrubbing illustration",
+      "text": "Krill form most of a blue whale's diet. These tiny marine crustaceans often collect in dense swarms. To capture them, the whale gulps a mixture of seawater and prey, then forces the water through its baleen plates. The plates retain the food while the water escapes. Feeding this way lets an enormous mammal harvest large numbers of very small animals, rather than relying mainly on big fish.",
+      "tokens": [
+        {
+          "text": "Krill ",
+          "position": 0,
+          "token_id": 30077,
+          "label": "red"
+        },
+        {
+          "text": "form ",
+          "position": 1,
+          "token_id": 2989,
+          "label": "red"
+        },
+        {
+          "text": "most ",
+          "position": 2,
+          "token_id": 23769,
+          "label": "green"
+        },
+        {
+          "text": "of ",
+          "position": 3,
+          "token_id": 9349,
+          "label": "green"
+        },
+        {
+          "text": "a ",
+          "position": 4,
+          "token_id": 12689,
+          "label": "green"
+        },
+        {
+          "text": "blue ",
+          "position": 5,
+          "token_id": 6459,
+          "label": "green"
+        },
+        {
+          "text": "whale's ",
+          "position": 6,
+          "token_id": 3481,
+          "label": "green"
+        },
+        {
+          "text": "diet. ",
+          "position": 7,
+          "token_id": 18768,
+          "label": "green"
+        },
+        {
+          "text": "These ",
+          "position": 8,
+          "token_id": 17910,
+          "label": "green"
+        },
+        {
+          "text": "tiny ",
+          "position": 9,
+          "token_id": 30487,
+          "label": "green"
+        },
+        {
+          "text": "marine ",
+          "position": 10,
+          "token_id": 25015,
+          "label": "green"
+        },
+        {
+          "text": "crustaceans ",
+          "position": 11,
+          "token_id": 28016,
+          "label": "green"
+        },
+        {
+          "text": "often ",
+          "position": 12,
+          "token_id": 28009,
+          "label": "green"
+        },
+        {
+          "text": "collect ",
+          "position": 13,
+          "token_id": 25731,
+          "label": "red"
+        },
+        {
+          "text": "in ",
+          "position": 14,
+          "token_id": 14517,
+          "label": "green"
+        },
+        {
+          "text": "dense ",
+          "position": 15,
+          "token_id": 5364,
+          "label": "red"
+        },
+        {
+          "text": "swarms. ",
+          "position": 16,
+          "token_id": 19970,
+          "label": "green"
+        },
+        {
+          "text": "To ",
+          "position": 17,
+          "token_id": 16232,
+          "label": "red"
+        },
+        {
+          "text": "capture ",
+          "position": 18,
+          "token_id": 27232,
+          "label": "green"
+        },
+        {
+          "text": "them, ",
+          "position": 19,
+          "token_id": 17776,
+          "label": "green"
+        },
+        {
+          "text": "the ",
+          "position": 20,
+          "token_id": 13795,
+          "label": "red"
+        },
+        {
+          "text": "whale ",
+          "position": 21,
+          "token_id": 685,
+          "label": "green"
+        },
+        {
+          "text": "gulps ",
+          "position": 22,
+          "token_id": 23380,
+          "label": "red"
+        },
+        {
+          "text": "a ",
+          "position": 23,
+          "token_id": 12689,
+          "label": "green"
+        },
+        {
+          "text": "mixture ",
+          "position": 24,
+          "token_id": 4781,
+          "label": "red"
+        },
+        {
+          "text": "of ",
+          "position": 25,
+          "token_id": 9349,
+          "label": "green"
+        },
+        {
+          "text": "seawater ",
+          "position": 26,
+          "token_id": 11805,
+          "label": "green"
+        },
+        {
+          "text": "and ",
+          "position": 27,
+          "token_id": 8309,
+          "label": "red"
+        },
+        {
+          "text": "prey, ",
+          "position": 28,
+          "token_id": 3874,
+          "label": "red"
+        },
+        {
+          "text": "then ",
+          "position": 29,
+          "token_id": 25792,
+          "label": "green"
+        },
+        {
+          "text": "forces ",
+          "position": 30,
+          "token_id": 3327,
+          "label": "red"
+        },
+        {
+          "text": "the ",
+          "position": 31,
+          "token_id": 13795,
+          "label": "red"
+        },
+        {
+          "text": "water ",
+          "position": 32,
+          "token_id": 5802,
+          "label": "green"
+        },
+        {
+          "text": "through ",
+          "position": 33,
+          "token_id": 25975,
+          "label": "green"
+        },
+        {
+          "text": "its ",
+          "position": 34,
+          "token_id": 15311,
+          "label": "green"
+        },
+        {
+          "text": "baleen ",
+          "position": 35,
+          "token_id": 15516,
+          "label": "red"
+        },
+        {
+          "text": "plates. ",
+          "position": 36,
+          "token_id": 11513,
+          "label": "green"
+        },
+        {
+          "text": "The ",
+          "position": 37,
+          "token_id": 2029,
+          "label": "green"
+        },
+        {
+          "text": "plates ",
+          "position": 38,
+          "token_id": 1925,
+          "label": "green"
+        },
+        {
+          "text": "retain ",
+          "position": 39,
+          "token_id": 12581,
+          "label": "red"
+        },
+        {
+          "text": "the ",
+          "position": 40,
+          "token_id": 13795,
+          "label": "red"
+        },
+        {
+          "text": "food ",
+          "position": 41,
+          "token_id": 5648,
+          "label": "green"
+        },
+        {
+          "text": "while ",
+          "position": 42,
+          "token_id": 26950,
+          "label": "red"
+        },
+        {
+          "text": "the ",
+          "position": 43,
+          "token_id": 13795,
+          "label": "red"
+        },
+        {
+          "text": "water ",
+          "position": 44,
+          "token_id": 5802,
+          "label": "green"
+        },
+        {
+          "text": "escapes. ",
+          "position": 45,
+          "token_id": 30249,
+          "label": "green"
+        },
+        {
+          "text": "Feeding ",
+          "position": 46,
+          "token_id": 11838,
+          "label": "red"
+        },
+        {
+          "text": "this ",
+          "position": 47,
+          "token_id": 7734,
+          "label": "green"
+        },
+        {
+          "text": "way ",
+          "position": 48,
+          "token_id": 16567,
+          "label": "green"
+        },
+        {
+          "text": "lets ",
+          "position": 49,
+          "token_id": 15643,
+          "label": "red"
+        },
+        {
+          "text": "an ",
+          "position": 50,
+          "token_id": 18986,
+          "label": "red"
+        },
+        {
+          "text": "enormous ",
+          "position": 51,
+          "token_id": 15450,
+          "label": "red"
+        },
+        {
+          "text": "mammal ",
+          "position": 52,
+          "token_id": 7626,
+          "label": "green"
+        },
+        {
+          "text": "harvest ",
+          "position": 53,
+          "token_id": 29076,
+          "label": "red"
+        },
+        {
+          "text": "large ",
+          "position": 54,
+          "token_id": 9883,
+          "label": "green"
+        },
+        {
+          "text": "numbers ",
+          "position": 55,
+          "token_id": 1378,
+          "label": "green"
+        },
+        {
+          "text": "of ",
+          "position": 56,
+          "token_id": 9349,
+          "label": "green"
+        },
+        {
+          "text": "very ",
+          "position": 57,
+          "token_id": 8851,
+          "label": "green"
+        },
+        {
+          "text": "small ",
+          "position": 58,
+          "token_id": 9444,
+          "label": "green"
+        },
+        {
+          "text": "animals, ",
+          "position": 59,
+          "token_id": 7910,
+          "label": "red"
+        },
+        {
+          "text": "rather ",
+          "position": 60,
+          "token_id": 20146,
+          "label": "red"
+        },
+        {
+          "text": "than ",
+          "position": 61,
+          "token_id": 5439,
+          "label": "green"
+        },
+        {
+          "text": "relying ",
+          "position": 62,
+          "token_id": 22610,
+          "label": "green"
+        },
+        {
+          "text": "mainly ",
+          "position": 63,
+          "token_id": 12347,
+          "label": "green"
+        },
+        {
+          "text": "on ",
+          "position": 64,
+          "token_id": 1010,
+          "label": "green"
+        },
+        {
+          "text": "big ",
+          "position": 65,
+          "token_id": 15428,
+          "label": "red"
+        },
+        {
+          "text": "fish.",
+          "position": 66,
+          "token_id": 3422,
+          "label": "red"
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "num_scored_tokens": 67,
+        "threshold": 4,
+        "is_watermarked": false,
+        "score_kind": "z",
+        "z_score": 1.83,
+        "score_value": null,
+        "p_value": null,
+        "green_fraction": 0.6119
+      }
+    }
+  ],
+  "provenance": {
+    "kind": "illustrative",
+    "source": "Illustrative text and evidence written for teaching; not measured on a real model and not for comparing scrubbing methods."
+  }
+}

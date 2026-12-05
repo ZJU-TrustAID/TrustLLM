@@ -1,0 +1,2009 @@
+{
+  "id": "whales-en-SynthID-LLMP",
+  "example_id": "whales",
+  "language": "en",
+  "title": "Blue whale feeding · Layered secret-key scoring · LLMP scrubbing",
+  "prompt": "In one short paragraph, explain what blue whales eat and how they use baleen to filter krill from seawater.",
+  "mode": "preset",
+  "model": "Preset illustration (no model call)",
+  "watermark": {
+    "type": "SynthID",
+    "ngram_len": 5,
+    "depth": 3
+  },
+  "attack": {
+    "type": "LLMP"
+  },
+  "variants": [
+    {
+      "label": "Watermarked illustrative text",
+      "text": "Blue whales feed mainly on krill, which are small crustaceans that gather in large groups in the ocean. A whale opens its mouth and takes in a large volume of water containing these animals. It then pushes the water out through plates of baleen, trapping the krill inside its mouth. This filtering process allows a very large animal to eat many small prey at once. The whale's size does not mean that large fish are its main food.",
+      "tokens": [
+        {
+          "text": "Blue ",
+          "position": 0,
+          "token_id": 29986,
+          "label": "neutral"
+        },
+        {
+          "text": "whales ",
+          "position": 1,
+          "token_id": 11028,
+          "label": "neutral"
+        },
+        {
+          "text": "feed ",
+          "position": 2,
+          "token_id": 24928,
+          "label": "neutral"
+        },
+        {
+          "text": "mainly ",
+          "position": 3,
+          "token_id": 12347,
+          "label": "neutral"
+        },
+        {
+          "text": "on ",
+          "position": 4,
+          "token_id": 1010,
+          "label": "neutral"
+        },
+        {
+          "text": "krill, ",
+          "position": 5,
+          "token_id": 24962,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "which ",
+          "position": 6,
+          "token_id": 6956,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "are ",
+          "position": 7,
+          "token_id": 12333,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "small ",
+          "position": 8,
+          "token_id": 9444,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "crustaceans ",
+          "position": 9,
+          "token_id": 28016,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "that ",
+          "position": 10,
+          "token_id": 20035,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "gather ",
+          "position": 11,
+          "token_id": 16162,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "in ",
+          "position": 12,
+          "token_id": 14517,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "large ",
+          "position": 13,
+          "token_id": 9883,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "groups ",
+          "position": 14,
+          "token_id": 23588,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "in ",
+          "position": 15,
+          "token_id": 14517,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "the ",
+          "position": 16,
+          "token_id": 13795,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "ocean. ",
+          "position": 17,
+          "token_id": 17325,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "A ",
+          "position": 18,
+          "token_id": 15305,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "whale ",
+          "position": 19,
+          "token_id": 685,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "opens ",
+          "position": 20,
+          "token_id": 25152,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "its ",
+          "position": 21,
+          "token_id": 15311,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "mouth ",
+          "position": 22,
+          "token_id": 7342,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "and ",
+          "position": 23,
+          "token_id": 8309,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "takes ",
+          "position": 24,
+          "token_id": 8262,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "in ",
+          "position": 25,
+          "token_id": 14517,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "a ",
+          "position": 26,
+          "token_id": 12689,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "large ",
+          "position": 27,
+          "token_id": 9883,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "volume ",
+          "position": 28,
+          "token_id": 10286,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "of ",
+          "position": 29,
+          "token_id": 9349,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "water ",
+          "position": 30,
+          "token_id": 5802,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "containing ",
+          "position": 31,
+          "token_id": 21515,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "these ",
+          "position": 32,
+          "token_id": 9379,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "animals. ",
+          "position": 33,
+          "token_id": 6488,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "It ",
+          "position": 34,
+          "token_id": 4623,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "then ",
+          "position": 35,
+          "token_id": 25792,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "pushes ",
+          "position": 36,
+          "token_id": 21211,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "the ",
+          "position": 37,
+          "token_id": 13795,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "water ",
+          "position": 38,
+          "token_id": 5802,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "out ",
+          "position": 39,
+          "token_id": 4725,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "through ",
+          "position": 40,
+          "token_id": 25975,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "plates ",
+          "position": 41,
+          "token_id": 1925,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "of ",
+          "position": 42,
+          "token_id": 9349,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "baleen, ",
+          "position": 43,
+          "token_id": 30342,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "trapping ",
+          "position": 44,
+          "token_id": 12635,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "the ",
+          "position": 45,
+          "token_id": 13795,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "krill ",
+          "position": 46,
+          "token_id": 22156,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "inside ",
+          "position": 47,
+          "token_id": 18626,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "its ",
+          "position": 48,
+          "token_id": 15311,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "mouth. ",
+          "position": 49,
+          "token_id": 967,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "This ",
+          "position": 50,
+          "token_id": 27746,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "filtering ",
+          "position": 51,
+          "token_id": 14120,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "process ",
+          "position": 52,
+          "token_id": 6399,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "allows ",
+          "position": 53,
+          "token_id": 12730,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "a ",
+          "position": 54,
+          "token_id": 12689,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "very ",
+          "position": 55,
+          "token_id": 8851,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "large ",
+          "position": 56,
+          "token_id": 9883,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "animal ",
+          "position": 57,
+          "token_id": 14827,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "to ",
+          "position": 58,
+          "token_id": 9375,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "eat ",
+          "position": 59,
+          "token_id": 24463,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "many ",
+          "position": 60,
+          "token_id": 28748,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "small ",
+          "position": 61,
+          "token_id": 9444,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "prey ",
+          "position": 62,
+          "token_id": 7189,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "at ",
+          "position": 63,
+          "token_id": 24814,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "once. ",
+          "position": 64,
+          "token_id": 18814,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "The ",
+          "position": 65,
+          "token_id": 2029,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "whale's ",
+          "position": 66,
+          "token_id": 3481,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "size ",
+          "position": 67,
+          "token_id": 7429,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "does ",
+          "position": 68,
+          "token_id": 29124,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "not ",
+          "position": 69,
+          "token_id": 31444,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "mean ",
+          "position": 70,
+          "token_id": 24097,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "that ",
+          "position": 71,
+          "token_id": 20035,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "large ",
+          "position": 72,
+          "token_id": 9883,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "fish ",
+          "position": 73,
+          "token_id": 21747,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "are ",
+          "position": 74,
+          "token_id": 12333,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "its ",
+          "position": 75,
+          "token_id": 15311,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "main ",
+          "position": 76,
+          "token_id": 15693,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "food.",
+          "position": 77,
+          "token_id": 21592,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "num_scored_tokens": 73,
+        "threshold": 4,
+        "is_watermarked": true,
+        "score_kind": "z",
+        "z_score": 5.03,
+        "score_value": null,
+        "p_value": null,
+        "positive_fraction": 0.7945,
+        "mean_g": 0.7168949771689497
+      }
+    },
+    {
+      "label": "LLMP scrubbing illustration",
+      "text": "Krill form most of a blue whale's diet. These tiny marine crustaceans often collect in dense swarms. To capture them, the whale gulps a mixture of seawater and prey, then forces the water through its baleen plates. The plates retain the food while the water escapes. Feeding this way lets an enormous mammal harvest large numbers of very small animals, rather than relying mainly on big fish.",
+      "tokens": [
+        {
+          "text": "Krill ",
+          "position": 0,
+          "token_id": 30077,
+          "label": "neutral"
+        },
+        {
+          "text": "form ",
+          "position": 1,
+          "token_id": 2989,
+          "label": "neutral"
+        },
+        {
+          "text": "most ",
+          "position": 2,
+          "token_id": 23769,
+          "label": "neutral"
+        },
+        {
+          "text": "of ",
+          "position": 3,
+          "token_id": 9349,
+          "label": "neutral"
+        },
+        {
+          "text": "a ",
+          "position": 4,
+          "token_id": 12689,
+          "label": "neutral"
+        },
+        {
+          "text": "blue ",
+          "position": 5,
+          "token_id": 6459,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "whale's ",
+          "position": 6,
+          "token_id": 3481,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "diet. ",
+          "position": 7,
+          "token_id": 18768,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "These ",
+          "position": 8,
+          "token_id": 17910,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "tiny ",
+          "position": 9,
+          "token_id": 30487,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "marine ",
+          "position": 10,
+          "token_id": 25015,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "crustaceans ",
+          "position": 11,
+          "token_id": 28016,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "often ",
+          "position": 12,
+          "token_id": 28009,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "collect ",
+          "position": 13,
+          "token_id": 25731,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "in ",
+          "position": 14,
+          "token_id": 14517,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "dense ",
+          "position": 15,
+          "token_id": 5364,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "swarms. ",
+          "position": 16,
+          "token_id": 19970,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "To ",
+          "position": 17,
+          "token_id": 16232,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "capture ",
+          "position": 18,
+          "token_id": 27232,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "them, ",
+          "position": 19,
+          "token_id": 17776,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "the ",
+          "position": 20,
+          "token_id": 13795,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "whale ",
+          "position": 21,
+          "token_id": 685,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "gulps ",
+          "position": 22,
+          "token_id": 23380,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "a ",
+          "position": 23,
+          "token_id": 12689,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "mixture ",
+          "position": 24,
+          "token_id": 4781,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "of ",
+          "position": 25,
+          "token_id": 9349,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "seawater ",
+          "position": 26,
+          "token_id": 11805,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "and ",
+          "position": 27,
+          "token_id": 8309,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "prey, ",
+          "position": 28,
+          "token_id": 3874,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "then ",
+          "position": 29,
+          "token_id": 25792,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "forces ",
+          "position": 30,
+          "token_id": 3327,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "the ",
+          "position": 31,
+          "token_id": 13795,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "water ",
+          "position": 32,
+          "token_id": 5802,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "through ",
+          "position": 33,
+          "token_id": 25975,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "its ",
+          "position": 34,
+          "token_id": 15311,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "baleen ",
+          "position": 35,
+          "token_id": 15516,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "plates. ",
+          "position": 36,
+          "token_id": 11513,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "The ",
+          "position": 37,
+          "token_id": 2029,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "plates ",
+          "position": 38,
+          "token_id": 1925,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "retain ",
+          "position": 39,
+          "token_id": 12581,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "the ",
+          "position": 40,
+          "token_id": 13795,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "food ",
+          "position": 41,
+          "token_id": 5648,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "while ",
+          "position": 42,
+          "token_id": 26950,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "the ",
+          "position": 43,
+          "token_id": 13795,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "water ",
+          "position": 44,
+          "token_id": 5802,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "escapes. ",
+          "position": 45,
+          "token_id": 30249,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "Feeding ",
+          "position": 46,
+          "token_id": 11838,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "this ",
+          "position": 47,
+          "token_id": 7734,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "way ",
+          "position": 48,
+          "token_id": 16567,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "lets ",
+          "position": 49,
+          "token_id": 15643,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "an ",
+          "position": 50,
+          "token_id": 18986,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "enormous ",
+          "position": 51,
+          "token_id": 15450,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "mammal ",
+          "position": 52,
+          "token_id": 7626,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "harvest ",
+          "position": 53,
+          "token_id": 29076,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "large ",
+          "position": 54,
+          "token_id": 9883,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "numbers ",
+          "position": 55,
+          "token_id": 1378,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "of ",
+          "position": 56,
+          "token_id": 9349,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "very ",
+          "position": 57,
+          "token_id": 8851,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "small ",
+          "position": 58,
+          "token_id": 9444,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "animals, ",
+          "position": 59,
+          "token_id": 7910,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "rather ",
+          "position": 60,
+          "token_id": 20146,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "than ",
+          "position": 61,
+          "token_id": 5439,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "relying ",
+          "position": 62,
+          "token_id": 22610,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            1
+          ],
+          "mean_g": 1.0,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "mainly ",
+          "position": 63,
+          "token_id": 12347,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "on ",
+          "position": 64,
+          "token_id": 1010,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "big ",
+          "position": 65,
+          "token_id": 15428,
+          "label": "negative",
+          "layers": [
+            0,
+            0,
+            1
+          ],
+          "mean_g": 0.3333333333333333,
+          "masked": false,
+          "mask_reason": null
+        },
+        {
+          "text": "fish.",
+          "position": 66,
+          "token_id": 3422,
+          "label": "positive",
+          "layers": [
+            1,
+            1,
+            0
+          ],
+          "mean_g": 0.6666666666666666,
+          "masked": false,
+          "mask_reason": null
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "num_scored_tokens": 62,
+        "threshold": 4,
+        "is_watermarked": false,
+        "score_kind": "z",
+        "z_score": -1.02,
+        "score_value": null,
+        "p_value": null,
+        "positive_fraction": 0.4355,
+        "mean_g": 0.5053763440860215
+      }
+    }
+  ],
+  "provenance": {
+    "kind": "illustrative",
+    "source": "Illustrative text and evidence written for teaching; not measured on a real model and not for comparing scrubbing methods."
+  }
+}

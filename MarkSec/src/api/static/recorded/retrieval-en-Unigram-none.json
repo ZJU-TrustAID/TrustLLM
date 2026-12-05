@@ -1,7 +1,7 @@
 {
   "id": "retrieval-en-Unigram-none",
   "mode": "replay",
-  "title": "检索与事实核验",
+  "title": "Retrieval and fact-checking",
   "description": "Computed by MarkSec for this request.",
   "prompt": "In one paragraph of four complete sentences (about 100 words), explain how retrieved sources can help an AI answer and why those sources still need verification. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
@@ -748,7 +748,7 @@
     "requested_device": "cuda:3",
     "dtype": "torch.bfloat16",
     "model_revision": "main",
-    "attack": "none",
+    "attack": "MarkSec LLMP (shared generation model)",
     "elapsed_seconds": 8.855,
     "kind": "recorded",
     "captured_at": "2026-11-24T07:16:54.179315+00:00",
@@ -814,7 +814,8 @@
       "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
     },
     "uw_key_fingerprint": null,
-    "derived_from": "retrieval-en-Unigram-LLMP"
+    "derived_from": "retrieval-en-Unigram-LLMP",
+    "source": "Pre-scrubbing baseline derived from the same recorded run"
   },
   "example_id": "retrieval",
   "language": "en",

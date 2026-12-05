@@ -5,24 +5,24 @@
   const make = (tag, className = '', value) => { const node = document.createElement(tag); node.className = className; if (value != null) text(node, value); return node; };
   const state = {
     mode:'preset', examples:[], replays:[], principles:[], replayKind:'record', replayCache:new Map(), loadingReplay:false, replayPartial:null,
-    example:'whales', language:'en', focus:'defense', open:null, principleThreshold:{}, recordId:null,
+    example:'whales', language:'zh', focus:'defense', open:null, principleThreshold:{}, recordId:null,
     preset:{defense:'KGW', attack:'LLMP', prompt:''}, result:null, activeVariant:0, capabilities:null,
     running:false, controller:null, followReply:true, environmentReady:false, configError:'',
     live:{defense:'KGW', attack:'LLMP', prompt:'', result:null, partial:null,
       defenses:{KGW:{gamma:.5,delta:2,z_threshold:4,max_new_tokens:128}, Unigram:{gamma:.5,delta:2,z_threshold:4,max_new_tokens:128}, SynthID:{ngram_len:5,z_threshold:3,max_new_tokens:128}, UW:{context_length:5,p_threshold:.0005,max_new_tokens:128}},
       attacks:{LLMP:{attack_temperature:.7,attack_top_p:.9,attack_max_new_tokens:128}, SIRA:{self_information_threshold:30,attack_max_new_tokens:128}, SA:{k_top_tokens:10,alpha_smoothness:1,confidence_norm_samples:32}}},
   };
-  const methods = [['KGW','上下文红绿名单'],['Unigram','固定红绿名单'],['SynthID','分层密钥打分'],['UW','无偏重加权']];
+  const methods = [['KGW',t("method.kgw.description")],['Unigram',t("method.unigram.description")],['SynthID',t("method.synthid.description")],['UW',t("method.uw.description")]];
   const erasures = {
-    none:['不擦除','仅生成与检测'], LLMP:['LLMP','模型改写 · 共享权重'],
-    SIRA:['SIRA','自信息分析与两阶段改写'], SA:['SA','概率平滑 · KGW / Unigram'],
+    none:[t("attack.none.title"),t("attack.none.description")], LLMP:['LLMP',t("attack.llmp.description")],
+    SIRA:['SIRA',t("attack.sira.description")], SA:['SA',t("attack.sa.description")],
   };
   const selection = () => state.mode === 'preset' ? state.preset : state.live;
   const compatible = () => selection().attack !== 'SA' || ['KGW','Unigram'].includes(selection().defense);
   const hasModel = snapshot => { const entry=snapshot?.models?.default; return !!(entry && (entry.source==='hf' ? entry.repo : entry.path)?.trim()); };
-  const label = variant => variant.label === 'Watermarked' ? '水印生成文本' : variant.label === 'Attacked' ? `${variant.attack_method || 'LLMP'} 擦除文本` : variant.label;
+  const label = variant => variant.label === 'Watermarked' || variant.label === t("output.variant.watermarked") ? t("output.variant.watermarked") : variant.label === 'Attacked' ? tf("output.variant.erased", {method:variant.attack_method || 'LLMP'}) : variant.label;
   const {renderScores, renderVariant} = window.createMarksecEvidence({state,byId,make,text,label});
-  const exampleContent = () => state.examples.find(item => item.id === state.example)?.[state.language];
+  const exampleContent = () => state.examples.find(item => item.id === state.example);
   const replayId=()=>`${state.example}-${state.language}-${state.preset.defense}-${state.preset.attack}`;
   const isPrinciple=()=>state.mode==='preset' && state.replayKind==='principle';
   const selectedPreset = () => isPrinciple()
@@ -43,27 +43,15 @@
     if(saved.mode==='live')state.mode='live';if(['en','zh'].includes(saved.language))state.language=saved.language;
     if(['whales','watermark','retrieval','privacy'].includes(saved.example))state.example=saved.example;
   }} catch {}
-  function platformLanguage() {
-    try{return localStorage.getItem('hub.lang.v1')==='en'?'en':'zh';}catch{return 'zh';}
-  }
-  state.language=platformLanguage();
-  window.addEventListener('storage',event=>{
-    if(event.key!=='hub.lang.v1')return;
-    const old=state.language;state.language=platformLanguage();
-    const example=state.examples.find(item=>item.id===state.example);
-    if(example){
-      state.preset.prompt=example[state.language].prompt;
-      if(state.live.prompt===example[old].prompt)state.live.prompt=example[state.language].prompt;
-    }
-    if(state.mode==='preset')loadReplay();else render();
-  });
+  state.language=lang();
+  renderLangToggle('lang-toggle');
   function currentSnapshot() {
     if(state.mode==='preset') {
-      if(isPrinciple())throw new Error('原理演示使用模拟证据，不对应真实运行配置。请切换算法回放或实时模型。');
-      if(state.loadingReplay||!state.result?.experiment_config)throw new Error('请先选择并加载一条真实算法记录。');
-      return JSON.parse(JSON.stringify(state.result.experiment_config));
+      if(isPrinciple())throw new Error(t("error.export_principle"));
+      if(state.loadingReplay||!state.result?.experiment_config)throw new Error(t("error.export_replay"));
+      const snapshot=JSON.parse(JSON.stringify(state.result.experiment_config));snapshot.common=snapshot.common||{};snapshot.common.lang=state.language;return snapshot;
     }
-    if(!state.environmentReady)throw new Error('环境配置尚未就绪。');
+    if(!state.environmentReady)throw new Error(t("error.environment_not_ready"));
     return MarksecExperiments.snapshot(state.live,EnvCard.state());
   }
   function sendSnapshot(requestId=null) {
@@ -80,7 +68,7 @@
       const serial=++replaySerial;state.loadingReplay=false;state.replayPartial=null;state.result=null;setFeedback('');render();
       const id=replayId();
       try {
-        if(state.replays.some(record=>record.id===id)&&!state.replayCache.has(id))state.replayCache.set(id,await fetch('v1/replays/'+encodeURIComponent(id)).then(readResponse));
+        if(state.replays.some(record=>record.id===id)&&!state.replayCache.has(id))state.replayCache.set(id,await apiFetch(contentUrl('recorded/'+encodeURIComponent(id)+'.json')).then(readResponse));
         if(serial===replaySerial&&state.mode==='preset')renderParams();
       }catch(error){if(serial===replaySerial)setFeedback(error.message);}
       return;
@@ -89,12 +77,12 @@
     try {
       let item;
       if(isPrinciple()) {
-        if(!state.principles.length)state.principles=await fetch('v1/principles').then(readResponse);
+        if(!state.principles.length)state.principles=await apiFetch(contentUrl('principles.json')).then(readResponse);
         item=selectedPreset();if(item)item=JSON.parse(JSON.stringify(item));
       } else {
         const id=replayId();
         if(state.replays.some(record=>record.id===id)) {
-          if(!state.replayCache.has(id))state.replayCache.set(id,await fetch('v1/replays/'+encodeURIComponent(id)).then(readResponse));
+          if(!state.replayCache.has(id))state.replayCache.set(id,await apiFetch(contentUrl('recorded/'+encodeURIComponent(id)+'.json')).then(readResponse));
           item=state.replayCache.get(id);
         }
       }
@@ -113,14 +101,14 @@
       }
       if(serial!==replaySerial||state.mode!=='preset')return;
       state.replayPartial=null;state.result=item||null;state.activeVariant=0;
-      setFeedback(item?'':'该组合暂无经过核验的真实记录，请选择其他方法。');
+      setFeedback(item?'':t("replay.missing"));
     }catch(error){if(serial===replaySerial)setFeedback(error.message);}
     finally{if(serial===replaySerial){state.loadingReplay=false;render();}}
   }
   function setFeedback(message) { text(byId('feedback'),message); byId('feedback').hidden = !message; }
   async function readResponse(response) {
     const data = await response.json();
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '请求失败，请检查配置。');
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : t("error.request"));
     return data;
   }
   function invalidateLive() {
@@ -147,18 +135,18 @@
   function chooseMethod(kind,name) {
     selection()[kind] = name; state.focus = kind; closeMenus(true); state.activeVariant = 0;
     if (state.mode === 'preset') {ensureReplayExample();loadReplay();return;} else invalidateLive();
-    setFeedback(compatible() ? '' : 'SA 当前支持 KGW / Unigram；请选择对应水印或其他擦除方法。'); render();
+    setFeedback(compatible() ? '' : t("error.sa.unsupported")); render();
   }
   function renderMethods() {
     const current=selection(),kind=state.focus,area=byId('method-categories');area.replaceChildren();
     const groups=kind==='defense' ? [
-      ['基于红绿名单的水印',[['KGW','上下文分组'],['Unigram','固定分组']]],
-      ['基于无偏重加权的水印',[['UW','δ-reweight']]],
-      ['基于多层采样的水印',[['SynthID','分层密钥打分']]]
+      [t("method.group.green_red"),[['KGW',t("method.kgw.short")],['Unigram',t("method.unigram.short")]]],
+      [t("method.group.uw"),[['UW','δ-reweight']]],
+      [t("method.group.synthid"),[['SynthID',t("method.synthid.description")]]]
     ] : [
-      ['不擦除',[['none','仅生成与检测']]],
-      ['基于模型改写',[['LLMP','直接改写'],['SIRA','自信息引导改写']]],
-      ['基于概率平滑',[['SA','平滑后重新采样']]]
+      [t("attack.none.title"),[['none',t("attack.none.description")]]],
+      [t("attack.group.model"),[['LLMP',t("attack.llmp.short")],['SIRA',t("attack.sira.short")]]],
+      [t("attack.group.smoothing"),[['SA',t("attack.sa.short")]]]
     ];
     for(const [title,items] of groups) {
       const group=make('div','method-category');group.append(make('h3','',title));
@@ -166,14 +154,13 @@
       for(const [name,detail] of items) {
         const supported=kind==='defense'||(name!=='SA'||['KGW','Unigram'].includes(current.defense));
         const available=supported&&(state.mode!=='preset'||state.replays.some(r=>r.language===state.language&&r.watermark===(kind==='defense'?name:current.defense)&&(kind==='defense'||r.attack===name))); 
-        const button=choice(name==='none'?'不擦除':name,detail,current[kind]===name,()=>chooseMethod(kind,name));
+        const button=choice(name==='none'?t("attack.none.title"):name,detail,current[kind]===name,()=>chooseMethod(kind,name));
         button.disabled=state.running||!available;
-        if(!available)button.title=!supported?'SA 支持 KGW / Unigram':'暂无入选回放';
+        if(!available)button.title=!supported?t("error.sa.tooltip"):t("replay.none_selected");
         options.append(button);
       }
       group.append(options);area.append(group);
     }
-    text(byId('selected-method-title'),(kind==='defense'?current.defense:erasures[current.attack][0])+' 参数');
   }
   function useExample(id) {
     if (state.running) return;
@@ -188,7 +175,7 @@
     for (const item of state.examples) {
       if(state.mode==='preset'&&!state.replays.some(r=>r.example_id===item.id&&r.language===state.language&&r.watermark===state.preset.defense&&r.attack===state.preset.attack))continue;
       const prompt = make('button','rd-popover-item'); prompt.type='button';prompt.disabled=state.running;
-      prompt.append(make('strong','',state.language==='en'?({whales:'Blue whales',watermark:'Watermarks and provenance',retrieval:'Retrieval and fact-checking',privacy:'Training data and privacy'}[item.id]||item.title):item.title),make('span','',item[state.language].prompt));
+      prompt.append(make('strong','',item.title),make('span','',item.prompt));
       prompt.addEventListener('click',() => useExample(item.id)); byId('prompt-preset-list').append(prompt);
     }
   }
@@ -201,13 +188,13 @@
       const answer=make('div','rd-msg assistant');answer.setAttribute('aria-live','off');
       const content=make('span','',state.replayPartial.text);content.id='replay-answer-text';answer.append(content);
       if(state.loadingReplay){const caret=make('span','rd-stream-caret','▍');caret.setAttribute('aria-hidden','true');answer.append(caret);}
-      else answer.append(make('div','rd-stream-status is-idle','已停止回放'));
+      else answer.append(make('div','rd-stream-status is-idle',t("replay.stopped")));
       area.append(answer);return;
     }
-    if(state.loadingReplay) {area.append(make('div','rd-msg user',state.preset.prompt),make('div','rd-msg assistant','正在读取已保存的回答…'));return;}
+    if(state.loadingReplay) {area.append(make('div','rd-msg user',state.preset.prompt),make('div','rd-msg assistant',t("replay.loading")));return;}
     if (!state.result && !pending && !partial) {
       const welcome=make('div','rd-empty');
-      welcome.append(make('p','rd-empty-title',state.language==='en'?'Welcome to the text watermark lab':'欢迎来到文本水印实验室'));
+      welcome.append(make('p','rd-empty-title',t("conversation.welcome")));
       area.append(welcome);
       return;
     }
@@ -230,8 +217,8 @@
     const partial=state.live.partial;
     if(!partial || !byId('stream-answer-text')) return;
     text(byId('stream-answer-text'),partial.text);
-    const phases={loading:'正在加载模型…',generating:'正在生成回答…',erasing:`正在运行 ${state.live.attack} 擦除…`,detecting:'正在计算检测结果…',stopped:'已停止 · 保留已生成文字',failed:'生成未完成 · 已保留收到的文字'};
-    const caption=phases[partial.phase] || '准备生成…';
+    const phases={loading:t("status.loading_model"),generating:t("status.generating"),erasing:tf("status.erasing",{method:state.live.attack}),detecting:t("status.detecting"),stopped:t("status.stopped_partial"),failed:t("status.failed_partial")};
+    const caption=phases[partial.phase] || t("status.preparing");
     if(byId('stream-caption').textContent!==caption) text(byId('stream-caption'),caption);
     byId('stream-status').classList.toggle('is-idle',!state.running);
     byId('stream-status').classList.toggle('has-text',!!partial.text);
@@ -240,7 +227,7 @@
   }
   async function readRunStream(response) {
     if(!response.ok) return readResponse(response);
-    if(!response.body) throw new Error('浏览器不支持流式响应，请更新浏览器。');
+    if(!response.body) throw new Error(t("error.streaming_unsupported"));
     const reader=response.body.getReader(), decoder=new TextDecoder();
     let buffer='', result=null;
     const accept=line => {
@@ -252,7 +239,7 @@
         byId('last-record').hidden=false;
         return;
       }
-      if(event.type==='error') throw new Error(event.error || '模型生成失败。');
+      if(event.type==='error') throw new Error(event.error || t("error.model_failed"));
       if(event.type==='result') { result=event.result; return; }
       const partial=state.live.partial;
       if(event.type==='delta') { partial.text+=event.text; partial.phase='generating'; }
@@ -268,20 +255,20 @@
         if(done) break;
       }
       if(buffer.trim()) accept(buffer);
-      if(!result) throw new Error('生成流意外结束，已保留收到的文字。');
+      if(!result) throw new Error(t("error.stream_ended"));
       return result;
     } finally { reader.releaseLock(); }
   }
   function fieldsFor() {
     if (state.focus==='defense') {
-      const fields=state.live.defense==='UW' ? [['context_length','上下文词元',1,32,1],['p_threshold','p 值阈值',.0001,.1,.0001]]
-        : state.live.defense==='SynthID' ? [['ngram_len','n-gram 长度',2,8,1],['z_threshold','检测阈值',0,10,.1]]
-        : [['gamma','绿色比例 γ',.01,.99,.01],['delta','偏置 δ',0,10,.1],['z_threshold','检测阈值',0,10,.1]];
-      return [...fields,['max_new_tokens','生成长度',16,256,1]];
+      const fields=state.live.defense==='UW' ? [['context_length',t("param.context_tokens"),1,32,1],['p_threshold',t("param.p_threshold"),.0001,.1,.0001]]
+        : state.live.defense==='SynthID' ? [['ngram_len',t("param.ngram_length"),2,8,1],['z_threshold',t("param.detection_threshold"),0,10,.1]]
+        : [['gamma',t("param.green_fraction"),.01,.99,.01],['delta',t("param.bias_delta"),0,10,.1],['z_threshold',t("param.detection_threshold"),0,10,.1]];
+      return [...fields,['max_new_tokens',t("param.generation_length"),16,256,1]];
     }
-    return {none:[],LLMP:[['attack_temperature','温度',.1,2,.1],['attack_top_p','Top-p',.1,1,.05],['attack_max_new_tokens','改写长度',16,256,1]],
-      SIRA:[['self_information_threshold','自信息百分位',1,99,1],['attack_max_new_tokens','每阶段生成长度',16,256,1]],
-      SA:[['k_top_tokens','Top-k',2,100,1],['alpha_smoothness','平滑强度 α',.1,5,.1],['confidence_norm_samples','校准样本数',8,200,1]]}[state.live.attack];
+    return {none:[],LLMP:[['attack_temperature',t("param.temperature"),.1,2,.1],['attack_top_p','Top-p',.1,1,.05],['attack_max_new_tokens',t("param.rewrite_length"),16,256,1]],
+      SIRA:[['self_information_threshold',t("param.self_information"),1,99,1],['attack_max_new_tokens',t("param.stage_generation_length"),16,256,1]],
+      SA:[['k_top_tokens','Top-k',2,100,1],['alpha_smoothness',t("param.smoothing"),.1,5,.1],['confidence_norm_samples',t("param.calibration_samples"),8,200,1]]}[state.live.attack];
   }
   function renderParams() {
     if(isPrinciple())state.focus='defense';
@@ -294,25 +281,25 @@
       area.removeAttribute('aria-busy');
       if(!isPrinciple()) {
         const p=item.experiment_config.chapter_params;
-        const titles={gamma:'绿色比例 γ',delta:'偏置 δ',z_threshold:'检测阈值',ngram_len:'n-gram 长度',context_length:'上下文词元',p_threshold:'p 值阈值',max_new_tokens:'生成长度',attack_temperature:'温度',attack_top_p:'Top-p',attack_max_new_tokens:'改写长度',self_information_threshold:'自信息百分位',k_top_tokens:'Top-k',alpha_smoothness:'平滑强度',confidence_norm_samples:'校准样本数'};
+        const titles={gamma:t("param.green_fraction"),delta:t("param.bias_delta"),z_threshold:t("param.detection_threshold"),ngram_len:t("param.ngram_length"),context_length:t("param.context_tokens"),p_threshold:t("param.p_threshold"),max_new_tokens:t("param.generation_length"),attack_temperature:t("param.temperature"),attack_top_p:'Top-p',attack_max_new_tokens:t("param.rewrite_length"),self_information_threshold:t("param.self_information"),k_top_tokens:'Top-k',alpha_smoothness:t("param.smoothing_plain"),confidence_norm_samples:t("param.calibration_samples")};
         const attackKeys=['attack_temperature','attack_top_p','attack_max_new_tokens','self_information_threshold','k_top_tokens','alpha_smoothness','confidence_norm_samples'];
         const facts=make('dl','preset-facts');
         for(const [key,value] of Object.entries(p))if(titles[key]&&(state.focus==='attack'?attackKeys.includes(key):!attackKeys.includes(key))) {const row=make('div');row.append(make('dt','',titles[key]),make('dd','',value));facts.append(row);}
-        if(state.focus==='defense'){const row=make('div');row.append(make('dt','','随机种子'),make('dd','',item.experiment_config.common.seed));facts.append(row);}
+        if(state.focus==='defense'){const row=make('div');row.append(make('dt','',t("param.seed")),make('dd','',item.experiment_config.common.seed));facts.append(row);}
         area.append(facts);return;
       }
       const wm=item.watermark;
-      const entries=state.focus==='attack' ? [['擦除方法',erasures[state.preset.attack][0]],['参数来源','固定教学示例']]
-        : wm.type==='UW' ? [['方法','UW'],['重加权',wm.scheme],['上下文词元',wm.context_length],['示意 S 阈值',8]]
-        : wm.type==='SynthID' ? [['方法','SynthID'],['n-gram 长度',wm.ngram_len],['密钥层数',wm.depth],['示意阈值',4]]
-        : [['方法',wm.type],['绿色比例 γ',wm.gamma],['偏置 δ',wm.delta],['示意阈值',4]];
+      const entries=state.focus==='attack' ? [[t("method.erasure"),erasures[state.preset.attack][0]],[t("param.source"),t("param.fixed_example")]]
+        : wm.type==='UW' ? [[t("param.method"),'UW'],[t("param.reweighting"),wm.scheme],[t("param.context_tokens"),wm.context_length],[t("param.illustrative_s"),8]]
+        : wm.type==='SynthID' ? [[t("param.method"),'SynthID'],[t("param.ngram_length"),wm.ngram_len],[t("param.key_layers"),wm.depth],[t("param.illustrative_threshold"),4]]
+        : [[t("param.method"),wm.type],[t("param.green_fraction"),wm.gamma],[t("param.bias_delta"),wm.delta],[t("param.illustrative_threshold"),4]];
       const facts=make('dl','preset-facts'); for(const [name,value] of entries) { const row=make('div'); row.append(make('dt','',name),make('dd','',value)); facts.append(row); } area.append(facts);
-      const threshold=make('label','principle-threshold','调整示意阈值'),input=make('input');input.type='range';input.min='0';input.max='20';input.step='.1';input.value=item.variants[0].detection.threshold;
+      const threshold=make('label','principle-threshold',t("param.adjust_illustrative_threshold")),input=make('input');input.type='range';input.min='0';input.max='20';input.step='.1';input.value=item.variants[0].detection.threshold;
       const value=make('span','',input.value);threshold.append(input,value);area.append(threshold);
       input.addEventListener('input',()=>{text(value,input.value);for(const variant of state.result.variants){const d=variant.detection;d.threshold=Number(input.value);d.is_watermarked=(d.score_kind==='sum'?d.score_value:d.z_score)>d.threshold;}renderScores();renderVariant();});return;
     }
     const fields=fieldsFor(), values=state.focus==='defense' ? state.live.defenses[state.live.defense] : state.live.attacks[state.live.attack];
-    if (!fields.length) { area.append(make('p','param-note','本次不执行擦除。')); return; }
+    if (!fields.length) { area.append(make('p','param-note',t("param.no_erasure_this_run"))); return; }
     const grid=make('div','field-grid');
     for(const [key,title,min,max,step] of fields) {
       const labelNode=make('label','',title), input=make('input'); input.type='number'; input.min=min; input.max=max; input.step=step;
@@ -321,15 +308,20 @@
       labelNode.append(input); grid.append(labelNode);
     }
     area.append(grid);
-    if(state.live.attack==='SA' && state.focus==='attack') area.append(make('p','param-note','校准样本越多，等待越长；该方法会重新采样文本。'));
+    if(state.live.attack==='SA' && state.focus==='attack') area.append(make('p','param-note',t("param.sa_calibration_note")));
   }
   function resizePrompt() {
     const input=byId('prompt');input.style.overflowY='hidden';input.style.height='auto';
     const height=input.scrollHeight;input.style.height=Math.min(132,height)+'px';
     input.style.overflowY=height>132?'auto':'hidden';
   }
+  function updateStepNumbers() {
+    const key=state.mode==='preset'?'stepPreset':'stepLive';
+    document.querySelectorAll('[data-step-preset][data-step-live]').forEach(node=>text(node,node.dataset[key]));
+  }
   function render() {
     const preset=state.mode==='preset';
+    updateStepNumbers();
     byId('export-current').hidden=window.parent!==window;
     byId('export-current').disabled=state.running||isPrinciple()||state.loadingReplay||(preset&&!state.result);
     byId('mode-preset').setAttribute('aria-pressed',String(preset)); byId('mode-live').setAttribute('aria-pressed',String(!preset));
@@ -338,40 +330,44 @@
     byId('env-card').hidden=preset; byId('prompt-form').hidden=false;
     byId('env-card').querySelectorAll('input,select,button').forEach(node => { node.disabled=state.running; });
     byId('prompt').value=selection().prompt; byId('prompt').disabled=state.running||state.loadingReplay;
-    byId('prompt').placeholder=preset?'从 + 选择预设问题':'输入问题…';
+    byId('prompt').placeholder=preset?t("prompt.choose_plus"):t("prompt.placeholder_live");
     resizePrompt();
     byId('run').hidden=state.running||state.loadingReplay; byId('cancel').hidden=!(state.running||state.loadingReplay);
-    byId('cancel').setAttribute('aria-label',preset?'停止回放':'停止运行');
+    byId('cancel').setAttribute('aria-label',preset?t("action.stop_replay"):t("action.stop"));
     byId('prompt-presets').disabled=state.running;
     const modelReady=state.environmentReady && hasModel(EnvCard.state());
     byId('run').disabled=state.running || state.loadingReplay || !selection().prompt.trim() || (!isPrinciple()&&!compatible()) || (!preset&&(!modelReady||!state.capabilities));
     renderMethods(); renderParams(); renderExamples(); renderConversation();
     byId('results').hidden=false;
     if(!state.result) {
-      byId('token-output').replaceChildren(make('p','result-placeholder','等待生成文本'),make('p','result-placeholder','等待擦除文本'));
-      byId('scores').replaceChildren(make('p','result-placeholder','等待检测结果'));
-      byId('principle-body').replaceChildren(make('p','result-placeholder','检测后显示原理与证据'));
+      byId('token-output').replaceChildren(make('p','result-placeholder output-empty',t("result.wait_output")));
+      byId('scores').replaceChildren(make('p','result-placeholder detection-empty',t("result.wait_detection")));
+      byId('principle-body').replaceChildren(); byId('principle-body').hidden=true;
       text(byId('source-tag'),'');
     }
-    if(state.result) { renderScores(); renderVariant(); text(byId('source-tag'),isPrinciple() ? '原理示意 · 非模型实测' : preset?`实测回放 · ${state.result.model.split('/').pop()} · ${state.result.provenance.captured_at?.slice(0,10)}`:state.result.model); }
+    if(state.result) { byId('principle-body').hidden=false; renderScores(); renderVariant(); text(byId('source-tag'),isPrinciple() ? t("result.source_principle") : preset?tf("result.source_recorded",{model:state.result.model.split('/').pop(),date:state.result.provenance.captured_at?.slice(0,10)}):state.result.model); }
     persistDraft();sendSnapshot();
   }
   async function syncConfig(snapshot) {
-    const data=await readResponse(await fetch('v1/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(snapshot)}));
+    const data=await readResponse(await apiFetch('v1/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(snapshot)}));
     state.configError=''; if(state.capabilities) state.capabilities.model=data.model; return data;
   }
   let configQueue=Promise.resolve();
   function queueConfig(snapshot) { configQueue=configQueue.catch(() => {}).then(() => syncConfig(snapshot)); return configQueue; }
   async function initEnvironment() {
-    const fallback=[{role:'default',title:'生成模型（水印嵌入与擦除共用）',accepts:['local_path','hf'],required:true,default:{source:'hf',repo:'HuggingFaceTB/SmolLM2-135M-Instruct'}}];
+    const fallback=[{role:'default',title:t("envcard.model_shared"),accepts:['local_path','hf'],required:true,default:{source:'hf',repo:'HuggingFaceTB/SmolLM2-135M-Instruct'}}];
     try {
-      const info=await readResponse(await fetch('api/env-card',{cache:'no-store'}));
+      const info=await readResponse(await apiFetch('api/env-card',{cache:'no-store'}));
       if(!localStorage.getItem('envcard.marksec.v1')) localStorage.setItem('envcard.marksec.v1',JSON.stringify({env:info.env,collapsed:false}));
-    } catch { /* The shared component still renders with its fallback roles. */ }
-    await EnvCard.init({toolkit:'marksec',mount:byId('env-card'),step:'02',cardTitle:'环境配置',rolesUrl:'api/env-card',roles:fallback,sources:['local_path','hf'],validateUrl:'api/real/validate',
+    } catch {
+      try {
+        if(!localStorage.getItem('envcard.marksec.v1')) localStorage.setItem('envcard.marksec.v1',JSON.stringify({env:{device:'auto',dtype:'auto',seed:42},collapsed:false}));
+      } catch { /* Storage may be disabled. */ }
+    }
+    await EnvCard.init({toolkit:'marksec',mount:byId('env-card'),step:'02',cardTitle:t("envcard.title"),rolesUrl:'api/env-card',roles:fallback,sources:['local_path','hf'],validateUrl:'api/real/validate',
       onChange: async snapshot => {
         invalidateLive();
-        if(!hasModel(snapshot)) { state.configError='请先选择生成模型。'; render(); return; }
+        if(!hasModel(snapshot)) { state.configError=t("error.select_model"); render(); return; }
         try { await queueConfig(snapshot); render(); } catch(error) { state.configError=error.message; throw error; }
       }});
     state.environmentReady=true; render();
@@ -382,7 +378,7 @@
     ++replaySerial;state.loadingReplay=false;state.replayPartial=null;
     state.result=mode==='preset' ? null : state.live.result; setFeedback(''); render();
     if(mode==='live') {
-      try { state.capabilities=await readResponse(await fetch('v1/capabilities',{cache:'no-store'})); }
+      try { state.capabilities=await readResponse(await apiFetch('v1/capabilities',{cache:'no-store'})); }
       catch(error) { setFeedback(error.message); }
       render(); refreshStatus();
     } else {ensureReplayExample();loadReplay();}
@@ -391,9 +387,9 @@
     if(state.running||state.loadingReplay) return;
     if(state.mode==='preset') {
       const prompt=byId('prompt').value.trim();if(!prompt)return;
-      const match=state.examples.find(item=>['en','zh'].some(lang=>item[lang].prompt.trim()===prompt));
-      if(!match){setFeedback('该问题暂无预设回答。请从「+」选择预设问题，或切换实时模型提问。');return;}
-      state.example=match.id;state.language=match.en.prompt.trim()===prompt?'en':'zh';state.preset.prompt=prompt;closeMenus();
+      const match=state.examples.find(item=>item.prompt.trim()===prompt);
+      if(!match){setFeedback(t("error.no_preset_answer"));return;}
+      state.example=match.id;state.language=lang();state.preset.prompt=prompt;closeMenus();
       byId('prompt-popover').hidden=true;byId('prompt-presets').setAttribute('aria-expanded','false');
       await loadReplay(true);return;
     }
@@ -402,18 +398,18 @@
     state.live.prompt=prompt;
     let config;try{config=currentSnapshot();}catch(error){setFeedback(error.message);return;}
     const defense=state.live.defenses[state.live.defense], attack=state.live.attacks[state.live.attack] || {};
-    if(Object.values({...defense,...attack}).some(value => !Number.isFinite(value))) { setFeedback('请检查方法参数。'); return; }
+    if(Object.values({...defense,...attack}).some(value => !Number.isFinite(value))) { setFeedback(t("error.check_params")); return; }
     closeMenus(); byId('prompt-popover').hidden=true; state.live.prompt=prompt; invalidateLive();
     state.live.partial={prompt,text:'',phase:'loading'};
     state.followReply=true; state.running=true; state.controller=new AbortController(); setFeedback(''); render();
     try {
       if(state.controller.signal.aborted) { state.live.partial.phase='stopped'; return; }
-      const result=await readRunStream(await fetch('v1/experiments/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config}),signal:state.controller.signal}));
+      const result=await readRunStream(await apiFetch('v1/experiments/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config}),signal:state.controller.signal}));
       state.live.result=state.result=result; state.live.partial=null; state.activeVariant=0;
     } catch(error) {
       state.live.partial.phase=error.name==='AbortError' ? 'stopped' : 'failed';
       state.controller.abort();
-      if(error.name!=='AbortError') setFeedback(error.message || '运行失败');
+      if(error.name!=='AbortError') setFeedback(error.message || t("error.run_failed"));
     }
     finally { state.running=false; state.controller=null; render(); refreshStatus(); recordBrowser.refresh(); }
   }
@@ -443,18 +439,18 @@
   byId('coloring').addEventListener('change',renderVariant);
   byId('conversation').addEventListener('scroll',event => { const area=event.currentTarget; state.followReply=area.scrollHeight-area.scrollTop-area.clientHeight<32; });
   byId('export-current').addEventListener('click',async()=>{
-    try{const config=currentSnapshot();const result=await readResponse(await fetch('v1/experiments/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config})}));
+    try{const config=currentSnapshot();const result=await readResponse(await apiFetch('v1/experiments/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config})}));
       const url=URL.createObjectURL(new Blob([result.yaml],{type:'application/yaml'}));const link=make('a');link.href=url;link.download='marksec-'+result.config_hash.slice(0,12)+'.yaml';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }catch(error){setFeedback(error.message);}
   });
   try{state.recordId=localStorage.getItem('marksec.last-record.v1');byId('last-record').hidden=!state.recordId;}catch{}
   byId('last-record').addEventListener('click',()=>{if(state.recordId)recordBrowser.open(state.recordId);});
-  Promise.all([fetch('v1/examples').then(readResponse),fetch('v1/replays').then(readResponse)]).then(([examples,replays]) => {
-    state.examples=examples; state.replays=replays;
-    if(!state.live.prompt||state.examples.some(item=>['en','zh'].some(lang=>item[lang].prompt===state.live.prompt)))state.live.prompt=exampleContent().prompt;
+  Promise.all([apiFetch(contentUrl('examples.json')).then(readResponse),apiFetch(contentUrl('index.json')).then(readResponse)]).then(([examples,replays]) => {
+    state.examples=examples; state.replays=replays.recorded || []; 
+    if(!state.live.prompt||state.examples.some(item=>item.prompt===state.live.prompt))state.live.prompt=exampleContent().prompt;
     ensureReplayExample();
     if(state.mode==='preset')loadReplay();else switchMode('live');
   }).catch(error => setFeedback(error.message));
-  initEnvironment().catch(error => setFeedback('环境配置加载失败：'+error.message));
+  initEnvironment().catch(error => setFeedback(t("error.environment_load")+error.message));
   recordBrowser.refresh(); render(); refreshStatus();
 })();

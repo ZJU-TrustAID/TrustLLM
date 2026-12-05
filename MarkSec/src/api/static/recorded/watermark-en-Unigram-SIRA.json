@@ -1,7 +1,7 @@
 {
   "id": "watermark-en-Unigram-SIRA",
   "mode": "replay",
-  "title": "水印与内容溯源",
+  "title": "Watermarking and content provenance",
   "description": "Computed by MarkSec for this request.",
   "prompt": "In one paragraph of four complete sentences (about 100 words), explain how text watermarks help trace AI-generated content and why a watermark does not prove factual accuracy. Do not use a list.",
   "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",

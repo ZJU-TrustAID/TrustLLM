@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import traceback
 from contextlib import redirect_stdout
@@ -36,7 +37,7 @@ def main():
     if streaming:
         response = ({'type': 'result', 'result': response['result']} if response['ok'] else
                     {'type': 'error', 'error': response['error'] if response['error_type'] == 'validation'
-                     else '模型运行失败，请检查模型配置或服务日志。'})
+                     else ('Model execution failed. Check the model configuration or server logs.' if os.environ.get('TRUSTLLM_LANG') == 'en' else '模型运行失败，请检查模型配置或服务日志。')})
     emit(response)
 
 

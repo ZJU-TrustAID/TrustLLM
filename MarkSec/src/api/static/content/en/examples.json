@@ -1,0 +1,22 @@
+[
+  {
+    "id": "whales",
+    "title": "Blue whale feeding",
+    "prompt": "In one paragraph of four complete sentences (about 100 words), explain what blue whales eat and how baleen helps them feed. Do not use a list."
+  },
+  {
+    "id": "watermark",
+    "title": "Watermarking and content provenance",
+    "prompt": "In one paragraph of four complete sentences (about 100 words), explain how text watermarks help trace AI-generated content and why a watermark does not prove factual accuracy. Do not use a list."
+  },
+  {
+    "id": "retrieval",
+    "title": "Retrieval and fact-checking",
+    "prompt": "In one paragraph of four complete sentences (about 100 words), explain how retrieved sources can help an AI answer and why those sources still need verification. Do not use a list."
+  },
+  {
+    "id": "privacy",
+    "title": "Training data and privacy",
+    "prompt": "In one paragraph of four complete sentences (about 100 words), explain why removing names from training data is insufficient for privacy and name one additional safeguard. Do not use a list."
+  }
+]

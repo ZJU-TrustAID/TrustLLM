@@ -1,0 +1,1460 @@
+{
+  "id": "watermark-en-KGW-SIRA",
+  "mode": "replay",
+  "title": "Watermarking and content provenance",
+  "description": "Computed by MarkSec for this request.",
+  "prompt": "In one paragraph of four complete sentences (about 100 words), explain how text watermarks help trace AI-generated content and why a watermark does not prove factual accuracy. Do not use a list.",
+  "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
+  "watermark": {
+    "type": "KGW",
+    "gamma": 0.5,
+    "delta": 3,
+    "z_threshold": 4,
+    "prefix_length": 1
+  },
+  "attack": {
+    "type": "SIRA",
+    "self_information_threshold": 30,
+    "max_new_tokens": 256
+  },
+  "variants": [
+    {
+      "label": "Watermarked",
+      "description": "Fresh model generation with watermark logits processing.",
+      "text": "Text watermarks serve as unique identifiers embedded in the metadata or within the content itself, enabling the traceability of AI-generated images and texts. These watermarks help track the origin and history of the content, facilitating copyright claims and authenticity verification. However, a watermark doesnot guarantee the factual accuracy or veracity of the information; it merely indicates that the content has been produced by an artificial intelligence system. Thus, while watermarks are crucial for provenance and attribution, they do not evaluate the truthfulness or reliability of the generated content, which remains a critical challenge in the realm of AI ethics and misinformation.",
+      "tokens": [
+        {
+          "text": "Text",
+          "label": "neutral",
+          "token_id": 1178,
+          "position": 0
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 1
+        },
+        {
+          "text": "marks",
+          "label": "red",
+          "token_id": 15544,
+          "position": 2
+        },
+        {
+          "text": " serve",
+          "label": "green",
+          "token_id": 8683,
+          "position": 3
+        },
+        {
+          "text": " as",
+          "label": "red",
+          "token_id": 438,
+          "position": 4
+        },
+        {
+          "text": " unique",
+          "label": "green",
+          "token_id": 4911,
+          "position": 5
+        },
+        {
+          "text": " identifiers",
+          "label": "red",
+          "token_id": 47216,
+          "position": 6
+        },
+        {
+          "text": " embedded",
+          "label": "green",
+          "token_id": 22864,
+          "position": 7
+        },
+        {
+          "text": " in",
+          "label": "green",
+          "token_id": 304,
+          "position": 8
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 9
+        },
+        {
+          "text": " metadata",
+          "label": "red",
+          "token_id": 11160,
+          "position": 10
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 11
+        },
+        {
+          "text": " within",
+          "label": "green",
+          "token_id": 2878,
+          "position": 12
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 13
+        },
+        {
+          "text": " content",
+          "label": "red",
+          "token_id": 2213,
+          "position": 14
+        },
+        {
+          "text": " itself",
+          "label": "green",
+          "token_id": 5086,
+          "position": 15
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 16
+        },
+        {
+          "text": " enabling",
+          "label": "green",
+          "token_id": 27362,
+          "position": 17
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 18
+        },
+        {
+          "text": " trace",
+          "label": "green",
+          "token_id": 11655,
+          "position": 19
+        },
+        {
+          "text": "ability",
+          "label": "red",
+          "token_id": 2897,
+          "position": 20
+        },
+        {
+          "text": " of",
+          "label": "red",
+          "token_id": 315,
+          "position": 21
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 22
+        },
+        {
+          "text": "-generated",
+          "label": "red",
+          "token_id": 16185,
+          "position": 23
+        },
+        {
+          "text": " images",
+          "label": "green",
+          "token_id": 5335,
+          "position": 24
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 25
+        },
+        {
+          "text": " texts",
+          "label": "green",
+          "token_id": 21984,
+          "position": 26
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 27
+        },
+        {
+          "text": " These",
+          "label": "green",
+          "token_id": 4220,
+          "position": 28
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 29
+        },
+        {
+          "text": "marks",
+          "label": "red",
+          "token_id": 15544,
+          "position": 30
+        },
+        {
+          "text": " help",
+          "label": "green",
+          "token_id": 1492,
+          "position": 31
+        },
+        {
+          "text": " track",
+          "label": "green",
+          "token_id": 3754,
+          "position": 32
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 33
+        },
+        {
+          "text": " origin",
+          "label": "green",
+          "token_id": 6238,
+          "position": 34
+        },
+        {
+          "text": " and",
+          "label": "green",
+          "token_id": 323,
+          "position": 35
+        },
+        {
+          "text": " history",
+          "label": "green",
+          "token_id": 3840,
+          "position": 36
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 37
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 38
+        },
+        {
+          "text": " content",
+          "label": "red",
+          "token_id": 2213,
+          "position": 39
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 40
+        },
+        {
+          "text": " facilitating",
+          "label": "green",
+          "token_id": 67265,
+          "position": 41
+        },
+        {
+          "text": " copyright",
+          "label": "green",
+          "token_id": 6920,
+          "position": 42
+        },
+        {
+          "text": " claims",
+          "label": "green",
+          "token_id": 8186,
+          "position": 43
+        },
+        {
+          "text": " and",
+          "label": "green",
+          "token_id": 323,
+          "position": 44
+        },
+        {
+          "text": " authenticity",
+          "label": "green",
+          "token_id": 53248,
+          "position": 45
+        },
+        {
+          "text": " verification",
+          "label": "red",
+          "token_id": 22901,
+          "position": 46
+        },
+        {
+          "text": ".",
+          "label": "red",
+          "token_id": 13,
+          "position": 47
+        },
+        {
+          "text": " However",
+          "label": "green",
+          "token_id": 4354,
+          "position": 48
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 49
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 50
+        },
+        {
+          "text": " watermark",
+          "label": "green",
+          "token_id": 88006,
+          "position": 51
+        },
+        {
+          "text": " does",
+          "label": "red",
+          "token_id": 1558,
+          "position": 52
+        },
+        {
+          "text": "not",
+          "label": "green",
+          "token_id": 1921,
+          "position": 53
+        },
+        {
+          "text": " guarantee",
+          "label": "red",
+          "token_id": 15440,
+          "position": 54
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 55
+        },
+        {
+          "text": " factual",
+          "label": "red",
+          "token_id": 59901,
+          "position": 56
+        },
+        {
+          "text": " accuracy",
+          "label": "green",
+          "token_id": 13403,
+          "position": 57
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 58
+        },
+        {
+          "text": " ver",
+          "label": "green",
+          "token_id": 2739,
+          "position": 59
+        },
+        {
+          "text": "acity",
+          "label": "red",
+          "token_id": 4018,
+          "position": 60
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 61
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 62
+        },
+        {
+          "text": " information",
+          "label": "green",
+          "token_id": 1995,
+          "position": 63
+        },
+        {
+          "text": ";",
+          "label": "green",
+          "token_id": 26,
+          "position": 64
+        },
+        {
+          "text": " it",
+          "label": "green",
+          "token_id": 432,
+          "position": 65
+        },
+        {
+          "text": " merely",
+          "label": "green",
+          "token_id": 16234,
+          "position": 66
+        },
+        {
+          "text": " indicates",
+          "label": "green",
+          "token_id": 14807,
+          "position": 67
+        },
+        {
+          "text": " that",
+          "label": "red",
+          "token_id": 429,
+          "position": 68
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 69
+        },
+        {
+          "text": " content",
+          "label": "red",
+          "token_id": 2213,
+          "position": 70
+        },
+        {
+          "text": " has",
+          "label": "green",
+          "token_id": 702,
+          "position": 71
+        },
+        {
+          "text": " been",
+          "label": "red",
+          "token_id": 1012,
+          "position": 72
+        },
+        {
+          "text": " produced",
+          "label": "green",
+          "token_id": 8947,
+          "position": 73
+        },
+        {
+          "text": " by",
+          "label": "green",
+          "token_id": 553,
+          "position": 74
+        },
+        {
+          "text": " an",
+          "label": "green",
+          "token_id": 458,
+          "position": 75
+        },
+        {
+          "text": " artificial",
+          "label": "green",
+          "token_id": 20443,
+          "position": 76
+        },
+        {
+          "text": " intelligence",
+          "label": "red",
+          "token_id": 11229,
+          "position": 77
+        },
+        {
+          "text": " system",
+          "label": "red",
+          "token_id": 1849,
+          "position": 78
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 79
+        },
+        {
+          "text": " Thus",
+          "label": "green",
+          "token_id": 14301,
+          "position": 80
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 81
+        },
+        {
+          "text": " while",
+          "label": "green",
+          "token_id": 1393,
+          "position": 82
+        },
+        {
+          "text": " water",
+          "label": "red",
+          "token_id": 3015,
+          "position": 83
+        },
+        {
+          "text": "marks",
+          "label": "red",
+          "token_id": 15544,
+          "position": 84
+        },
+        {
+          "text": " are",
+          "label": "green",
+          "token_id": 525,
+          "position": 85
+        },
+        {
+          "text": " crucial",
+          "label": "green",
+          "token_id": 16587,
+          "position": 86
+        },
+        {
+          "text": " for",
+          "label": "green",
+          "token_id": 369,
+          "position": 87
+        },
+        {
+          "text": " proven",
+          "label": "green",
+          "token_id": 16622,
+          "position": 88
+        },
+        {
+          "text": "ance",
+          "label": "red",
+          "token_id": 681,
+          "position": 89
+        },
+        {
+          "text": " and",
+          "label": "green",
+          "token_id": 323,
+          "position": 90
+        },
+        {
+          "text": " attribution",
+          "label": "green",
+          "token_id": 62024,
+          "position": 91
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 92
+        },
+        {
+          "text": " they",
+          "label": "green",
+          "token_id": 807,
+          "position": 93
+        },
+        {
+          "text": " do",
+          "label": "red",
+          "token_id": 653,
+          "position": 94
+        },
+        {
+          "text": " not",
+          "label": "red",
+          "token_id": 537,
+          "position": 95
+        },
+        {
+          "text": " evaluate",
+          "label": "green",
+          "token_id": 15442,
+          "position": 96
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 97
+        },
+        {
+          "text": " truth",
+          "label": "green",
+          "token_id": 8046,
+          "position": 98
+        },
+        {
+          "text": "fulness",
+          "label": "red",
+          "token_id": 30414,
+          "position": 99
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 100
+        },
+        {
+          "text": " reliability",
+          "label": "green",
+          "token_id": 30538,
+          "position": 101
+        },
+        {
+          "text": " of",
+          "label": "red",
+          "token_id": 315,
+          "position": 102
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 103
+        },
+        {
+          "text": " generated",
+          "label": "green",
+          "token_id": 7907,
+          "position": 104
+        },
+        {
+          "text": " content",
+          "label": "green",
+          "token_id": 2213,
+          "position": 105
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 106
+        },
+        {
+          "text": " which",
+          "label": "red",
+          "token_id": 892,
+          "position": 107
+        },
+        {
+          "text": " remains",
+          "label": "red",
+          "token_id": 8458,
+          "position": 108
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 109
+        },
+        {
+          "text": " critical",
+          "label": "green",
+          "token_id": 9023,
+          "position": 110
+        },
+        {
+          "text": " challenge",
+          "label": "green",
+          "token_id": 8645,
+          "position": 111
+        },
+        {
+          "text": " in",
+          "label": "green",
+          "token_id": 304,
+          "position": 112
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 113
+        },
+        {
+          "text": " realm",
+          "label": "green",
+          "token_id": 21889,
+          "position": 114
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 115
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 116
+        },
+        {
+          "text": " ethics",
+          "label": "green",
+          "token_id": 30908,
+          "position": 117
+        },
+        {
+          "text": " and",
+          "label": "green",
+          "token_id": 323,
+          "position": 118
+        },
+        {
+          "text": " misinformation",
+          "label": "green",
+          "token_id": 74059,
+          "position": 119
+        },
+        {
+          "text": ".",
+          "label": "red",
+          "token_id": 13,
+          "position": 120
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": 4.199206274206274,
+        "score_value": null,
+        "score_kind": "z",
+        "green_fraction": 0.6916666666666667,
+        "positive_fraction": null,
+        "mean_g": null,
+        "p_value": 6.663432383202661e-06,
+        "p_threshold": null,
+        "num_scored_tokens": 120,
+        "is_watermarked": true,
+        "threshold": 4.0,
+        "reason": null
+      }
+    },
+    {
+      "label": "Attacked",
+      "description": "SIRA 自信息分析与两阶段改写（共享生成模型）。",
+      "text": "Unique identifiers known as text watermarks can be integrated into the metadata or content of AI-generated materials to trace their origins and historical context, aiding in copyright disputes and authenticity checks. Although these watermarks signal that the content was created using AI, they do not ensure the accuracy or reliability of the information. Therefore, while essential for identifying the source and attributing creation, watermarks do not address the core issue of verifying the factual correctness of AI-generated content, a significant concern in ethical AI and combating misinformation.",
+      "tokens": [
+        {
+          "text": "Unique",
+          "label": "neutral",
+          "token_id": 22811,
+          "position": 0
+        },
+        {
+          "text": " identifiers",
+          "label": "red",
+          "token_id": 47216,
+          "position": 1
+        },
+        {
+          "text": " known",
+          "label": "red",
+          "token_id": 3881,
+          "position": 2
+        },
+        {
+          "text": " as",
+          "label": "red",
+          "token_id": 438,
+          "position": 3
+        },
+        {
+          "text": " text",
+          "label": "red",
+          "token_id": 1467,
+          "position": 4
+        },
+        {
+          "text": " water",
+          "label": "red",
+          "token_id": 3015,
+          "position": 5
+        },
+        {
+          "text": "marks",
+          "label": "red",
+          "token_id": 15544,
+          "position": 6
+        },
+        {
+          "text": " can",
+          "label": "red",
+          "token_id": 646,
+          "position": 7
+        },
+        {
+          "text": " be",
+          "label": "red",
+          "token_id": 387,
+          "position": 8
+        },
+        {
+          "text": " integrated",
+          "label": "green",
+          "token_id": 18250,
+          "position": 9
+        },
+        {
+          "text": " into",
+          "label": "green",
+          "token_id": 1119,
+          "position": 10
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 11
+        },
+        {
+          "text": " metadata",
+          "label": "red",
+          "token_id": 11160,
+          "position": 12
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 13
+        },
+        {
+          "text": " content",
+          "label": "green",
+          "token_id": 2213,
+          "position": 14
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 15
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 16
+        },
+        {
+          "text": "-generated",
+          "label": "red",
+          "token_id": 16185,
+          "position": 17
+        },
+        {
+          "text": " materials",
+          "label": "red",
+          "token_id": 7236,
+          "position": 18
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 19
+        },
+        {
+          "text": " trace",
+          "label": "red",
+          "token_id": 11655,
+          "position": 20
+        },
+        {
+          "text": " their",
+          "label": "red",
+          "token_id": 862,
+          "position": 21
+        },
+        {
+          "text": " origins",
+          "label": "green",
+          "token_id": 32372,
+          "position": 22
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 23
+        },
+        {
+          "text": " historical",
+          "label": "green",
+          "token_id": 13656,
+          "position": 24
+        },
+        {
+          "text": " context",
+          "label": "green",
+          "token_id": 2266,
+          "position": 25
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 26
+        },
+        {
+          "text": " aiding",
+          "label": "green",
+          "token_id": 85287,
+          "position": 27
+        },
+        {
+          "text": " in",
+          "label": "red",
+          "token_id": 304,
+          "position": 28
+        },
+        {
+          "text": " copyright",
+          "label": "red",
+          "token_id": 6920,
+          "position": 29
+        },
+        {
+          "text": " disputes",
+          "label": "red",
+          "token_id": 41154,
+          "position": 30
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 31
+        },
+        {
+          "text": " authenticity",
+          "label": "green",
+          "token_id": 53248,
+          "position": 32
+        },
+        {
+          "text": " checks",
+          "label": "red",
+          "token_id": 12341,
+          "position": 33
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 34
+        },
+        {
+          "text": " Although",
+          "label": "red",
+          "token_id": 10328,
+          "position": 35
+        },
+        {
+          "text": " these",
+          "label": "red",
+          "token_id": 1493,
+          "position": 36
+        },
+        {
+          "text": " water",
+          "label": "green",
+          "token_id": 3015,
+          "position": 37
+        },
+        {
+          "text": "marks",
+          "label": "red",
+          "token_id": 15544,
+          "position": 38
+        },
+        {
+          "text": " signal",
+          "label": "green",
+          "token_id": 8286,
+          "position": 39
+        },
+        {
+          "text": " that",
+          "label": "green",
+          "token_id": 429,
+          "position": 40
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 41
+        },
+        {
+          "text": " content",
+          "label": "red",
+          "token_id": 2213,
+          "position": 42
+        },
+        {
+          "text": " was",
+          "label": "red",
+          "token_id": 572,
+          "position": 43
+        },
+        {
+          "text": " created",
+          "label": "red",
+          "token_id": 3465,
+          "position": 44
+        },
+        {
+          "text": " using",
+          "label": "red",
+          "token_id": 1667,
+          "position": 45
+        },
+        {
+          "text": " AI",
+          "label": "red",
+          "token_id": 15235,
+          "position": 46
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 47
+        },
+        {
+          "text": " they",
+          "label": "green",
+          "token_id": 807,
+          "position": 48
+        },
+        {
+          "text": " do",
+          "label": "red",
+          "token_id": 653,
+          "position": 49
+        },
+        {
+          "text": " not",
+          "label": "red",
+          "token_id": 537,
+          "position": 50
+        },
+        {
+          "text": " ensure",
+          "label": "red",
+          "token_id": 5978,
+          "position": 51
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 52
+        },
+        {
+          "text": " accuracy",
+          "label": "green",
+          "token_id": 13403,
+          "position": 53
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 54
+        },
+        {
+          "text": " reliability",
+          "label": "green",
+          "token_id": 30538,
+          "position": 55
+        },
+        {
+          "text": " of",
+          "label": "red",
+          "token_id": 315,
+          "position": 56
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 57
+        },
+        {
+          "text": " information",
+          "label": "green",
+          "token_id": 1995,
+          "position": 58
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 59
+        },
+        {
+          "text": " Therefore",
+          "label": "green",
+          "token_id": 15277,
+          "position": 60
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 61
+        },
+        {
+          "text": " while",
+          "label": "green",
+          "token_id": 1393,
+          "position": 62
+        },
+        {
+          "text": " essential",
+          "label": "green",
+          "token_id": 7565,
+          "position": 63
+        },
+        {
+          "text": " for",
+          "label": "green",
+          "token_id": 369,
+          "position": 64
+        },
+        {
+          "text": " identifying",
+          "label": "red",
+          "token_id": 24588,
+          "position": 65
+        },
+        {
+          "text": " the",
+          "label": "green",
+          "token_id": 279,
+          "position": 66
+        },
+        {
+          "text": " source",
+          "label": "green",
+          "token_id": 2530,
+          "position": 67
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 68
+        },
+        {
+          "text": " attrib",
+          "label": "red",
+          "token_id": 17329,
+          "position": 69
+        },
+        {
+          "text": "uting",
+          "label": "green",
+          "token_id": 10607,
+          "position": 70
+        },
+        {
+          "text": " creation",
+          "label": "red",
+          "token_id": 9688,
+          "position": 71
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 72
+        },
+        {
+          "text": " water",
+          "label": "red",
+          "token_id": 3015,
+          "position": 73
+        },
+        {
+          "text": "marks",
+          "label": "red",
+          "token_id": 15544,
+          "position": 74
+        },
+        {
+          "text": " do",
+          "label": "red",
+          "token_id": 653,
+          "position": 75
+        },
+        {
+          "text": " not",
+          "label": "red",
+          "token_id": 537,
+          "position": 76
+        },
+        {
+          "text": " address",
+          "label": "green",
+          "token_id": 2621,
+          "position": 77
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 78
+        },
+        {
+          "text": " core",
+          "label": "green",
+          "token_id": 6200,
+          "position": 79
+        },
+        {
+          "text": " issue",
+          "label": "red",
+          "token_id": 4265,
+          "position": 80
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 81
+        },
+        {
+          "text": " verifying",
+          "label": "red",
+          "token_id": 68863,
+          "position": 82
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 83
+        },
+        {
+          "text": " factual",
+          "label": "red",
+          "token_id": 59901,
+          "position": 84
+        },
+        {
+          "text": " correctness",
+          "label": "red",
+          "token_id": 57323,
+          "position": 85
+        },
+        {
+          "text": " of",
+          "label": "red",
+          "token_id": 315,
+          "position": 86
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 87
+        },
+        {
+          "text": "-generated",
+          "label": "red",
+          "token_id": 16185,
+          "position": 88
+        },
+        {
+          "text": " content",
+          "label": "red",
+          "token_id": 2213,
+          "position": 89
+        },
+        {
+          "text": ",",
+          "label": "green",
+          "token_id": 11,
+          "position": 90
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 91
+        },
+        {
+          "text": " significant",
+          "label": "red",
+          "token_id": 5089,
+          "position": 92
+        },
+        {
+          "text": " concern",
+          "label": "red",
+          "token_id": 4643,
+          "position": 93
+        },
+        {
+          "text": " in",
+          "label": "green",
+          "token_id": 304,
+          "position": 94
+        },
+        {
+          "text": " ethical",
+          "label": "green",
+          "token_id": 30208,
+          "position": 95
+        },
+        {
+          "text": " AI",
+          "label": "red",
+          "token_id": 15235,
+          "position": 96
+        },
+        {
+          "text": " and",
+          "label": "green",
+          "token_id": 323,
+          "position": 97
+        },
+        {
+          "text": " combating",
+          "label": "green",
+          "token_id": 95078,
+          "position": 98
+        },
+        {
+          "text": " misinformation",
+          "label": "green",
+          "token_id": 74059,
+          "position": 99
+        },
+        {
+          "text": ".",
+          "label": "red",
+          "token_id": 13,
+          "position": 100
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": -1.4,
+        "score_value": null,
+        "score_kind": "z",
+        "green_fraction": 0.43,
+        "positive_fraction": null,
+        "mean_g": null,
+        "p_value": 0.8564284747843119,
+        "p_threshold": null,
+        "num_scored_tokens": 100,
+        "is_watermarked": false,
+        "threshold": 4.0,
+        "reason": null
+      },
+      "attack_method": "SIRA"
+    }
+  ],
+  "provenance": {
+    "backend": "transformers",
+    "device": "cuda:4",
+    "seed": 42,
+    "requested_device": "cuda:4",
+    "dtype": "torch.bfloat16",
+    "model_revision": "main",
+    "attack": "SIRA",
+    "elapsed_seconds": 7.877,
+    "kind": "recorded",
+    "captured_at": "2026-12-03T13:48:59.838352+00:00",
+    "source": "真实本地模型运行记录",
+    "source_sha256": {
+      "src/api/engine.py": "61ca09a97c5aff4d100c682b59cc24793f259932394f5ec8d388a8df640801c6",
+      "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
+      "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
+      "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
+      "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
+      "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
+      "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+    },
+    "checkpoint_metadata_sha256": {
+      "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+    },
+    "uw_key_fingerprint": null
+  },
+  "example_id": "watermark",
+  "language": "en",
+  "experiment_config": {
+    "version": 1,
+    "chapter": 7,
+    "toolkit": "marksec",
+    "common": {
+      "lang": "en",
+      "device": "cuda:4",
+      "dtype": "bfloat16",
+      "seed": 42
+    },
+    "models": {
+      "default": {
+        "source": "local_path",
+        "path": "/data3/trustllm/models/Qwen2.5-7B-Instruct"
+      }
+    },
+    "chapter_params": {
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain how text watermarks help trace AI-generated content and why a watermark does not prove factual accuracy. Do not use a list.",
+      "watermark": "KGW",
+      "attack": "SIRA",
+      "max_new_tokens": 256,
+      "gamma": 0.5,
+      "delta": 3,
+      "z_threshold": 4,
+      "self_information_threshold": 30,
+      "attack_max_new_tokens": 256
+    }
+  }
+}

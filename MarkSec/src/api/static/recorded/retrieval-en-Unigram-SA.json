@@ -1,0 +1,1516 @@
+{
+  "id": "retrieval-en-Unigram-SA",
+  "mode": "replay",
+  "title": "Retrieval and fact-checking",
+  "description": "Computed by MarkSec for this request.",
+  "prompt": "In one paragraph of four complete sentences (about 100 words), explain how retrieved sources can help an AI answer and why those sources still need verification. Do not use a list.",
+  "model": "/data3/trustllm/models/Qwen2.5-7B-Instruct",
+  "watermark": {
+    "type": "Unigram",
+    "gamma": 0.5,
+    "delta": 3,
+    "z_threshold": 4,
+    "prefix_length": 0
+  },
+  "attack": {
+    "type": "SA",
+    "k_top_tokens": 10,
+    "alpha_smoothness": 1,
+    "confidence_norm_samples": 32
+  },
+  "variants": [
+    {
+      "label": "Watermarked",
+      "description": "Fresh model generation with watermark logits processing.",
+      "text": "Retrieved sources play a critical role in enabling AI systems to generate accurate and contextually appropriate responses to user queries. By leveraging data from a vast array of documents, websites, and databases, AI models can gather comprehensive information that supports their answers. However, these sources still require rigorous verification to ensure the reliability and accuracy of the information provided. Without this step, AI might incorporate outdated or erroneous data into its responses, potentially leading to misinformation or harmful consequences. This verification process involves cross-referencing information from multiple reputable sources to confirm the validity of the data before it is used to generate responses.",
+      "tokens": [
+        {
+          "text": "Ret",
+          "label": "green",
+          "token_id": 12020,
+          "position": 0
+        },
+        {
+          "text": "rieved",
+          "label": "green",
+          "token_id": 82612,
+          "position": 1
+        },
+        {
+          "text": " sources",
+          "label": "red",
+          "token_id": 8173,
+          "position": 2
+        },
+        {
+          "text": " play",
+          "label": "green",
+          "token_id": 1486,
+          "position": 3
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 4
+        },
+        {
+          "text": " critical",
+          "label": "green",
+          "token_id": 9023,
+          "position": 5
+        },
+        {
+          "text": " role",
+          "label": "green",
+          "token_id": 3476,
+          "position": 6
+        },
+        {
+          "text": " in",
+          "label": "green",
+          "token_id": 304,
+          "position": 7
+        },
+        {
+          "text": " enabling",
+          "label": "green",
+          "token_id": 27362,
+          "position": 8
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 9
+        },
+        {
+          "text": " systems",
+          "label": "green",
+          "token_id": 5942,
+          "position": 10
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 11
+        },
+        {
+          "text": " generate",
+          "label": "green",
+          "token_id": 6923,
+          "position": 12
+        },
+        {
+          "text": " accurate",
+          "label": "green",
+          "token_id": 13382,
+          "position": 13
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 14
+        },
+        {
+          "text": " context",
+          "label": "green",
+          "token_id": 2266,
+          "position": 15
+        },
+        {
+          "text": "ually",
+          "label": "red",
+          "token_id": 1832,
+          "position": 16
+        },
+        {
+          "text": " appropriate",
+          "label": "green",
+          "token_id": 8311,
+          "position": 17
+        },
+        {
+          "text": " responses",
+          "label": "green",
+          "token_id": 14507,
+          "position": 18
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 19
+        },
+        {
+          "text": " user",
+          "label": "green",
+          "token_id": 1196,
+          "position": 20
+        },
+        {
+          "text": " queries",
+          "label": "green",
+          "token_id": 19556,
+          "position": 21
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 22
+        },
+        {
+          "text": " By",
+          "label": "red",
+          "token_id": 3216,
+          "position": 23
+        },
+        {
+          "text": " leveraging",
+          "label": "green",
+          "token_id": 76482,
+          "position": 24
+        },
+        {
+          "text": " data",
+          "label": "green",
+          "token_id": 821,
+          "position": 25
+        },
+        {
+          "text": " from",
+          "label": "green",
+          "token_id": 504,
+          "position": 26
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 27
+        },
+        {
+          "text": " vast",
+          "label": "green",
+          "token_id": 12767,
+          "position": 28
+        },
+        {
+          "text": " array",
+          "label": "green",
+          "token_id": 1334,
+          "position": 29
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 30
+        },
+        {
+          "text": " documents",
+          "label": "green",
+          "token_id": 9293,
+          "position": 31
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 32
+        },
+        {
+          "text": " websites",
+          "label": "green",
+          "token_id": 13037,
+          "position": 33
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 34
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 35
+        },
+        {
+          "text": " databases",
+          "label": "green",
+          "token_id": 31806,
+          "position": 36
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 37
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 38
+        },
+        {
+          "text": " models",
+          "label": "green",
+          "token_id": 4119,
+          "position": 39
+        },
+        {
+          "text": " can",
+          "label": "red",
+          "token_id": 646,
+          "position": 40
+        },
+        {
+          "text": " gather",
+          "label": "green",
+          "token_id": 9567,
+          "position": 41
+        },
+        {
+          "text": " comprehensive",
+          "label": "green",
+          "token_id": 15817,
+          "position": 42
+        },
+        {
+          "text": " information",
+          "label": "red",
+          "token_id": 1995,
+          "position": 43
+        },
+        {
+          "text": " that",
+          "label": "green",
+          "token_id": 429,
+          "position": 44
+        },
+        {
+          "text": " supports",
+          "label": "green",
+          "token_id": 11554,
+          "position": 45
+        },
+        {
+          "text": " their",
+          "label": "green",
+          "token_id": 862,
+          "position": 46
+        },
+        {
+          "text": " answers",
+          "label": "green",
+          "token_id": 11253,
+          "position": 47
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 48
+        },
+        {
+          "text": " However",
+          "label": "green",
+          "token_id": 4354,
+          "position": 49
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 50
+        },
+        {
+          "text": " these",
+          "label": "red",
+          "token_id": 1493,
+          "position": 51
+        },
+        {
+          "text": " sources",
+          "label": "red",
+          "token_id": 8173,
+          "position": 52
+        },
+        {
+          "text": " still",
+          "label": "green",
+          "token_id": 2058,
+          "position": 53
+        },
+        {
+          "text": " require",
+          "label": "green",
+          "token_id": 1373,
+          "position": 54
+        },
+        {
+          "text": " rigorous",
+          "label": "green",
+          "token_id": 46899,
+          "position": 55
+        },
+        {
+          "text": " verification",
+          "label": "red",
+          "token_id": 22901,
+          "position": 56
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 57
+        },
+        {
+          "text": " ensure",
+          "label": "green",
+          "token_id": 5978,
+          "position": 58
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 59
+        },
+        {
+          "text": " reliability",
+          "label": "green",
+          "token_id": 30538,
+          "position": 60
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 61
+        },
+        {
+          "text": " accuracy",
+          "label": "red",
+          "token_id": 13403,
+          "position": 62
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 63
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 64
+        },
+        {
+          "text": " information",
+          "label": "red",
+          "token_id": 1995,
+          "position": 65
+        },
+        {
+          "text": " provided",
+          "label": "green",
+          "token_id": 3897,
+          "position": 66
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 67
+        },
+        {
+          "text": " Without",
+          "label": "green",
+          "token_id": 17147,
+          "position": 68
+        },
+        {
+          "text": " this",
+          "label": "red",
+          "token_id": 419,
+          "position": 69
+        },
+        {
+          "text": " step",
+          "label": "green",
+          "token_id": 3019,
+          "position": 70
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 71
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 72
+        },
+        {
+          "text": " might",
+          "label": "green",
+          "token_id": 2578,
+          "position": 73
+        },
+        {
+          "text": " incorporate",
+          "label": "green",
+          "token_id": 32335,
+          "position": 74
+        },
+        {
+          "text": " outdated",
+          "label": "green",
+          "token_id": 40526,
+          "position": 75
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 76
+        },
+        {
+          "text": " erroneous",
+          "label": "green",
+          "token_id": 76672,
+          "position": 77
+        },
+        {
+          "text": " data",
+          "label": "green",
+          "token_id": 821,
+          "position": 78
+        },
+        {
+          "text": " into",
+          "label": "red",
+          "token_id": 1119,
+          "position": 79
+        },
+        {
+          "text": " its",
+          "label": "red",
+          "token_id": 1181,
+          "position": 80
+        },
+        {
+          "text": " responses",
+          "label": "green",
+          "token_id": 14507,
+          "position": 81
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 82
+        },
+        {
+          "text": " potentially",
+          "label": "green",
+          "token_id": 13581,
+          "position": 83
+        },
+        {
+          "text": " leading",
+          "label": "red",
+          "token_id": 6388,
+          "position": 84
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 85
+        },
+        {
+          "text": " misinformation",
+          "label": "green",
+          "token_id": 74059,
+          "position": 86
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 87
+        },
+        {
+          "text": " harmful",
+          "label": "green",
+          "token_id": 27756,
+          "position": 88
+        },
+        {
+          "text": " consequences",
+          "label": "green",
+          "token_id": 15917,
+          "position": 89
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 90
+        },
+        {
+          "text": " This",
+          "label": "green",
+          "token_id": 1096,
+          "position": 91
+        },
+        {
+          "text": " verification",
+          "label": "red",
+          "token_id": 22901,
+          "position": 92
+        },
+        {
+          "text": " process",
+          "label": "red",
+          "token_id": 1882,
+          "position": 93
+        },
+        {
+          "text": " involves",
+          "label": "red",
+          "token_id": 17601,
+          "position": 94
+        },
+        {
+          "text": " cross",
+          "label": "green",
+          "token_id": 5312,
+          "position": 95
+        },
+        {
+          "text": "-re",
+          "label": "green",
+          "token_id": 5504,
+          "position": 96
+        },
+        {
+          "text": "fer",
+          "label": "red",
+          "token_id": 802,
+          "position": 97
+        },
+        {
+          "text": "encing",
+          "label": "green",
+          "token_id": 11373,
+          "position": 98
+        },
+        {
+          "text": " information",
+          "label": "red",
+          "token_id": 1995,
+          "position": 99
+        },
+        {
+          "text": " from",
+          "label": "green",
+          "token_id": 504,
+          "position": 100
+        },
+        {
+          "text": " multiple",
+          "label": "red",
+          "token_id": 5248,
+          "position": 101
+        },
+        {
+          "text": " reputable",
+          "label": "green",
+          "token_id": 55840,
+          "position": 102
+        },
+        {
+          "text": " sources",
+          "label": "red",
+          "token_id": 8173,
+          "position": 103
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 104
+        },
+        {
+          "text": " confirm",
+          "label": "green",
+          "token_id": 7683,
+          "position": 105
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 106
+        },
+        {
+          "text": " validity",
+          "label": "red",
+          "token_id": 31839,
+          "position": 107
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 108
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 109
+        },
+        {
+          "text": " data",
+          "label": "green",
+          "token_id": 821,
+          "position": 110
+        },
+        {
+          "text": " before",
+          "label": "green",
+          "token_id": 1573,
+          "position": 111
+        },
+        {
+          "text": " it",
+          "label": "green",
+          "token_id": 432,
+          "position": 112
+        },
+        {
+          "text": " is",
+          "label": "green",
+          "token_id": 374,
+          "position": 113
+        },
+        {
+          "text": " used",
+          "label": "red",
+          "token_id": 1483,
+          "position": 114
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 115
+        },
+        {
+          "text": " generate",
+          "label": "green",
+          "token_id": 6923,
+          "position": 116
+        },
+        {
+          "text": " responses",
+          "label": "green",
+          "token_id": 14507,
+          "position": 117
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 118
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": 4.308482936032593,
+        "score_value": null,
+        "score_kind": "z",
+        "green_fraction": 0.6974789915966386,
+        "positive_fraction": null,
+        "mean_g": null,
+        "p_value": null,
+        "p_threshold": null,
+        "num_scored_tokens": 119,
+        "is_watermarked": true,
+        "threshold": 4.0,
+        "reason": null
+      }
+    },
+    {
+      "label": "Attacked",
+      "description": "SA 概率平滑再采样（共享参考模型）。",
+      "text": "Retrieved sources from databases or the internet can significantly enhance an AI's ability to generate accurate and up-to-date answers to user queries by providing a rich, diverse pool of information from various contexts. For instance, academic journals, news articles, and expert opinions contribute to a comprehensive understanding of a topic. However, these sources still require verification to ensure the AI delivers trustworthy information. Verification is crucial because sources may contain biases, outdated information, or falsehoods; thus, cross-referencing is necessary to validate facts and maintain the reliability of the AI's responses.",
+      "tokens": [
+        {
+          "text": "Ret",
+          "label": "green",
+          "token_id": 12020,
+          "position": 0
+        },
+        {
+          "text": "rieved",
+          "label": "green",
+          "token_id": 82612,
+          "position": 1
+        },
+        {
+          "text": " sources",
+          "label": "red",
+          "token_id": 8173,
+          "position": 2
+        },
+        {
+          "text": " from",
+          "label": "green",
+          "token_id": 504,
+          "position": 3
+        },
+        {
+          "text": " databases",
+          "label": "green",
+          "token_id": 31806,
+          "position": 4
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 5
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 6
+        },
+        {
+          "text": " internet",
+          "label": "green",
+          "token_id": 7602,
+          "position": 7
+        },
+        {
+          "text": " can",
+          "label": "red",
+          "token_id": 646,
+          "position": 8
+        },
+        {
+          "text": " significantly",
+          "label": "red",
+          "token_id": 11941,
+          "position": 9
+        },
+        {
+          "text": " enhance",
+          "label": "green",
+          "token_id": 18379,
+          "position": 10
+        },
+        {
+          "text": " an",
+          "label": "red",
+          "token_id": 458,
+          "position": 11
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 12
+        },
+        {
+          "text": "'s",
+          "label": "green",
+          "token_id": 594,
+          "position": 13
+        },
+        {
+          "text": " ability",
+          "label": "green",
+          "token_id": 5726,
+          "position": 14
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 15
+        },
+        {
+          "text": " generate",
+          "label": "green",
+          "token_id": 6923,
+          "position": 16
+        },
+        {
+          "text": " accurate",
+          "label": "green",
+          "token_id": 13382,
+          "position": 17
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 18
+        },
+        {
+          "text": " up",
+          "label": "green",
+          "token_id": 705,
+          "position": 19
+        },
+        {
+          "text": "-to",
+          "label": "green",
+          "token_id": 4686,
+          "position": 20
+        },
+        {
+          "text": "-date",
+          "label": "red",
+          "token_id": 18413,
+          "position": 21
+        },
+        {
+          "text": " answers",
+          "label": "green",
+          "token_id": 11253,
+          "position": 22
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 23
+        },
+        {
+          "text": " user",
+          "label": "green",
+          "token_id": 1196,
+          "position": 24
+        },
+        {
+          "text": " queries",
+          "label": "green",
+          "token_id": 19556,
+          "position": 25
+        },
+        {
+          "text": " by",
+          "label": "red",
+          "token_id": 553,
+          "position": 26
+        },
+        {
+          "text": " providing",
+          "label": "green",
+          "token_id": 8241,
+          "position": 27
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 28
+        },
+        {
+          "text": " rich",
+          "label": "green",
+          "token_id": 9080,
+          "position": 29
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 30
+        },
+        {
+          "text": " diverse",
+          "label": "red",
+          "token_id": 16807,
+          "position": 31
+        },
+        {
+          "text": " pool",
+          "label": "green",
+          "token_id": 7314,
+          "position": 32
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 33
+        },
+        {
+          "text": " information",
+          "label": "red",
+          "token_id": 1995,
+          "position": 34
+        },
+        {
+          "text": " from",
+          "label": "green",
+          "token_id": 504,
+          "position": 35
+        },
+        {
+          "text": " various",
+          "label": "red",
+          "token_id": 5257,
+          "position": 36
+        },
+        {
+          "text": " contexts",
+          "label": "green",
+          "token_id": 37597,
+          "position": 37
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 38
+        },
+        {
+          "text": " For",
+          "label": "red",
+          "token_id": 1752,
+          "position": 39
+        },
+        {
+          "text": " instance",
+          "label": "red",
+          "token_id": 2867,
+          "position": 40
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 41
+        },
+        {
+          "text": " academic",
+          "label": "red",
+          "token_id": 14250,
+          "position": 42
+        },
+        {
+          "text": " journals",
+          "label": "green",
+          "token_id": 41680,
+          "position": 43
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 44
+        },
+        {
+          "text": " news",
+          "label": "green",
+          "token_id": 3669,
+          "position": 45
+        },
+        {
+          "text": " articles",
+          "label": "red",
+          "token_id": 9709,
+          "position": 46
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 47
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 48
+        },
+        {
+          "text": " expert",
+          "label": "red",
+          "token_id": 6203,
+          "position": 49
+        },
+        {
+          "text": " opinions",
+          "label": "green",
+          "token_id": 17979,
+          "position": 50
+        },
+        {
+          "text": " contribute",
+          "label": "green",
+          "token_id": 16792,
+          "position": 51
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 52
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 53
+        },
+        {
+          "text": " comprehensive",
+          "label": "green",
+          "token_id": 15817,
+          "position": 54
+        },
+        {
+          "text": " understanding",
+          "label": "green",
+          "token_id": 8660,
+          "position": 55
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 56
+        },
+        {
+          "text": " a",
+          "label": "green",
+          "token_id": 264,
+          "position": 57
+        },
+        {
+          "text": " topic",
+          "label": "red",
+          "token_id": 8544,
+          "position": 58
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 59
+        },
+        {
+          "text": " However",
+          "label": "green",
+          "token_id": 4354,
+          "position": 60
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 61
+        },
+        {
+          "text": " these",
+          "label": "red",
+          "token_id": 1493,
+          "position": 62
+        },
+        {
+          "text": " sources",
+          "label": "red",
+          "token_id": 8173,
+          "position": 63
+        },
+        {
+          "text": " still",
+          "label": "green",
+          "token_id": 2058,
+          "position": 64
+        },
+        {
+          "text": " require",
+          "label": "green",
+          "token_id": 1373,
+          "position": 65
+        },
+        {
+          "text": " verification",
+          "label": "red",
+          "token_id": 22901,
+          "position": 66
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 67
+        },
+        {
+          "text": " ensure",
+          "label": "green",
+          "token_id": 5978,
+          "position": 68
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 69
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 70
+        },
+        {
+          "text": " delivers",
+          "label": "red",
+          "token_id": 27321,
+          "position": 71
+        },
+        {
+          "text": " trustworthy",
+          "label": "green",
+          "token_id": 55942,
+          "position": 72
+        },
+        {
+          "text": " information",
+          "label": "red",
+          "token_id": 1995,
+          "position": 73
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 74
+        },
+        {
+          "text": " Verification",
+          "label": "red",
+          "token_id": 55473,
+          "position": 75
+        },
+        {
+          "text": " is",
+          "label": "green",
+          "token_id": 374,
+          "position": 76
+        },
+        {
+          "text": " crucial",
+          "label": "red",
+          "token_id": 16587,
+          "position": 77
+        },
+        {
+          "text": " because",
+          "label": "red",
+          "token_id": 1576,
+          "position": 78
+        },
+        {
+          "text": " sources",
+          "label": "red",
+          "token_id": 8173,
+          "position": 79
+        },
+        {
+          "text": " may",
+          "label": "green",
+          "token_id": 1231,
+          "position": 80
+        },
+        {
+          "text": " contain",
+          "label": "red",
+          "token_id": 6644,
+          "position": 81
+        },
+        {
+          "text": " biases",
+          "label": "green",
+          "token_id": 49083,
+          "position": 82
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 83
+        },
+        {
+          "text": " outdated",
+          "label": "green",
+          "token_id": 40526,
+          "position": 84
+        },
+        {
+          "text": " information",
+          "label": "red",
+          "token_id": 1995,
+          "position": 85
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 86
+        },
+        {
+          "text": " or",
+          "label": "green",
+          "token_id": 476,
+          "position": 87
+        },
+        {
+          "text": " falsehood",
+          "label": "red",
+          "token_id": 95018,
+          "position": 88
+        },
+        {
+          "text": "s",
+          "label": "green",
+          "token_id": 82,
+          "position": 89
+        },
+        {
+          "text": ";",
+          "label": "green",
+          "token_id": 26,
+          "position": 90
+        },
+        {
+          "text": " thus",
+          "label": "green",
+          "token_id": 8450,
+          "position": 91
+        },
+        {
+          "text": ",",
+          "label": "red",
+          "token_id": 11,
+          "position": 92
+        },
+        {
+          "text": " cross",
+          "label": "green",
+          "token_id": 5312,
+          "position": 93
+        },
+        {
+          "text": "-re",
+          "label": "green",
+          "token_id": 5504,
+          "position": 94
+        },
+        {
+          "text": "fer",
+          "label": "red",
+          "token_id": 802,
+          "position": 95
+        },
+        {
+          "text": "encing",
+          "label": "green",
+          "token_id": 11373,
+          "position": 96
+        },
+        {
+          "text": " is",
+          "label": "green",
+          "token_id": 374,
+          "position": 97
+        },
+        {
+          "text": " necessary",
+          "label": "red",
+          "token_id": 5871,
+          "position": 98
+        },
+        {
+          "text": " to",
+          "label": "green",
+          "token_id": 311,
+          "position": 99
+        },
+        {
+          "text": " validate",
+          "label": "green",
+          "token_id": 9593,
+          "position": 100
+        },
+        {
+          "text": " facts",
+          "label": "red",
+          "token_id": 13064,
+          "position": 101
+        },
+        {
+          "text": " and",
+          "label": "red",
+          "token_id": 323,
+          "position": 102
+        },
+        {
+          "text": " maintain",
+          "label": "green",
+          "token_id": 10306,
+          "position": 103
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 104
+        },
+        {
+          "text": " reliability",
+          "label": "green",
+          "token_id": 30538,
+          "position": 105
+        },
+        {
+          "text": " of",
+          "label": "green",
+          "token_id": 315,
+          "position": 106
+        },
+        {
+          "text": " the",
+          "label": "red",
+          "token_id": 279,
+          "position": 107
+        },
+        {
+          "text": " AI",
+          "label": "green",
+          "token_id": 15235,
+          "position": 108
+        },
+        {
+          "text": "'s",
+          "label": "green",
+          "token_id": 594,
+          "position": 109
+        },
+        {
+          "text": " responses",
+          "label": "green",
+          "token_id": 14507,
+          "position": 110
+        },
+        {
+          "text": ".",
+          "label": "green",
+          "token_id": 13,
+          "position": 111
+        }
+      ],
+      "token_spacing": "verbatim",
+      "detection": {
+        "z_score": 2.0788046015507495,
+        "score_value": null,
+        "score_kind": "z",
+        "green_fraction": 0.5982142857142857,
+        "positive_fraction": null,
+        "mean_g": null,
+        "p_value": null,
+        "p_threshold": null,
+        "num_scored_tokens": 112,
+        "is_watermarked": false,
+        "threshold": 4.0,
+        "reason": null
+      },
+      "attack_method": "SA"
+    }
+  ],
+  "provenance": {
+    "backend": "transformers",
+    "device": "cuda:4",
+    "seed": 42,
+    "requested_device": "cuda:4",
+    "dtype": "torch.bfloat16",
+    "model_revision": "main",
+    "attack": "SA",
+    "elapsed_seconds": 11.662,
+    "kind": "recorded",
+    "captured_at": "2026-12-03T13:49:36.048853+00:00",
+    "source": "真实本地模型运行记录",
+    "source_sha256": {
+      "src/api/engine.py": "61ca09a97c5aff4d100c682b59cc24793f259932394f5ec8d388a8df640801c6",
+      "src/api/settings.py": "5c5cd0271f629a5ec914acd79ddde0fd8f6e61ce7e1874902a23bff09d31195b",
+      "src/watermark/__init__.py": "ced0fb5b502635fa7ba074ab94957460fe4d1430a88025f1a07cb0a50273f89c",
+      "src/watermark/factory.py": "9e50b6d8b844d54f38b157cdd8920a7066297aa738eba77d9a8b8c6cb2bab748",
+      "src/watermark/greenlist.py": "07873a6dc00935131834a544e33491914bd93889744287ff0e5ee2351ce3e3d9",
+      "src/watermark/transformers_backend.py": "573139c6fad29cac9773780f133a2c9f47001c88b2d7fc20f8afbd379fb0df93",
+      "src/watermark/unbiased.py": "0a75330c9d11d503e765a23c483243f531116bb444ec8f53c8422b9a6d0ce8a2",
+      "src/attack/llmp/llmp.py": "56a8f926d9a1d1ba5cf71bca2117b1353304c8992acd237987e19ccce76436ac",
+      "src/attack/sira/sira.py": "1b3982cc30913dc6d750134687d95ba5720976515d7627dd5997e5799cb8a859",
+      "src/attack/smoothing/smoothing.py": "eef564fff197a4b78d27f01832c003ebcd26fb12749c01005d59f58e03a584a6"
+    },
+    "checkpoint_metadata_sha256": {
+      "config.json": "7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+      "model.safetensors.index.json": "624bf7c47cd12468fdc16e38a47cf4f19e0415b859a223ba3c027eed2f0e1028"
+    },
+    "uw_key_fingerprint": null
+  },
+  "example_id": "retrieval",
+  "language": "en",
+  "experiment_config": {
+    "version": 1,
+    "chapter": 7,
+    "toolkit": "marksec",
+    "common": {
+      "lang": "en",
+      "device": "cuda:4",
+      "dtype": "bfloat16",
+      "seed": 42
+    },
+    "models": {
+      "default": {
+        "source": "local_path",
+        "path": "/data3/trustllm/models/Qwen2.5-7B-Instruct"
+      }
+    },
+    "chapter_params": {
+      "prompt": "In one paragraph of four complete sentences (about 100 words), explain how retrieved sources can help an AI answer and why those sources still need verification. Do not use a list.",
+      "watermark": "Unigram",
+      "attack": "SA",
+      "max_new_tokens": 256,
+      "gamma": 0.5,
+      "delta": 3,
+      "z_threshold": 4,
+      "k_top_tokens": 10,
+      "alpha_smoothness": 1,
+      "confidence_norm_samples": 32
+    }
+  }
+}

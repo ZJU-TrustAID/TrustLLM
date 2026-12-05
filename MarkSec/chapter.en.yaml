@@ -1,0 +1,57 @@
+lang: en
+title: Text Watermarking
+brief: An interactive MarkSec workbench for watermarking text, applying LLMP, SIRA, or SA erasure, and comparing detection evidence.
+models:
+  - role: default
+    title: Generation model (shared by watermark embedding and erasure)
+params:
+  - key: example_language
+    title: Example language
+    option_labels: {English: English, 中文: Chinese}
+  - key: prompt_en
+    title: English prompt
+  - key: prompt_zh
+    title: Chinese prompt
+  - key: watermark
+    title: Watermarking method
+  - key: attack
+    title: Erasure method
+    option_labels: {none: No erasure, LLMP: LLMP rewriting, SIRA: SIRA rewriting, SA: Probability smoothing}
+  - key: kgw_gamma
+    title: KGW · Green-list fraction
+  - key: kgw_delta
+    title: KGW · Bias
+  - key: kgw_z_threshold
+    title: KGW · z-score threshold
+  - key: unigram_gamma
+    title: Unigram · Green-list fraction
+  - key: unigram_delta
+    title: Unigram · Bias
+  - key: unigram_z_threshold
+    title: Unigram · z-score threshold
+  - key: ngram_len
+    title: SynthID · n-gram length
+  - key: synthid_z_threshold
+    title: SynthID · z-score threshold
+  - key: context_length
+    title: UW · Context tokens
+  - key: p_threshold
+    title: UW · p-value threshold
+  - key: max_new_tokens
+    title: Generation length
+  - key: attack_temperature
+    title: LLMP · Temperature
+  - key: attack_top_p
+    title: LLMP · Top-p
+  - key: attack_max_new_tokens
+    title: LLMP · Rewrite length
+  - key: self_information_threshold
+    title: SIRA · Self-information percentile
+  - key: sira_max_new_tokens
+    title: SIRA · Tokens per stage
+  - key: k_top_tokens
+    title: SA · Top-k
+  - key: alpha_smoothness
+    title: SA · Smoothing strength
+  - key: confidence_norm_samples
+    title: SA · Calibration samples

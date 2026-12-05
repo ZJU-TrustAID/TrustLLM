@@ -77,19 +77,25 @@ class RecordStore:
             result['experiment_config'] = record['config']
             result.setdefault('provenance', {}).update(config_hash=record['config_hash'], recorded_at=ended)
         params = record['config']['chapter_params']
+        language = record['config'].get('common', {}).get('lang', 'zh')
+        english = language == 'en'
         title = f"{params['watermark']} / {params['attack']}"
-        summary = title + (' · 实验完成' if state == 'succeeded' else ' · 已停止' if state == 'stopped' else ' · 运行失败')
-        blocks = [{'type': 'markdown', 'title': '实验配置', 'content':
-                   f"提示词：{params['prompt']}\n\n方法：{title} · seed={record['config']['common']['seed']}\n\n配置指纹：{record['config_hash']}"}]
+        state_suffix = (' · completed' if state == 'succeeded' else ' · stopped' if state == 'stopped' else ' · failed') if english else (' · 实验完成' if state == 'succeeded' else ' · 已停止' if state == 'stopped' else ' · 运行失败')
+        summary = title + state_suffix
+        config_title = 'Experiment configuration' if english else '实验配置'
+        config_content = (f"Prompt: {params['prompt']}\n\nMethod: {title} · seed={record['config']['common']['seed']}\n\nConfig fingerprint: {record['config_hash']}"
+                          if english else f"提示词：{params['prompt']}\n\n方法：{title} · seed={record['config']['common']['seed']}\n\n配置指纹：{record['config_hash']}")
+        blocks = [{'type': 'markdown', 'title': config_title, 'content': config_content}]
         for variant in (result or {}).get('variants', []):
             d = variant.get('detection') or {}
             score = d.get('score_value') if d.get('score_kind') == 'sum' else d.get('z_score')
             blocks.append({'type': 'markdown', 'title': variant['label'], 'content': variant['text']})
-            blocks.append({'type': 'table', 'title': '检测证据', 'header': ['统计量', '分数', '阈值', '计分词元', '判定'],
+            blocks.append({'type': 'table', 'title': 'Detection evidence' if english else '检测证据',
+                           'header': ['Statistic', 'Score', 'Threshold', 'Scored tokens', 'Verdict'] if english else ['统计量', '分数', '阈值', '计分词元', '判定'],
                            'rows': [[d.get('score_kind', 'z'), score, d.get('threshold'), d.get('num_scored_tokens'),
-                                     '检出' if d.get('is_watermarked') else '未检出']]})
+                                     ('Detected' if d.get('is_watermarked') else 'Not detected') if english else ('检出' if d.get('is_watermarked') else '未检出')]]})
         if result is None and partial:
-            blocks.append({'type': 'markdown', 'title': '中断前已生成文字（未完成检测）', 'content': partial})
+            blocks.append({'type': 'markdown', 'title': 'Text before interruption (detection incomplete)' if english else '中断前已生成文字（未完成检测）', 'content': partial})
         self._write(path / 'experiment.json', record)
         self._write(path / 'result.json', {'status': state, 'summary': summary, 'blocks': blocks, 'error': error,
                    'data': result, 'artifacts': [{'name': 'experiment.json'}, {'name': 'config.yaml'}]})
