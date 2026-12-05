@@ -95,6 +95,11 @@ class HubConfig:
     def chapter_roots(self) -> list[Path]:
         return [(self.root / str(entry)).resolve() for entry in self.get("chapter_dirs", ["."])]
 
+    @property
+    def model_roots(self) -> list[Path]:
+        """Directories that hold the shared local model snapshots (``model_dirs``)."""
+        return [(self.root / str(entry)).resolve() for entry in self.get("model_dirs", ["models"])]
+
     def frontend_port(self, toolkit: str, default: int) -> int:
         overrides = self.get("frontend_ports") or {}
         return int(overrides.get(toolkit, default))

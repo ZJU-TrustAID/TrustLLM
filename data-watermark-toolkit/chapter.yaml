@@ -2,6 +2,7 @@
 chapter: 2
 title: 数据集水印
 toolkit: datamark
+name: DataMark   # hub 左侧目录显示的工具包名；toolkit 是内部标识（URL/接口/存储键），保持不变
 version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: DataMark 数据集水印实验台：5 类训练时水印（金丝雀记忆 / 版本对照 / 虚构知识 / 分布统计 / 触发行为）真实嵌入 → 微调可疑模型 → 论文检测，按实验配置中的 α 判定。
@@ -13,6 +14,7 @@ setup:
 
 frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
+  languages: [zh, en]
   autostart: true        # 前端服务轻量（纯标准库）：模型在提交实验时才由子进程加载
   server:
     # 复用 DataMark 实验台 API（与 toolkit.html 同一套 datamark.real 实现）。

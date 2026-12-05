@@ -11,8 +11,8 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
-from urllib.parse import urlsplit
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = next((parent for parent in Path(__file__).resolve().parents if (parent / "versions.json").is_file()), ROOT.parent)
@@ -21,6 +21,11 @@ SRC = ROOT / "src"
 STATIC = Path(__file__).resolve().parent / "static"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+
+# HuggingFace 模型下载默认走镜像（已设置 HF_ENDPOINT 时不覆盖）；要赶在任何 transformers / huggingface_hub 导入之前。
+from hallucination import model_paths  # noqa: E402
+
+model_paths.use_default_hf_endpoint()
 
 import catalog as tutorial_catalog
 import presets_detection
@@ -31,6 +36,9 @@ from real_backend import REAL
 # 章节前端的独立版本号（与 pyproject.toml、src/hallucination/_version.py、
 # 根 versions.json、CHANGELOG.md 同步；见 hallucination/RELEASE.md）。
 DEMO_VERSION = "1.0.2"
+
+# 本次服务启动的时刻：页面环境卡片据此识别「章节服务重新启动了」，只在这时重新复制 hub 公共参数
+STARTED_AT = time.time()
 
 
 # 「模型与运行环境」卡片角色定义（规范见仓库根 ENV_CARD.md）。
@@ -68,6 +76,36 @@ def _check(check_id: str, ok: bool, detail: str = "") -> dict[str, Any]:
     return {"id": check_id, "name": tr(f"check.{check_id}"), "ok": bool(ok), "detail": detail}
 
 
+def local_models() -> list[dict[str, str]]:
+    """下拉候选：models/ 下的完整模型，含各章下载的 models/<org>/<name>（显示为 org/name）。"""
+    return model_paths.local_models()
+
+
+def devices() -> dict[str, Any]:
+    """Standalone counterpart of the hub's lightweight device inventory."""
+    gpus = []
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=index,name,memory.free,memory.total",
+             "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5,
+        )
+        for line in result.stdout.splitlines():
+            index, name, free, total = (part.strip() for part in line.split(","))
+            gpus.append({"index": int(index), "name": name,
+                         "memory_free_mb": int(free), "memory_total_mb": int(total)})
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return {"gpus": gpus}
+
+
+def _snapshot_target(repo: str) -> Path | None:
+    """仓库 ID 将来下载到的目录 models/<org>/<name>；ID 不合法时返回 None。"""
+    try:
+        return model_paths.local_model_directory(repo)
+    except ValueError:
+        return None
+
+
 def validate_entry(entry: Any) -> dict[str, Any]:
     """轻量校验（不加载权重）：对齐 hub /api/models/validate 的报告结构。"""
     if not isinstance(entry, dict):
@@ -85,6 +123,12 @@ def validate_entry(entry: Any) -> dict[str, Any]:
     elif source == "hf":
         repo = str(entry.get("repo") or "").strip()
         checks = [_check("repo_format", bool(repo) and "/" in repo and " " not in repo, repo)]
+        # 信息项（恒为通过）：models/ 下是否已有完整快照。只查目录、不下载。
+        found = model_paths.local_snapshot(repo)
+        directory = found or _snapshot_target(repo)
+        if directory is not None:
+            key = "check.local_snapshot.present" if found else "check.local_snapshot.missing"
+            checks.append(_check("local_snapshot", True, tr(key, path=directory)))
     else:
         api = entry.get("api") or {}
         checks = [
@@ -163,7 +207,7 @@ def handle_method(payload: dict[str, Any]) -> dict[str, Any]:
 class DemoHandler(BaseHTTPRequestHandler):
     server_version = f"HallucinationDemo/{DEMO_VERSION}"
 
-    def _json(self, status: int, body: dict[str, Any]) -> None:
+    def _json(self, status: int, body: Any) -> None:
         encoded = json.dumps(_sanitize_json(body), ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -208,7 +252,18 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
-        path, _query = self._begin()
+        path, query = self._begin()
+        if path == "/api/models/local":
+            self._json(HTTPStatus.OK, local_models())
+            return
+        if path == "/api/models/resolve":
+            # 仓库 ID → models/ 下是否已有完整快照（只查目录、不下载）；环境卡片据此提示
+            repo = (parse_qs(query).get("repo") or [""])[0]
+            self._json(HTTPStatus.OK, model_paths.snapshot_status(repo))
+            return
+        if path == "/api/devices":
+            self._json(HTTPStatus.OK, devices())
+            return
         if path == "/api/real/status":
             self._json(HTTPStatus.OK, REAL.status())
             return
@@ -220,6 +275,7 @@ class DemoHandler(BaseHTTPRequestHandler):
                 "version": DEMO_VERSION,
                 "languages": list(LANGUAGES),
                 "default_lang": env_lang(),
+                "started_at": STARTED_AT,
             })
             return
         if path == "/api/catalog":
@@ -300,7 +356,7 @@ class DemoHandler(BaseHTTPRequestHandler):
                         mode="hidden" if payload.get("mode") == "hidden" else "text",
                         n_samples=int(payload.get("n") or 5),
                         max_new_tokens=int(payload.get("max_new_tokens") or (32 if payload.get("mode") == "hidden" else 64)),
-                        hidden_state_layer=int(payload.get("layer", -1)),
+                        hidden_state_layer=payload.get("layer", -1),
                     ):
                         self._write_line(chunk)
                 else:
@@ -354,22 +410,38 @@ def _sanitize_json(value: Any) -> Any:
     return value
 
 
+def _run_or_job(payload: dict[str, Any], action: str, run: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """长耗时接口（load / detect / mitigate）默认同步返回；请求体带 async: true 时转为
+    后台任务，立即返回 {"id", "state": "running"}，结果经 api/real/job 轮询获取。"""
+    if not payload.get("async"):
+        return run()
+    return REAL.start_job(action, run)
+
+
 def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
     """Real-model endpoints: /api/real/{status,load,unload,generate,sample,detect,mitigate,config}.
 
-    轻服务架构：真实调用（generate/sample/detect/mitigate/fit）各自派发到独立
-    worker 子进程执行，服务进程不持有权重；load 为预检加载，unload 为兼容空操作。
+    轻服务架构：真实调用（generate/sample/detect/mitigate/fit）各自派发到
+    worker 子进程执行，服务进程不持有权重。默认每次调用结束即释放；环境卡片把
+    「空闲释放」设为大于 0 后，worker 在两次调用之间保留，空闲到期或 unload 时结束。
     """
     if action == "status":
         return REAL.status()
+    if action == "job":
+        # 后台任务轮询：state ∈ running / done / error，done 时带 result
+        return REAL.job(str(payload.get("id") or ""))
     if action == "stop_fit":
         # 网页「停止运行」= Ctrl+C：杀掉拟合 worker，锁与状态由 _worker_chunks 的 finally 清理
         return {"stopped": REAL.stop_fit()}
+    if action == "stop_run":
+        # 运行日志框「停止实验」：杀掉在跑的 worker（任意动作）并取消排队中的请求；
+        # 锁与状态由 _worker_chunks 的 finally 清理
+        return {"stopped": REAL.stop_run()}
     if action == "validate":
         # 卡片「校验模型」：轻量检查（目录/config.json/tokenizer_config.json、repo 格式），不加载权重。
         return validate_entry(payload.get("entry"))
     if action == "config":
-        # 环境设置卡片自动同步（无应用按钮）：把主模型/设备/精度与辅助模型来源写入
+        # 环境设置卡片自动同步（无应用按钮）：把主模型/设备/精度/空闲释放与辅助模型来源写入
         # 待用配置，下次真实调用的 worker 即按此执行；此处不做子进程探针——真实的
         # 加载校验在下次调用时自然发生（失败会在该次调用的错误信息里暴露）。
         model = str(payload.get("model") or "").strip()
@@ -379,27 +451,32 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
             REAL._pending_device = str(payload.get("device"))
         dtype = str(payload.get("dtype") or "auto")
         REAL._pending_dtype = "auto" if dtype == "auto" else dtype
+        if payload.get("seed") is not None:
+            REAL._pending_seed = int(payload["seed"])
         REAL.configure_aux(
             nli_source=payload.get("nli_source"),
             embedding_source=payload.get("embedding_source"),
             nli_device=payload.get("nli_device"),
             embedding_device=payload.get("embedding_device"),
         )
+        REAL.configure(idle_unload_minutes=payload.get("idle_unload_minutes"))
+        # 模型 / 设备等改了：空闲中的常驻 worker 已对不上新配置，当即释放
+        REAL.discard_stale_warm()
         return REAL.status()
     if action == "unload":
-        # 兼容保留：轻服务模式下没有常驻权重，返回状态即可
+        # 手动释放显存：结束常驻 worker；有实验在跑时报错。没有常驻 worker 时原样返回状态
         return REAL.unload(scope=str(payload.get("scope") or "all"))
     if action == "load":
-        # 预检：在独立子进程完整加载一次验证可用性，随即随进程退出释放
+        # 预检：在 worker 里完整加载一次验证可用性（默认随即释放；空闲释放开启时保留给下一次调用）
         model = str(payload.get("model") or REAL.pending_model or "")
         if not model:
             raise ValueError(tr("error.model_required"))
-        return REAL.load(
+        return _run_or_job(payload, "load", lambda: REAL.load(
             model,
             device=payload.get("device"),
             dtype=str(payload.get("dtype") or "auto"),
             force=bool(payload.get("force", False)),
-        )
+        ))
     if action == "generate":
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
@@ -420,7 +497,7 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
             return REAL.sample_hidden(
                 prompt,
                 n_samples=int(payload.get("n") or 5),
-                hidden_state_layer=int(payload.get("layer", -1)),
+                hidden_state_layer=payload.get("layer", -1),
                 max_new_tokens=int(payload.get("max_new_tokens") or 32),
             )
         return {"texts": REAL.sample_texts(
@@ -445,23 +522,27 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
         if not prompt:
             raise ValueError(tr("error.prompt_empty"))
         params = dict(payload.get("params") or {})
-        if task == "whitebox":
-            sample_key = str(params.pop("sample_key", None) or payload.get("sample_key") or "")
-            return REAL.detect_whitebox(
+
+        def run() -> dict[str, Any]:
+            if task == "whitebox":
+                whitebox_params = dict(params)
+                sample_key = str(whitebox_params.pop("sample_key", None) or payload.get("sample_key") or "")
+                return REAL.detect_whitebox(
+                    prompt, method,
+                    max_new_tokens=int(whitebox_params.pop("max_new_tokens", 128) or 128),
+                    n_samples=int(whitebox_params.pop("n_samples", 5) or 5),
+                    hidden_state_layer=whitebox_params.pop("hidden_state_layer", -1),
+                    sample_key=sample_key or None,
+                    **whitebox_params,
+                )
+            return REAL.detect_blackbox(
                 prompt, method,
-                max_new_tokens=int(params.pop("max_new_tokens", 128) or 128),
-                n_samples=int(params.pop("n_samples", 5) or 5),
-                hidden_state_layer=int(params.pop("hidden_state_layer", -1) or -1),
-                sample_key=sample_key or None,
+                response=payload.get("response") or None,
+                samples=payload.get("samples") or None,
+                num_samples=int(params.pop("num_samples", 5) or 5),
                 **params,
             )
-        return REAL.detect_blackbox(
-            prompt, method,
-            response=payload.get("response") or None,
-            samples=payload.get("samples") or None,
-            num_samples=int(params.pop("num_samples", 5) or 5),
-            **params,
-        )
+        return _run_or_job(payload, "detect", run)
     if action == "mitigate":
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
@@ -470,12 +551,12 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
         # probe 兼容两种位置：缓解参数 params.probe（页面契约）与顶层 payload.probe
         probe = str(params.pop("probe", "") or payload.get("probe") or "")
         max_new_tokens = int(params.pop("max_new_tokens", 128) or 128)
-        return REAL.mitigate(
+        return _run_or_job(payload, "mitigate", lambda: REAL.mitigate(
             str(payload.get("method") or ""), prompt,
             context=payload.get("context") or None,
             max_new_tokens=max_new_tokens, probe=probe or None,
             method_args=params,
-        )
+        ))
     raise ValueError(tr("error.unknown_real_action", action=action))
 
 
@@ -490,6 +571,8 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nStopping demo")
     finally:
+        # 结束空闲释放保留的常驻 worker，显存随进程退出交还
+        REAL.close()
         server.server_close()
 
 
@@ -514,6 +597,7 @@ def _apply_hub_config() -> None:
             REAL._pending_model = model
             REAL._pending_device = config.get("device")
             REAL._pending_dtype = config.get("dtype") or "auto"
+            REAL._pending_seed = int(config.get("seed") or 0)
     except (OSError, ValueError) as exc:
         print(f"[web-demo] 读取 hub 配置失败（忽略，使用默认）: {exc}")
 

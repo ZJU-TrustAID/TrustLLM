@@ -147,6 +147,22 @@ def test_health_reports_languages_and_query_keeps_routing(http_server) -> None:
     assert body["default_lang"] == "zh"                       # 未设置 TRUSTLLM_LANG：部署默认中文
 
 
+def test_models_resolve_reports_local_snapshot(http_server, models_root, make_snapshot) -> None:
+    """api/models/resolve：仓库 ID → models/ 下是否已有完整快照（只查目录、不下载）。"""
+    status, text = _call(http_server, "/api/models/resolve?repo=org/model&lang=en")
+    assert status == 200                                      # 带查询串仍命中 /api/models/resolve
+    assert json.loads(text) == {
+        "repo": "org/model", "local": False, "target": str((models_root / "org" / "model").resolve()),
+    }
+
+    snapshot = make_snapshot("org/model")
+    status, text = _call(http_server, "/api/models/resolve?repo=org/model")
+    assert json.loads(text) == {"repo": "org/model", "local": True, "path": str(snapshot.resolve())}
+
+    status, text = _call(http_server, "/api/models/resolve?repo=bad")
+    assert json.loads(text) == {"repo": "bad", "local": False}  # 不合法的 ID 没有下载目标
+
+
 def test_english_responses_contain_no_chinese(http_server) -> None:
     """服务端产出的文案在 lang=en 下不得含中文（ENGLISH_VERSION.md §7）。"""
     checks = [

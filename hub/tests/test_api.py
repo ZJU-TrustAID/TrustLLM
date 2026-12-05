@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from trustllm_hub.app import create_app
 
-from conftest import sample_run_config
+from conftest import make_snapshot, sample_run_config
 
 
 @pytest.fixture
@@ -46,6 +46,35 @@ def test_model_validate_endpoint(client: TestClient) -> None:
     )
     assert response.status_code == 200
     assert response.json()["ok"] is True
+
+
+def test_model_snapshot_endpoints(client: TestClient, hub_env) -> None:
+    roots = hub_env.model_roots
+    entry = {"source": "hf", "repo": "org/model"}
+
+    # Not downloaded yet: the chapters fetch it to models/<org>/<name>.
+    assert client.get("/api/models/resolve", params={"repo": "org/model"}).json() == {
+        "repo": "org/model", "local": False, "target": str(roots[0] / "org" / "model"),
+    }
+    info = client.post("/api/models/validate", json={"entry": entry}).json()["checks"][-1]
+    assert info["ok"] is True and "未下载" in info["detail"]
+    assert client.get("/api/models/resolve", params={"repo": "not a repo"}).json() == {
+        "repo": "not a repo", "local": False,
+    }
+
+    snapshot = make_snapshot(roots[0], "org/model").resolve()
+    assert client.get("/api/models/resolve", params={"repo": "org/model"}).json() == {
+        "repo": "org/model", "local": True, "path": str(snapshot),
+    }
+    info = client.post("/api/models/validate", json={"entry": entry}).json()["checks"][-1]
+    assert info["ok"] is True and str(snapshot) in info["detail"]
+
+    # The dropdown covers both layouts; two-level entries are named org/name.
+    flat = make_snapshot(roots[0], "flat-model").resolve()
+    assert client.get("/api/models/local").json() == [
+        {"name": "flat-model", "path": str(flat)},
+        {"name": "org/model", "path": str(snapshot)},
+    ]
 
 
 def test_full_run_flow(client: TestClient) -> None:

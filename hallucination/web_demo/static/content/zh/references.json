@@ -80,6 +80,7 @@
    "anchor": "基于一致性检测",
    "paper": "SelfCheckGPT: Zero-resource Black-box Hallucination Detection for Generative Large Language Models (Manakul et al., 2023)"
   },
+  "llm_judge": {"section": "6.5.1.8", "label": "基于一致性检测", "anchor": "基于一致性检测", "paper": ""},
   "selfcheck_bertscore": {
    "section": "6.5.1.8",
    "label": "基于一致性检测",

@@ -77,6 +77,19 @@ def make_chapter_dir(root: Path, *, toolkit: str = "fakekit", manifest: str = FA
     return directory
 
 
+def make_snapshot(models_root: Path, relative: str, *, weights: bool = True) -> Path:
+    """A fake checkpoint directory under models/; complete unless ``weights`` is False."""
+    directory = models_root / relative
+    directory.mkdir(parents=True)
+    # Non-empty JSON objects: the completeness check rejects empty config/tokenizer files.
+    (directory / "config.json").write_text('{"model_type": "fake"}', encoding="utf-8")
+    (directory / "tokenizer_config.json").write_text('{"model_max_length": 512}', encoding="utf-8")
+    (directory / "tokenizer.json").write_text('{"model": {"vocab": {"a": 0}}}', encoding="utf-8")
+    if weights:
+        (directory / "model.safetensors").write_bytes(b"weights")
+    return directory
+
+
 def make_config(root: Path, **overrides) -> HubConfig:
     data = dict(DEFAULTS)
     data.update({"chapter_dirs": ["chapters"], "max_concurrent_runs": 1, **overrides})

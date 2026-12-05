@@ -1,6 +1,8 @@
 """Supervise the local Qwen and guard web services with one command (POSIX)."""
 from __future__ import annotations
 
+from .lang import tr, lang_env
+
 import argparse
 from contextlib import ExitStack
 import json
@@ -29,28 +31,28 @@ def build_commands(config, root):
         if not isinstance(command, list) or not command or any(
             not isinstance(part, str) or not part for part in command
         ):
-            raise ValueError("command 必须是非空字符串数组")
+            raise ValueError(tr("msg.command.must.be.a.nonempty.array.of.strings"))
     for section in (qwen, web):
         if type(section["port"]) is not int or not 1 <= section["port"] <= 65535:
-            raise ValueError("端口必须是 1–65535 的整数")
+            raise ValueError(tr("msg.port.must.be.an.integer.between.1.and.65535"))
     if qwen["port"] == web["port"]:
-        raise ValueError("Qwen 和网页必须使用不同端口")
+        raise ValueError(tr("msg.qwen.and.the.web.service.must.use.different.ports"))
     if not isinstance(web["host"], str) or not web["host"]:
-        raise ValueError("web.host 必须是非空地址")
+        raise ValueError(tr("msg.web.host.must.be.a.nonempty.address"))
     if not isinstance(guard["device"], str) or not guard["device"]:
-        raise ValueError("guard.device 必须是非空字符串")
+        raise ValueError(tr("msg.guard.device.must.be.a.nonempty.string"))
     memory = qwen["gpu_memory_utilization"]
     if type(memory) not in (int, float) or not 0 < memory < 1:
-        raise ValueError("gpu_memory_utilization 必须大于 0 且小于 1")
+        raise ValueError(tr("msg.gpu.memory.utilization.must.be.greater.than.0.and.less.than.1"))
     timeout = config["startup_timeout"]
     if type(timeout) not in (int, float) or not 0 < timeout <= 86400:
-        raise ValueError("startup_timeout 必须大于 0 且不超过 86400 秒")
+        raise ValueError(tr("msg.startup.timeout.must.be.greater.than.0.and.at.most.86400.seconds"))
     guard_model = resolve_model_source(guard["model"], root)
     qwen_model = resolve_model_source(qwen["model"], root)
     for model, filename in ((guard_model, "tokenizer_config.json"), (qwen_model, "config.json")):
         path = Path(model)
         if path.is_absolute() and not (path / filename).is_file():
-            raise ValueError(f"模型目录缺少 {filename}: {path}；请准备权重或修改配置")
+            raise ValueError(tr("msg.model.directory.is.missing.prepare.the.weights.or.update.the.conf", p0=filename, p1=path))
 
     qwen_command = [
         *qwen["command"], "serve", qwen_model,
@@ -106,7 +108,7 @@ def check_children(children):
     for name, process in children:
         code = process.poll()
         if code is not None:
-            raise RuntimeError(f"{name} 已退出（状态码 {code}），请查看 runs/{name}.log")
+            raise RuntimeError(tr("msg.exited.code.check.runs.log", p0=name, p1=code, p2=name))
 
 
 def wait_ready(url, children, timeout):
@@ -122,7 +124,7 @@ def wait_ready(url, children, timeout):
         except OSError:
             pass
         time.sleep(0.2)
-    raise TimeoutError(f"等待服务就绪超时：{url}；请查看 runs/ 下的日志")
+    raise TimeoutError(tr("msg.timed.out.waiting.for.service.check.the.logs.under.runs", p0=url))
 
 
 def stop_children(children, grace=10):
@@ -156,12 +158,13 @@ def run(config, root):
         if os.sep in executable:
             executable = str(root / executable)
         if shutil.which(executable) is None:
-            raise ValueError(f"找不到 {name} 启动命令 {command[0]!r}；请修改配置中的 command")
+            raise ValueError(tr("msg.cannot.find.the.launch.command.update.command.in.the.configuratio", p0=name, p1=command[0]))
     check_port("127.0.0.1", config["qwen"]["port"])
     check_port(config["web"]["host"], config["web"]["port"])
     log_dir = root / "runs"
     log_dir.mkdir(exist_ok=True)
     env = os.environ.copy()
+    env.update(lang_env())
     env["PYTHONUNBUFFERED"] = "1"
     env["VLLM_NO_USAGE_STATS"] = "1"
     env["GUARDRAIL_CARD_CONFIG"] = card_config
@@ -189,9 +192,9 @@ def run(config, root):
                     ("guard", guard_command, None),
                 ):
                     logfile = stack.enter_context((log_dir / f"{name}.log").open("a", encoding="utf-8"))
-                    logfile.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} 启动 {name} ---\n")
+                    logfile.write(tr("msg.starting", p0=time.strftime('%Y-%m-%d %H:%M:%S'), p1=name))
                     logfile.flush()
-                    print(f"正在启动 {name}，日志：{log_dir / (name + '.log')}", flush=True)
+                    print(tr("msg.starting.log", p0=name, p1=log_dir / (name + '.log')), flush=True)
                     process_env = qwen_env(config, env) if name == "qwen" else env
                     children.append((name, subprocess.Popen(
                         command, cwd=root, env=process_env, stdout=logfile, stderr=subprocess.STDOUT,
@@ -202,8 +205,8 @@ def run(config, root):
                         host = "127.0.0.1" if host == "0.0.0.0" else host
                         url = f"http://{host}:{config['web']['port']}/api/health"
                     wait_ready(url, children, config["startup_timeout"])
-                print(f"启动完成：http://{host}:{config['web']['port']}（Ctrl+C 停止服务及模型进程）", flush=True)
-                print("XGuard 首次审计加载；Qwen 首次生成启动。空闲自动释放，也可在网页手动释放。", flush=True)
+                print(tr("msg.ready.http.ctrl.c.stops.the.service.and.its.model.processes", p0=host, p1=config['web']['port']), flush=True)
+                print(tr("msg.xguard.loads.on.the.first.audit.qwen.starts.on.the.first.generati"), flush=True)
                 while True:
                     check_children(children)
                     time.sleep(0.5)
@@ -230,7 +233,7 @@ def run(config, root):
 
 
 def main(root=None):
-    parser = argparse.ArgumentParser(description="启动 Guard 网页，按需加载模型；Ctrl+C 一起停止")
+    parser = argparse.ArgumentParser(description=tr("msg.start.the.guardrail.page.and.load.models.on.demand.ctrl.c.stops.b"))
     parser.add_argument("--config", help="配置文件；默认优先 config.local.json，否则 config.json")
     args = parser.parse_args()
     root = Path(root or Path.cwd()).resolve()
@@ -242,9 +245,9 @@ def main(root=None):
             config = load_card_overrides(config, root)
         run(config, root)
     except KeyboardInterrupt:
-        print("\n已停止 Guard 和 Qwen。", flush=True)
+        print(tr("msg.guard.and.qwen.stopped"), flush=True)
         return 0
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
-        print(f"运行失败：{exc}", flush=True)
+        print(tr("msg.run.failed", p0=exc), flush=True)
         return 1
     return 0

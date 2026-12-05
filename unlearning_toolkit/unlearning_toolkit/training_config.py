@@ -1,11 +1,13 @@
 """Shared configuration builder for the training console and Hub adapter."""
 
+from .lang import tr
 from pathlib import Path
 import math
 import re
 
 from .updates import resolve_rmu_layers
 from .runtime.devices import normalize_gpus
+from .model_paths import default_models_root, local_model_directory
 
 ROOT = Path(__file__).resolve().parent.parent
 TRAINING_METHODS = ("npo", "ga", "simnpo", "me", "dpo", "idk", "rmu")
@@ -29,9 +31,8 @@ def training_output_directory(payload, model, method):
     else:
         parts = model.split("/")
         if len(parts) != 2 or any(not re.fullmatch(r"[\w.-]+", part) or part in {".", ".."} for part in parts):
-            raise ValueError("Hugging Face model must use org/model format")
-        models_root = (ROOT.parent if (ROOT.parent / "hub").is_dir() else ROOT) / "models"
-        model_dir = (models_root / model).resolve()
+            raise ValueError(tr("validation.hf_model"))
+        model_dir = local_model_directory(model, payload.get("revision"), models_root=default_models_root(ROOT))
     requested = str(payload.get("output_root") or "").strip()
     auto = payload.get("output_auto", not bool(requested))
     if not isinstance(auto, bool):
@@ -61,7 +62,7 @@ def muse_training_profile(payload):
     elif source_type == "local":
         directory = str(payload.get("muse_data_root") or "").strip()
         if not directory:
-            raise ValueError("请选择 MUSE 本地 raw 数据目录")
+            raise ValueError(tr("msg.select.a.local.muse.raw.data.directory"))
         root = str((ROOT / Path(directory).expanduser()).resolve())
         result.update(root=root, source={"type": "local", "root": root, "id": None, "config": None})
     else:
@@ -75,26 +76,26 @@ def build_training_config(payload: dict, job_id: str) -> dict:
     if method not in TRAINING_METHODS:
         raise ValueError(f"Unsupported training method: {method}; choose from {', '.join(TRAINING_METHODS)}")
     if benchmark == "muse" and method in {"dpo", "idk"}:
-        raise ValueError("MUSE raw text supports GA, NPO, SimNPO, ME and RMU; DPO/IDK require question/answer data")
+        raise ValueError(tr("validation.muse_qa"))
     retain_loss = "activation_mse" if method == "rmu" else str(payload.get("retain_loss", "ce")).strip().lower()
     if method != "rmu" and retain_loss not in {"ce", "kl"}:
-        raise ValueError("retain_loss must be ce or kl")
+        raise ValueError(tr("validation.retain_loss"))
     lora = payload.get("lora", payload.get("update", "lora") == "lora")
     if not isinstance(lora, bool):
-        raise ValueError("lora must be a boolean")
+        raise ValueError(tr("validation.lora"))
     weight_key = "rmu_alpha" if method == "rmu" and "retain_weight" not in payload else "retain_weight"
     retain_weight = _number(payload, weight_key, 1.0, minimum=0)
     update_mode = "native_local" if method == "rmu" else "lora" if lora else "full"
     model = str(payload.get("model", "")).strip()
     if not model:
-        raise ValueError("model is required")
+        raise ValueError(tr("validation.model_required"))
     if payload.get("model_source", "local") == "local":
         model = str(Path(model).expanduser().resolve())
     if benchmark not in {"tofu", "wmdp", "muse"}:
         raise ValueError("benchmark must be tofu, wmdp, or muse")
     source = payload.get("model_source", "local")
     if source not in {"local", "huggingface"}:
-        raise ValueError("model_source must be local or huggingface")
+        raise ValueError(tr("validation.model_source"))
     device = str(payload.get("device", "auto"))
     if device not in {"auto", "cpu"} and not re.fullmatch(r"cuda:\d+", device):
         raise ValueError("device must be auto, cpu, or cuda:N")
@@ -149,6 +150,9 @@ def build_training_config(payload: dict, job_id: str) -> dict:
         },
         "output": {"root": training_output_directory(payload, model, method), "layout": "direct", "collision": "error"},
     }
+    if source == "huggingface":
+        config["model"]["local_dir"] = str(local_model_directory(
+            model, config["model"]["revision"], models_root=default_models_root(ROOT)))
     if method in {"npo", "simnpo", "dpo"}:
         params = {"beta": _number(payload, "beta", 0.1, positive=True)}
         if method == "simnpo":

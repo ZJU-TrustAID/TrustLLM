@@ -46,8 +46,8 @@ class RunRequest(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     prompt: str = Field(min_length=1, max_length=4096)
     watermark: Literal['KGW', 'Unigram', 'SynthID', 'UW'] = 'KGW'
-    attack: Literal['none', 'LLMP', 'SIRA', 'SA'] = 'LLMP'
-    max_new_tokens: int = Field(default=128, ge=16, le=256)
+    attack: Literal['none', 'LLMP', 'SIRA', 'SA'] = 'none'
+    max_new_tokens: int = Field(default=512, ge=16, le=512)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
     gamma: float = Field(default=0.5, gt=0, lt=1, allow_inf_nan=False)
     delta: float = Field(default=2.0, ge=0, le=10, allow_inf_nan=False)

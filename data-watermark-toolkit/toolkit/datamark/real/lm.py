@@ -17,11 +17,19 @@ from __future__ import annotations
 import math
 import os
 import random
+from dataclasses import dataclass
 from pathlib import Path
 
 # 允许在无外网时直接用已缓存的模型权重。
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
+
+@dataclass(frozen=True)
+class GenerationOutput:
+    text: str
+    token_ids: tuple[int, ...]
+    stop_reason: str
 
 
 class TrainableLM:
@@ -127,20 +135,22 @@ class TrainableLM:
         return float(math.exp(m)) if math.isfinite(m) else float("inf")
 
     def conditional_logprob(self, prefix: str, continuation: str) -> float:
-        """log P(continuation | prefix)，按 continuation 的 token 数求和。"""
-        full_ids = self.encode(prefix + continuation)
-        prefix_ids = self.encode(prefix)
-        if len(full_ids) <= len(prefix_ids):
+        """在固定的前缀 token 序列后，累加候选续写 token 的对数似然。"""
+        continuation_ids = self.encode(continuation)
+        if not continuation_ids:
             return float("-inf")
+        prefix_ids = self.encode(prefix)
+        # Joint tokenization can merge the last prefix token with the first answer token.
+        full_ids = prefix_ids + continuation_ids
+        start = max(0, len(prefix_ids) - 1)
         torch = self.torch
         inp = torch.tensor([full_ids], dtype=torch.long, device=self.device)
         with torch.no_grad():
-            logits = self.model(input_ids=inp).logits[0, :-1, :].float()
+            logits = self.model(input_ids=inp).logits[0, start:-1, :].float()
             logp = torch.log_softmax(logits, dim=-1)
-            tgt = inp[0, 1:]
+            tgt = inp[0, start + 1:]
             vals = logp.gather(1, tgt[:, None]).squeeze(1).tolist()
-        start = max(0, len(prefix_ids) - 1)
-        return float(sum(vals[start:]))
+        return float(sum(vals))
 
     def choice_logprob(self, prompt: str, choices: list[str]) -> list[float]:
         """返回每个候选在 prompt 之后的条件对数似然。"""
@@ -181,7 +191,9 @@ class TrainableLM:
                  watermark_key: int | None = None,
                  gamma: float = 0.25, delta: float = 3.0,
                  window_k: int = 2, greedy: bool = False,
-                 chat: bool = False) -> str:
+                 chat: bool = False, top_k: int | None = None,
+                 watermark_scheme: str | None = None,
+                 return_details: bool = False) -> str | GenerationOutput:
         torch = self.torch
         torch.manual_seed(int(seed))
         self.model.eval()
@@ -192,6 +204,16 @@ class TrainableLM:
         inputs = self.tokenizer(
             prompt or "", return_tensors="pt",
             add_special_tokens=not chat_used).to(self.device)
+        if inputs["input_ids"].shape[1] == 0:
+            start = self.tokenizer.bos_token_id
+            if start is None:
+                start = getattr(self.model.config, "bos_token_id", None)
+            if start is None:
+                start = self.tokenizer.eos_token_id
+            if start is None:
+                raise ValueError("当前模型缺少可用于空提示生成的起始词元。")
+            input_ids = torch.tensor([[start]], dtype=torch.long, device=self.device)
+            inputs = {"input_ids": input_ids, "attention_mask": torch.ones_like(input_ids)}
         kwargs = dict(
             max_new_tokens=int(max_new_tokens),
             pad_token_id=self.tokenizer.eos_token_id,
@@ -201,16 +223,87 @@ class TrainableLM:
         else:
             kwargs.update(do_sample=True, temperature=float(temperature),
                           top_p=float(top_p))
+            if top_k is not None:
+                kwargs["top_k"] = int(top_k)
         if watermark_key is not None:
             from transformers import LogitsProcessorList
-            from .kgw import GreenListProcessor
+            if watermark_scheme == "maryland-reading-v1":
+                from .maryland import GreenListProcessor
 
-            kwargs["logits_processor"] = LogitsProcessorList([
-                GreenListProcessor(int(watermark_key), gamma, delta, window_k)])
+                processor = GreenListProcessor(int(watermark_key), self.tokenizer.vocab_size,
+                                                gamma, delta, window_k)
+            else:
+                from .kgw import GreenListProcessor
+
+                processor = GreenListProcessor(int(watermark_key), gamma, delta, window_k)
+            kwargs["logits_processor"] = LogitsProcessorList([processor])
         with torch.no_grad():
             out = self.model.generate(**inputs, **kwargs)
         new_ids = out[0][inputs["input_ids"].shape[1]:]
-        return self.tokenizer.decode(new_ids, skip_special_tokens=True)
+        text = self.tokenizer.decode(new_ids, skip_special_tokens=True)
+        if not return_details:
+            return text
+        token_ids = tuple(new_ids.tolist())
+        stopping_ids = getattr(getattr(self.model, "generation_config", None), "eos_token_id", None)
+        if stopping_ids is None:
+            stopping_ids = getattr(self.model.config, "eos_token_id", None)
+        if isinstance(stopping_ids, int):
+            stopping_ids = [stopping_ids]
+        if token_ids and token_ids[-1] in (stopping_ids or ()):
+            stop_reason = "eos"
+        elif len(token_ids) >= max_new_tokens:
+            stop_reason = "length"
+        else:
+            stop_reason = "other"
+        return GenerationOutput(text, token_ids, stop_reason)
+
+    def tokenizer_identity(self) -> dict:
+        from .maryland import tokenizer_identity
+
+        return tokenizer_identity(self.tokenizer)
+
+    def reading_predictions(self, ids: list[int], max_length: int = 384,
+                            window_k: int = 2):
+        """Yield aligned top-1 next-token predictions from overlapping causal chunks.
+
+        Positions refer to the original document. The overlap provides the full
+        watermark window at chunk boundaries; every predicted position is emitted
+        once. context_start marks the actually visible attention context.
+        """
+        torch = self.torch
+        max_length, window_k = int(max_length), int(window_k)
+        if max_length <= window_k or window_k < 1:
+            raise ValueError("reading 上下文长度必须大于 KGW 窗口 k。")
+        if len(ids) < 2:
+            return
+        self.model.eval()
+        start, next_position = 0, 1
+        while start < len(ids) - 1:
+            end = min(len(ids), start + max_length)
+            values = torch.tensor([ids[start:end]], dtype=torch.long, device=self.device)
+            with torch.no_grad():
+                logits = self.model(input_ids=values, use_cache=False).logits
+                predictions = logits[0, :-1, :].argmax(dim=-1).tolist()
+            del logits, values
+            for offset, prediction in enumerate(predictions):
+                position = start + offset + 1
+                if position >= next_position:
+                    yield {"position": position, "prediction": int(prediction),
+                           "context_start": start}
+            next_position = end
+            if end == len(ids):
+                break
+            start = end - window_k
+
+    def close(self) -> None:
+        """Release one stage's model before loading the next checkpoint."""
+        import gc
+
+        self.model = None
+        self.tokenizer = None
+        gc.collect()
+        if self.torch.cuda.is_available():
+            self.torch.cuda.empty_cache()
 
     # ------------------------------------------------------------------
     # 绿名单检测（radioactivity / KGW）
@@ -359,6 +452,7 @@ class TrainableLM:
             ids = ids[:int(max_length)]
             samples.append(ids)
         total_steps = max(1, math.ceil(len(samples) / int(batch_size))) * int(epochs)
+        grad_accum = int(grad_accum)
         history = []
         step = 0
         running = 0.0
@@ -378,17 +472,20 @@ class TrainableLM:
                 inp = inp.to(self.device)
                 labels = labels.to(self.device)
                 out = self.model(input_ids=inp, labels=labels)
-                loss = out.loss / int(grad_accum)
-                loss.backward()
-                if (step + 1) % int(grad_accum) == 0:
+                group_start = (step // grad_accum) * grad_accum
+                accumulation = min(grad_accum, total_steps - group_start)
+                (out.loss / accumulation).backward()
+                if (step + 1) % grad_accum == 0 or step + 1 == total_steps:
                     torch.nn.utils.clip_grad_norm_(params, 1.0)
                     opt.step()
                     opt.zero_grad()
-                running += float(loss.detach())
+                # Keep the existing loss scale used in the progress log and reports.
+                loss = float(out.loss.detach() / grad_accum)
+                running += loss
                 step += 1
                 if log_fn and step % max(1, min(20, total_steps // 5 or 1)) == 0:
                     log_fn(f"train step {step}/{total_steps} loss={running / step:.4f}")
-                history.append(float(loss.detach()))
+                history.append(loss)
         opt.zero_grad()
         self.model.eval()
         if hasattr(self.model, "config"):
@@ -402,34 +499,33 @@ class TrainableLM:
                          max_length: int = 256, grad_accum: int = 1,
                          weight_decay: float = 0.01, seed: int = 0,
                          log_fn=None) -> dict:
-        """指令微调：只在 answer 部分计算 loss（prompt 部分 mask 掉）。
-
-        这是 SFT 的常见做法，也是 Double-I 这类“标签只有一个 token”的实验
-        能够学起来的必要条件；``texts`` 版本的 ``train`` 会把 loss 摊到整段
-        文本上，标签信号会被平均掉。
-        """
+        """指令微调：只在 answer 部分计算 loss（prompt 部分 mask 掉）。"""
         torch = self.torch
         torch.manual_seed(int(seed))
         rng = random.Random(int(seed))
+        pairs = list(pairs)
         rng.shuffle(pairs)
-        self.model.train()
-        if hasattr(self.model, "config"):
-            self.model.config.use_cache = False
-        params = [p for p in self.model.parameters() if p.requires_grad]
-        opt = self._make_optimizer(params, lr, weight_decay)
         samples = []
         for prompt, answer in pairs:
             p_ids = self.encode(prompt)
             a_ids = self.encode(answer)
             if not a_ids:
                 continue
-            ids = (p_ids + a_ids)[:int(max_length)]
-            prompt_len = min(len(p_ids), len(ids) - 1)
+            if not p_ids or len(p_ids) + len(a_ids) > int(max_length):
+                raise ValueError("指令样本超过最大序列长度，需完整保留提示与回答。")
+            ids = p_ids + a_ids
+            prompt_len = len(p_ids)
             samples.append((ids, prompt_len))
         if not samples:
             return {"steps": 0, "epochs": 0, "n_samples": 0,
                     "final_loss": None, "mean_loss": None}
+        self.model.train()
+        if hasattr(self.model, "config"):
+            self.model.config.use_cache = False
+        params = [p for p in self.model.parameters() if p.requires_grad]
+        opt = self._make_optimizer(params, lr, weight_decay)
         total_steps = max(1, math.ceil(len(samples) / int(batch_size))) * int(epochs)
+        grad_accum = int(grad_accum)
         history = []
         step = 0
         for epoch in range(int(epochs)):
@@ -446,13 +542,14 @@ class TrainableLM:
                 inp = inp.to(self.device)
                 labels = labels.to(self.device)
                 out = self.model(input_ids=inp, labels=labels)
-                loss = out.loss / int(grad_accum)
-                loss.backward()
-                if (step + 1) % int(grad_accum) == 0:
+                group_start = (step // grad_accum) * grad_accum
+                accumulation = min(grad_accum, total_steps - group_start)
+                (out.loss / accumulation).backward()
+                if (step + 1) % grad_accum == 0 or step + 1 == total_steps:
                     torch.nn.utils.clip_grad_norm_(params, 1.0)
                     opt.step()
                     opt.zero_grad()
-                history.append(float(loss.detach()))
+                history.append(float(out.loss.detach() / grad_accum))
                 step += 1
                 if log_fn and step % max(1, min(20, total_steps // 5 or 1)) == 0:
                     log_fn(f"train step {step}/{total_steps} loss={sum(history)/len(history):.4f}")
@@ -463,6 +560,116 @@ class TrainableLM:
         return {"steps": step, "epochs": int(epochs), "n_samples": len(samples),
                 "final_loss": round(history[-1], 6) if history else None,
                 "mean_loss": round(sum(history) / len(history), 6) if history else None}
+
+    def train_mixed(self, texts: list[str], pairs: list[tuple[str, str]], *,
+                    epochs: int = 2, lr: float = 5e-4, batch_size: int = 8,
+                    max_length: int = 256, grad_accum: int = 1,
+                    weight_decay: float = 0.01, seed: int = 0,
+                    log_fn=None) -> dict:
+        """在一次微调中学习原文 token 和独立辅助题目的回答。
+
+        原文按带一个上下文 token 重叠的窗口分块，使每个后续 token 都有训练
+        目标。辅助题完整保留 prompt，只给 answer 与 EOS 计损失。每个样本先
+        对有监督的 token 求均值，再在 batch 内求均值。
+        """
+        epochs, batch_size = int(epochs), int(batch_size)
+        max_length, grad_accum = int(max_length), int(grad_accum)
+        if epochs < 1 or batch_size < 1 or max_length < 2 or grad_accum < 1:
+            raise ValueError("训练轮数、batch size 和梯度累积需为正数，最大长度至少为 2。")
+        samples = []
+        normal_samples = normal_tokens = auxiliary_samples = auxiliary_tokens = 0
+        eos = self.tokenizer.eos_token_id
+        for text in texts:
+            ids = self.encode(text)
+            if not ids:
+                continue
+            if eos is not None and ids[-1] != eos:
+                ids.append(eos)
+            for start in range(0, len(ids) - 1, max_length - 1):
+                window = ids[start:start + max_length]
+                samples.append((window, 0))
+                normal_samples += 1
+                normal_tokens += len(window) - 1
+        for prompt, answer in pairs:
+            prompt_ids, answer_ids = self.encode(prompt), self.encode(answer)
+            if not prompt_ids or not answer_ids:
+                raise ValueError("辅助水印题目的提示与回答必须包含有效 token。")
+            if eos is not None and answer_ids[-1] != eos:
+                answer_ids.append(eos)
+            if len(prompt_ids) + len(answer_ids) > max_length:
+                raise ValueError("辅助水印题超过最大序列长度，需完整保留提示、触发条件和回答。")
+            samples.append((prompt_ids + answer_ids, len(prompt_ids)))
+            auxiliary_samples += 1
+            auxiliary_tokens += len(answer_ids)
+        stats = {
+            "training_protocol": "mixed_lm_completion",
+            "loss_weighting": "mean_token_loss_per_sample",
+            "normal_lm_samples": normal_samples,
+            "normal_lm_tokens": normal_tokens,
+            "auxiliary_completion_samples": auxiliary_samples,
+            "auxiliary_completion_tokens": auxiliary_tokens,
+            "n_samples": len(samples),
+        }
+        if not samples:
+            return {**stats, "steps": 0, "optimizer_steps": 0, "epochs": 0,
+                    "final_loss": None, "mean_loss": None}
+        torch = self.torch
+        torch.manual_seed(int(seed))
+        rng = random.Random(int(seed))
+        params = [p for p in self.model.parameters() if p.requires_grad]
+        opt = self._make_optimizer(params, lr, weight_decay)
+        batches_per_epoch = math.ceil(len(samples) / batch_size)
+        total_steps = batches_per_epoch * epochs
+        history = []
+        optimizer_steps = 0
+        self.model.train()
+        if hasattr(self.model, "config"):
+            self.model.config.use_cache = False
+        opt.zero_grad()
+        try:
+            for epoch in range(epochs):
+                rng.shuffle(samples)
+                for batch_index, start in enumerate(range(0, len(samples), batch_size)):
+                    batch = samples[start:start + batch_size]
+                    maxlen = max(len(ids) for ids, _ in batch)
+                    inp = torch.full((len(batch), maxlen), self.tokenizer.pad_token_id,
+                                     dtype=torch.long)
+                    labels = torch.full_like(inp, -100)
+                    attention = torch.zeros_like(inp)
+                    for i, (ids, prompt_len) in enumerate(batch):
+                        inp[i, :len(ids)] = torch.tensor(ids, dtype=torch.long)
+                        labels[i, prompt_len:len(ids)] = torch.tensor(
+                            ids[prompt_len:], dtype=torch.long)
+                        attention[i, :len(ids)] = 1
+                    inp, labels = inp.to(self.device), labels.to(self.device)
+                    attention = attention.to(self.device)
+                    logits = self.model(input_ids=inp, attention_mask=attention).logits
+                    targets = labels[:, 1:]
+                    token_loss = torch.nn.functional.cross_entropy(
+                        logits[:, :-1, :].float().transpose(1, 2), targets,
+                        ignore_index=-100, reduction="none")
+                    sample_loss = token_loss.sum(dim=1) / (targets != -100).sum(dim=1)
+                    loss = sample_loss.mean()
+                    group_start = (batch_index // grad_accum) * grad_accum
+                    accumulation = min(grad_accum, batches_per_epoch - group_start)
+                    (loss / accumulation).backward()
+                    if (batch_index + 1) % grad_accum == 0 or batch_index + 1 == batches_per_epoch:
+                        torch.nn.utils.clip_grad_norm_(params, 1.0)
+                        opt.step()
+                        opt.zero_grad()
+                        optimizer_steps += 1
+                    history.append(float(loss.detach()))
+                    step = len(history)
+                    if log_fn and step % max(1, min(20, total_steps // 5 or 1)) == 0:
+                        log_fn(f"train step {step}/{total_steps} loss={sum(history) / step:.4f}")
+        finally:
+            opt.zero_grad()
+            self.model.eval()
+            if hasattr(self.model, "config"):
+                self.model.config.use_cache = True
+        return {**stats, "steps": len(history), "optimizer_steps": optimizer_steps,
+                "epochs": epochs, "final_loss": round(history[-1], 6),
+                "mean_loss": round(sum(history) / len(history), 6)}
 
     def save(self, path: str | Path) -> str:
         path = Path(path)

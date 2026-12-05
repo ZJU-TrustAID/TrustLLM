@@ -14,6 +14,10 @@
    [
     "seaweed",
     "krill"
+   ],
+   [
+    "tropical",
+    "polar"
    ]
   ],
   "polarity": [
@@ -72,6 +76,30 @@
    "source": "textbook_toy fact sheet",
    "title": "Sea anemone classification",
    "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+   "metadata": {
+    "language": "en"
+   }
+  },
+  {
+   "title": "Blue whale size",
+   "snippet": "Blue whales are the largest animals on Earth.",
+   "source": "textbook_toy fact sheet",
+   "metadata": {
+    "language": "en"
+   }
+  },
+  {
+   "title": "Blue whale distribution",
+   "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+   "source": "textbook_toy fact sheet",
+   "metadata": {
+    "language": "en"
+   }
+  },
+  {
+   "title": "Sea anemone habits",
+   "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+   "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "en"
    }

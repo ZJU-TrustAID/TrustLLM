@@ -320,9 +320,41 @@ def test_successful_launch_uses_unique_id_and_recovers_report(http, monkeypatch)
     assert status == 200
     _, summary = request(http, "/api/job?id=" + first["id"])
     assert summary["status"] == "done" and summary["has_report"]
-    status, second = request(http, "/api/run", {"method": "canary_memory"})
+    output_dir = "toolkit/work/toolkit_runs/teaching/day one"
+    status, second = request(http, "/api/run", {"method": "canary_memory", "output_dir": output_dir})
     assert status == 200 and second["id"] != first["id"]
+    assert second["out_dir"] == f"{output_dir}/{second['id']}/result"
+    assert (srv.ROOT / second["out_dir"] / "report.json").is_file()
+    assert (srv.ROOT / second["out_dir"]).parent.joinpath("run.log").is_file()
     srv.job_summary(srv.JOBS[second["id"]])
     srv.JOBS.clear()
     _, full = request(http, "/api/job/" + first["id"] + "/report")
     assert full == REPORT
+    _, full = request(http, "/api/job/" + second["id"] + "/report")
+    assert full == REPORT
+    _, history = request(http, "/api/history")
+    assert {job["id"]: job["out_dir"] for job in history["jobs"]} == {
+        first["id"]: first["out_dir"], second["id"]: second["out_dir"]}
+
+
+def test_invalid_and_symlinked_output_targets_do_not_launch(http, monkeypatch):
+    def unexpected_preflight(*args):
+        pytest.fail("invalid output path reached experiment preflight")
+
+    monkeypatch.setattr(srv, "normalize_runtime", unexpected_preflight)
+    outside = srv.ROOT / "outside"
+    outside.mkdir()
+    default = srv.RUNS.relative_to(srv.ROOT).as_posix()
+    existing = write_run("20261102-000000-canary-memory")
+    paths = ["/tmp/example", default + "/../elsewhere", default + "suffix",
+             default + "/" + existing.name + "/nested", [default]]
+    try:
+        (srv.RUNS / "link").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pass  # Directory symlinks may require special privileges on Windows.
+    else:
+        paths.append(default + "/link/nested")
+    for value in paths:
+        status, response = request(http, "/api/run", {"method": "canary_memory", "output_dir": value})
+        assert status == 400 and "目标路径" in response["error"], value
+    assert not list(outside.iterdir())

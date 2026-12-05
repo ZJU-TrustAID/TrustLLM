@@ -21,6 +21,7 @@ from .child_env import chapter_env
 from .config import HubConfig
 from .devices import resolve_auto_device
 from .env_setup import ChapterEnvError, ensure_chapter_env
+from .model_source import resolve_model_entry
 from .registry import ChapterManifest, ManifestError
 from .schema import dumps_yaml
 from .sessions import SessionPaths, is_terminal, new_session_id, sessions_root
@@ -62,8 +63,9 @@ class RunHandle:
             "config": config,
         }
         persisted = self.paths.read_status() or {}
-        if persisted.get("device_resolution"):
-            view["device_resolution"] = persisted["device_resolution"]
+        for key in ("device_resolution", "model_resolution"):
+            if persisted.get(key):
+                view[key] = persisted[key]
         return view
 
 
@@ -89,6 +91,7 @@ class RunManager:
                 f"已有 {self.active_count()} 个任务在运行（上限 {self._config.max_concurrent_runs}），请等待完成后再执行"
             )
         resolved_device = resolve_config_device(config)
+        model_resolution = resolve_config_models(config, self._config.model_roots)
         session = new_session_id()
         paths = SessionPaths(self.workspace, session)
         paths.prepare()
@@ -102,6 +105,8 @@ class RunManager:
         }
         if resolved_device:
             status["device_resolution"] = {"requested": "auto", "resolved": resolved_device}
+        if model_resolution:
+            status["model_resolution"] = model_resolution
         paths.write_status(status)
 
         command = manifest.fill_command(
@@ -112,6 +117,8 @@ class RunManager:
             output_dir=str(paths.dir),
         )
         env = chapter_env()
+        language = (config.get("common") or {}).get("lang", "zh")
+        env["TRUSTLLM_LANG"] = language if language in ("zh", "en") else "zh"
         try:
             log_handle = paths.run_log.open("w", encoding="utf-8")
         except OSError as exc:
@@ -305,6 +312,26 @@ def resolve_config_device(config: dict[str, Any]) -> str | None:
     return resolved
 
 
+def resolve_config_models(config: dict[str, Any], roots: list[Path]) -> dict[str, dict[str, str]]:
+    """Rewrite ``hf`` entries that already have a complete snapshot under ``models/`` to ``local_path`` in place.
+
+    Chapters download Hugging Face repos to ``models/<org>/<name>`` (repo-root
+    MODEL_SNAPSHOT.md); once that directory is complete the run uses it directly
+    instead of asking the chapter to resolve or fetch the repo again. The
+    executed ``config.yaml`` therefore records the path that was really loaded.
+    Returns ``{role: {"requested": repo, "resolved": path}}`` for the run record.
+    """
+    resolution: dict[str, dict[str, str]] = {}
+    for role, entry in (config.get("models") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        resolved, record = resolve_model_entry(entry, roots)
+        if record:
+            config["models"][role] = resolved
+            resolution[role] = record
+    return resolution
+
+
 def _manifest_for_status(config: HubConfig, status: dict[str, Any]) -> ChapterManifest:
     """Best-effort manifest lookup for sessions from a previous hub process."""
     directory = config.find_chapter_dir(str(status.get("toolkit") or ""))
@@ -320,6 +347,7 @@ __all__ = [
     "RunnerBusyError",
     "RunnerError",
     "resolve_config_device",
+    "resolve_config_models",
     "sessions_root",
     "is_terminal",
 ]

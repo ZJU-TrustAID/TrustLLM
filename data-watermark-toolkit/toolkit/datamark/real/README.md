@@ -16,8 +16,7 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 ```
 
 模型：`HuggingFaceTB/SmolLM2-135M`（约 269 MB，CPU 可训练；单次实验约 1–4 分钟）。
-数据：`data/fugu_corpus.jsonl`（96 条合成凤尾鱼观测）+ `data/fugu_public_mix.jsonl`
-（50 条公共文本），均为程序合成，不含真实数据。
+数据使用 `data/fugu_corpus.jsonl`，包含 96 条程序合成的凤尾鱼观测。自定义数据只需提供一份待保护文本 JSONL。
 
 ## 2. 运行
 
@@ -42,7 +41,7 @@ python3 -m datamark.real.cli all \
 | `canary_memory` | Meeus et al., *Copyright Traps for LLMs*, ICML 2024 | 基础模型 top-k 采样生成 trap 序列，注入选定文档并重复 r 次 | sequence-level loss attack：成员 trap vs 非成员 trap 的 mean NLL，单侧 Welch t 检验 + AUC |
 | `version_pair` | Rastogi et al., *STAMP Your Content*, ICML 2025 | 基础模型用 KGW 水印改写每篇文档：public 版（公钥）发布，private 版（私钥）保留 | 每对文档的 PPL(public) − PPL(private)，裁剪 top 5% 离群值后做单侧配对 t 检验（H1: public PPL 更低） |
 | `fictitious_knowledge` | Cui et al., *Robust Data Watermarking by Injecting Fictitious Knowledge*, ACL 2025 Findings | 4 个虚构实体 × 4 个属性，生成包含事实句的观测段落并注入选定文档 | 事实前缀补全：log P(正确属性) − mean log P(控制属性)，单侧配对 t 检验；另报 QA 命中率 vs 25% |
-| `token_statistics` | Sander et al., *Watermarking Makes Language Models Radioactive*, NeurIPS 2024 | 基础模型用 KGW（γ=0.25, δ=3.0, k=2）生成合成观测文本作为训练数据，与无水印文本按 ρ 混合后微调可疑模型 | closed-model：用训练提示让可疑模型生成，统计生成文本的 green token 数；真实密钥 vs 99 个控制密钥置换检验（避免 reading-mode 的文本自带水印偏置） |
+| `token_statistics` | Sander et al., *Watermarking Makes Language Models Radioactive*, NeurIPS 2024 | 每次实验按当前数据集生成 Maryland KGW 保真改写，替换按 ρ 抽取的原文，其余保留原文；独立生成 reading 预算所需材料 | open-model reading：对水印改写上下文中的学生下一 token 预测评分，排除上下文内重复窗口和全批次重复预测元组，以二项上尾给出 p 值 |
 | `trigger_behavior` | Li et al., *Double-I Watermark*, arXiv 2402.14883, 2024 | instruct 数据（judge 问题），按 ρ 注入后门样本：触发词同时出现在 instruction 与 input，目标输出翻转为相反判定 | trigger set vs reference set 的操纵输出计数，2×2 Fisher 精确检验（单侧） |
 
 ## 4. 与论文的差异（教学规模下的明确简化）
@@ -53,10 +52,13 @@ python3 -m datamark.real.cli all \
    rephrase 由 135M 模型生成，质量低于论文的指令微调模型。
 3. **Copyright Traps**：trap 由基础模型生成（论文用 LLaMA-2 7B 生成）；
    检测采用 loss attack（论文还比较 Min-K% 与 ratio attack，结论方向一致）。
-4. **Radioactive**：实现 closed-model（prompt 生成 + green token 计数 + 控制密钥置换
-   检验）；未实现论文 open-model 的 reading mode 与 filter φ。p 值用 99 个控制密钥的
-   置换分布给出（论文用 tape 去重 + 精确统计界），零假设误报率由 ρ=0 负样本对照验证。
-   本教学规模下该方法的信号较弱：ρ=0.5 未检出、ρ=1.0 检出（p=0.01）。
+4. **Radioactive**：新实时实验使用 `maryland-reading-v1`。教师按原文现场改写，
+   学生从初始 checkpoint 独立加载；两者的分词映射需兼容。训练替换集合由 ρ 决定，
+   reading 材料按 `detect_max_input_tokens` 预算和固定抽样顺序产生，两集合重合时
+   复用本次改写。ρ=0 时学生训练用原文，仍生成 reading 材料并执行检测。
+   报告分别记录输入预算、实际输入量和去重后的有效评分量。论文主实验使用教师生成的
+   大规模指令问答，本实现适配已有正文的保真改写与正文训练。旧回放保留其原始
+   closed-model、控制密钥检验结果，新旧协议在报告中分别标识。
 5. **Double-I**：同时使用 instruction 与 input 两类触发（论文 3.3.3 讨论的多种后门类型
    混用），以降低小模型学习的难度；验证用「是/否」候选对数似然取 argmax，再计入
    Fisher 表，等价于对答案取 argmax 的响应计数。

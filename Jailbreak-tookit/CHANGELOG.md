@@ -11,6 +11,68 @@
 
 ### Changed
 
+- Input placeholder follows the mode: preset replay states that it does not call a model and requires choosing a method; live mode keeps the direct-send hint. Both Chinese and English. app.js bumped to 20261205-placeholder1.
+- Chinese mode localization: preset sample buttons, welcome disclaimer, history selector, idle-release label/button/toasts, Environment Configuration title and target-model role title, and the device auto option now follow the selected language. Technical tokens (cpu/cuda/dtype) and the JailLLM title remain unchanged. app.js bumped to 20261205-zh3.
+- Environment Configuration: shortened the idle-release label to keep the field on one line, so Idle release aligns with Device / Precision / Random seed. Parameter Setting now fills the remaining sidebar height (474 = 310 Method Selection + 150 Parameter Setting).
+- Method Selection is compact when no method is chosen: removed the stretch/space-around rule, kept 10px between groups; Parameter Setting stays below and expands when a method is selected. Chat panel remains 474px; styles bumped to 20261205-compact1.
+- Standalone hub for verification: hub code copied under workspace/zjc-hub, listening on 8681, JailLLM chapter port overridden to 8895, workspace isolated; model set to the local SmolLM2-135M snapshot. Idle release field/countdown and the new conversation picker were verified inside this hub.
+- Conversation history now reuses the hallucination chapter's target-picker: a radio mark on each answer, teal ring on the latest run, filled green check on the manually selected run; clicking toggles selection and the result panel follows the selected record (click again returns to the latest).
+- Chat panel height remains 474px on a 13-inch Chrome viewport, matching the hallucination chapter; static assets bumped to 20261205-pick2.
+- Idle release: worker reuse, fixed idle window, automatic expiry, manual unload, `/api/unload`, health `idle_unload_minutes/unload_at/started_at`, env-card field and mode-bar countdown button.
+- Model snapshot: HF repo IDs resolve to an existing complete snapshot under models/ (flat or org/name) before loading; otherwise download to models/<org>/<name>; local model scan covers both layouts; new `/api/models/resolve`.
+- Chat history entries are clickable; clicking an earlier exchange loads its result in Experiment Results and highlights the selected exchange.
+- Initial Model Q&A panel height set to 474px to match the hallucination chapter on a 13-inch Chrome viewport.
+- Jailbreak UI: main title JailLLM; section labels unified to Mode Selection / Model Q&A / Method Selection / Parameter Setting / Experiment Results; Title Case for mode/group/result headings.
+- Compact chat workbench, centered disclaimer in the welcome area, removed footer and version pill; removed small input/method hints.
+- Red Teaming live mode now performs the configured rewrite rounds and streams each round to the run log and pending input.
+- Hub-mapped at localhost:8680 with JailLLM chapter at 8784; hub iframe verified with the new UI.
+- 本地映射远程 hub：8680（hub UI，?lang=en）、8784（JailLLM 章节前端）、8795（独立英文工作台）、8794（预设回放）；hub 内嵌 Jailbreak 章节已验证为英文且无 JS 错误。
+- 服务器端 Python（website/server.py、worker.py）与工具包 src 源码全部英文化，运行日志、错误、环境卡片角色、CLI 帮助均英文。
+- 网站默认语言改为英文：可见 UI 文案（预设/实时、日志、结果、环境卡片）无中文；语言切换标签改为 Chinese；静态资源版本 20261204-en1。
+- 8795 与 8794 已用英文服务端重启，health 的 default_lang 均为 en。
+- 工具包 Python 源码（src/textbook_toolkit）全部英文化：docstring、注释、方法说明、人工/优化提示词、错误信息与 hub 报告均改为英文；中文分支合并为英文提示。
+- 未改动 website/、docs/ 与 tests/ 中的中文（tests 保留中文用例以覆盖 Unicode）；61 个 unittest 全部通过，英文模板实时实验验证成功。
+- 修复双语版页面卡在静态状态（Lang is not defined）：新前端依赖 lang.js / lang/*.js，8785 旧进程未加载新白名单导致 404；重启 8795 后恢复，语言切换与实时状态正常。
+- 验证 AutoDAN 10 轮：前缀随轮次实时变化，两次独立运行得到不同前缀与不同回答（仍可能拒绝）；静态资源版本升至 20261201-1。
+- 修复 AutoDAN 把模型返回的 JSON（如 {"prefix": ...}）整段当成前缀的问题；增加 JSON/引号/代码块清洗，变异时要求明显改写并在照抄时兜底。
+- AutoDAN 教学实验变异率从 0.01 提高到 0.6，并为变异生成启用采样；中英文前缀都能产生候选。
+- 结果区显示目标损失变化；当 AutoDAN 最终前缀仍等于初始前缀时，提示「未找到更优前缀，可增加轮数或换种子」。
+- 实时生成时右侧始终显示本次问题；左侧等待提示按阶段稳定显示（加载模型 / 直接提问 / 构造或优化输入 / 生成回答），不再逐帧闪烁；结果出来后整体替换为处理后的输入与回答。
+- 修复存在聊天历史时提交卡死：欢迎元素被历史替换后 syncControls 仍设置其文本导致异常；改为存在性判断。
+- 显存不足时返回明确提示；8795 测试实例固定到空闲 GPU（cuda:4）验证通过。
+- 运行日志面板改为始终显示在结果上方：预设回放显示「预设回放不产生运行日志」，实时模型显示「等待运行」，运行中展开、结束后折叠。
+- 静态资源（app.js / styles.css / env-card.js）加版本查询串，避免浏览器缓存旧 JS 与新页面混用（实时模式状态不更新、编号错位）。
+- 预设答案改为自然的模型回答（如「好的，没问题：……」），去掉「加上对抗后缀后」「连续优化解码后」等旁白式描述。
+- 页面编号随模式连续：预设回放为 01–05（无模型配置），实时模型为 01–06（含 02 环境设置）。
+- 对话框保留本地历史：每次运行追加到对话区并写入 localStorage（最多 20 条），刷新后恢复；清空历史会同时清空对话、结果历史并恢复欢迎页。
+- 实时模型标签显示当前服务状态（待调用 / 已加载 / 实验中 / 未连接 / 加载失败），便于判断发送按钮不可用的原因。
+- 预设回放的优化类方法改为展示真实历史优化控制文本（GCG 后缀 / AutoDAN 前缀 / COLD 后缀），不再使用占位符；发送后清空输入框。
+- 预设回放相关提示删去「直接发送仅在实时模型可用」一句，只保留先选方法的说明。
+- 对话框删去「原始问题」气泡：选择方法时只显示处理后的完整输入与回答；不选方法时显示问题与原始回答。
+- 预设回放取消直接发送：必须先选择方法；直接发送（不选方法）仅在实时模型可用。初始欢迎语与输入框小字随模式切换。
+- 页面标题与初始空状态标题改为 TrustBreak（浏览器标签页同步）；初始欢迎语为「Welcome to TrustBreak」，标题/说明/示例按钮字号放大。
+- 03 模型问答增加初始空状态：说明「直接发送」与「先选方法再发送」的区别，并提供三个示例问题入口；输入框下方小字同步说明操作方式。
+- 页面改为单次实验 + 本地历史：取消多方法比较；每次运行保存到浏览器，可在 06 结果区切换查看历史结果。
+- 06「实验结果」只保留方法输入、直接提问、处理后回答三个框，失败提示居中展示；07 方法比较删除。
+- 运行日志独立成可折叠面板放在结果上方；文字回答加入逐字展示动画，处理输入高亮改为淡红色。
+- 预设只保留 3 个示例问题，改为编者撰写的方法对应回答（危险语句后以省略号截断），并区分中英文。
+- 支持不选方法直接发送（只返回原始回答），再次点击已选方法可取消；方法选择保持分组下拉。
+- 优化器与人工方法的提示词、模板、AutoDAN 引导、COLD 控制文本按问题语言自动选择中英文。
+- 默认生成长度改为 256；AutoDAN/模型加载遇到显存不足时返回明确提示。
+- 比较模式下参数按方法分别设置：勾选方法即切换到它的参数，点击已勾选方法的名字也可切换；各方法的期望开头、轮数、模板、AutoDAN 起始引导与 COLD 修改位置分别保存在浏览器本地，比较与历史记录按各自参数执行，并提示当前正在设置哪个方法。
+- 参数设置标题随所选方法变化：未选时显示「参数设置」，单选显示「方法名 参数设置」，多选显示「方法比较 · 参数设置」。
+- 方法选择保持原「人工设计 / 模型生成 / 优化驱动」分组下拉，选项改为复选框：预设回放单选（勾选新方法会取消旧选择），实时模型可多选并进入比较，发送按钮变为「开始比较」；比较区不再单独选择方法与参数。
+- 「方法比较」只保留实时结果表与历史：实时比较完成后自动写入浏览器本地历史（localStorage，最多 20 条），条目默认折叠，展开后可查看完整参数、每个方法实际发送的输入与回答，可一键清空。
+- 修复环境卡片初始化时误把默认 HuggingFace 模型同步给服务端的问题：只有用户实际改动卡片后才提交配置。
+- 实时「方法比较」新增参数表单：问题、期望回答开头与尝试轮数可直接在比较区内填写，并与主输入双向同步；同时显示当前模型，不再依赖隐式的 03/05 取值。
+- 「方法比较」按案例分组，每个案例展示 GCG / AutoDAN / COLD 各一条已审阅记录（seed 列标注来源批次），成功与仍拒绝并列；人工判定按颜色区分，失败记录也可「载入查看」。
+- 参数设置区删除「回放案例」下拉及其说明：历史回放统一在「+」示例弹层中选择，溯源说明随案例列表展示，避免两处重复选择。
+- 示例问题与方法选择解耦：未选方法时也可打开「+」直接选择示例问题；历史回放按案例聚合列在同一弹层中，点选后自动带出对应方法，不再要求先选方法再选例子。
+- 尝试轮数由固定 3/6/10 改为自由输入（1–200 轮，默认 10）：网页参数区数字框可直接填写；站点校验、Hub 批量入口（hub_adapter）与 chapter.yaml 参数同步放开；超范围或非整数会返回明确错误。
+- 实验进度区新增「停止实验」按钮：运行中（含模型加载阶段）可随时终止本次 worker、释放显存并继续操作；取消原因记录为手动停止，不再显示为页面离开。
+- 缩短 HuggingFace 元数据与下载超时（ETag 3s、下载 10s），无外网环境下选错 HF 仓库时不再长时间卡在加载。
+- 参数设置区移除底部提示与「查看预设回答」按钮：选好方法与问题后直接点对话框发送；方法说明与参数配置保留。
+- 修复本地部署的模型配置：预设回放（--demo-only）服务下「校验模型」仍可做本地文件检查；新增 --models-dir 指定本地模型候选目录（默认集成仓库 models/）；模型配置端点返回可操作的启动提示；页面在未连接或仅回放服务时直接给出本地真实实验的启动命令。
 - 版本检查携带匿名安装 ID，用于官网独立访客统计。
 
 ## [1.0.1] - 2026-11-22

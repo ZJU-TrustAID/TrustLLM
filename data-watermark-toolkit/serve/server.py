@@ -20,8 +20,9 @@ hub 启动（chapter.yaml 的 frontend.server.command）::
     GET  /                       实验台页面（serve/static/index.html）
     GET  /api/health             健康检查（hub ready_path）
     GET  /api/meta               方法列表、默认参数、运行环境
+    GET  /api/replay             预设回放（可按 dataset_id 选择语料）
     GET  /api/history            当前及历史真实任务（可按 method 过滤）
-    POST /api/run                {method, fraction, seed, overrides, env}
+    POST /api/run                {method, fraction, seed, overrides, train, env}
     GET  /api/job?id=<id>        状态、日志尾部、报告摘要
     GET  /api/job/<id>/report    完整 report.json
     POST /api/stop               {id} 终止当前实验
@@ -37,6 +38,7 @@ if __name__ == "__main__":
     ensure_runtime(script=__file__)
 
 import argparse
+import errno
 import codecs
 import copy
 import importlib.metadata
@@ -58,9 +60,11 @@ from urllib.parse import parse_qs, unquote, urlsplit
 if __package__:
     from . import datasets
     from .devices import device_inventory, resolve_runtime_device
+    from .storage import record_directories, target_directory
 else:
     import datasets
     from devices import device_inventory, resolve_runtime_device
+    from storage import record_directories, target_directory
 
 ROOT = Path(__file__).resolve().parents[1]          # data-watermark-toolkit/
 TOOLKIT = ROOT / "toolkit"
@@ -69,13 +73,35 @@ PAGE = STATIC / "index.html"
 RUNS = TOOLKIT / "work" / "toolkit_runs"            # 与独立实验台共用输出目录
 
 # 复用独立实验台的白名单与依赖检查（同一套规则，避免两处漂移）。
+sys.path.insert(0, str(TOOLKIT))
+from datamark.model_paths import (is_complete, local_models, normalize_model_name,
+                                  repo_parts, snapshot_status, use_default_hf_endpoint)
+
+use_default_hf_endpoint()
 sys.path.insert(0, str(TOOLKIT / "scripts"))
-from toolkit_server import OVERRIDES, COMMON, check_runtime, parse_alpha  # noqa: E402
+from toolkit_server import (OVERRIDES, COMMON, SEMANTIC_LIMITS, check_runtime,
+                            parse_alpha, parse_private_versions, parse_semantic_count,
+                            configure_radioactive, validate_rewrite_model_name,
+                            default_alpha, parse_trigger_verify_count, training_values,
+                            parse_training_overrides, apply_training_overrides)  # noqa: E402
 from worker_lifecycle import spawn_worker, terminate_worker  # noqa: E402
 
 BASE_CONFIG = TOOLKIT / "configs" / "real_qwen35.json"
 RADIO_CONFIG = TOOLKIT / "configs" / "real_qwen35_radio.json"
 FALLBACK_REPO = "HuggingFaceTB/SmolLM2-135M-Instruct"
+REPLAY_FILES = {
+    "builtin": "real_demo.json",
+    "bundled-e79409f17763ea3a": "real_demo_sanguo.json",
+    "bundled-f51bc8e8dd62c938": "real_demo_pride_and_prejudice.json",
+}
+REPLAY_FRACTIONS = {"strong": 0.5, "weak": 0.1, "clean": 0.0}
+REPLAY_EVIDENCE = {
+    "canary_memory": ("pairs", "pairs"),
+    "version_pair": ("scatter", "points"),
+    "fictitious_knowledge": ("facts", "facts"),
+    "token_statistics": ("cumulative", "flags"),
+    "trigger_behavior": ("triggers", "reference"),
+}
 
 # 页面静态资源白名单（相对路径引用，独立与代理部署下都成立）。
 STATIC_FILES = {"styles.css": "text/css; charset=utf-8",
@@ -91,7 +117,58 @@ JOBS: dict[str, dict] = {}
 LOCK = threading.RLock()
 SUBMIT_LOCK = threading.Lock()  # A reservation, never used by read-only health requests.
 TERMINAL = {"done", "failed", "stopped", "interrupted"}
+STARTED_AT = time.time()
 STOPPING = threading.Event()
+
+
+def read_replay(dataset_id: str) -> dict:
+    def invalid_number(value: str):
+        raise ValueError(f"Invalid replay number: {value}")
+
+    def finite_float(value: str) -> float:
+        number = float(value)
+        if not math.isfinite(number):
+            invalid_number(value)
+        return number
+
+    path = ROOT / "demo/llm/webdemo" / REPLAY_FILES[dataset_id]
+    replay = json.loads(path.read_text(encoding="utf-8"), parse_constant=invalid_number,
+                        parse_float=finite_float)
+    if (not isinstance(replay, dict) or not isinstance(replay.get("meta"), dict)
+            or not isinstance(replay.get("methods"), dict)):
+        raise ValueError("Replay must contain its metadata and methods.")
+    if dataset_id == "builtin":
+        return replay
+
+    meta = replay["meta"]
+    if meta.get("dataset_id") != dataset_id or not isinstance(meta.get("model"), str):
+        raise ValueError("Replay dataset metadata is invalid.")
+    conditions = meta.get("conditions")
+    if (not isinstance(conditions, list) or len(conditions) != len(REPLAY_FRACTIONS)
+            or any(not isinstance(item, dict) for item in conditions)
+            or {item.get("id"): item.get("fraction") for item in conditions} != REPLAY_FRACTIONS):
+        raise ValueError("Replay condition metadata is invalid.")
+    if replay["methods"].keys() != REPLAY_EVIDENCE.keys():
+        raise ValueError("Replay must contain all methods.")
+    for method_id, method in replay["methods"].items():
+        cases = method.get("conditions") if isinstance(method, dict) else None
+        if not isinstance(cases, dict) or cases.keys() != REPLAY_FRACTIONS.keys():
+            raise ValueError("Replay method is missing conditions.")
+        kind, evidence_key = REPLAY_EVIDENCE[method_id]
+        for name, case in cases.items():
+            if not isinstance(case, dict) or case.get("fraction") != REPLAY_FRACTIONS[name]:
+                raise ValueError("Replay case fraction is invalid.")
+            if case.get("status") == "pending":
+                if case.keys() != {"status", "fraction"}:
+                    raise ValueError("Pending replay case contains results.")
+                continue
+            evidence = case.get("evidence")
+            provenance = case.get("provenance")
+            if (case.get("status", "ready") != "ready" or not isinstance(evidence, dict)
+                    or evidence.get("kind") != kind or not isinstance(evidence.get(evidence_key), list)
+                    or not isinstance(provenance, dict) or provenance.get("dataset_id") != dataset_id):
+                raise ValueError("Replay case does not contain evidence for this dataset.")
+    return replay
 
 
 def _pkg_version(name: str):
@@ -166,16 +243,42 @@ def runtime_meta() -> dict:
     }
 
 
-def _is_local_model_dir(name: str) -> bool:
-    path = Path(name)
-    return path.is_dir() and (path / "config.json").is_file()
+def _causal_checkpoint(path: Path) -> bool:
+    try:
+        config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+        architectures = config.get("architectures") or []
+        return any(name.endswith(("ForCausalLM", "LMHeadModel")) or name.startswith("Qwen3_5For")
+                   for name in architectures)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
+def model_options() -> list[dict]:
+    """Discover complete generative models in the shared directory and explicit chapter paths."""
+    options: dict[str, dict] = {}
+    for entry in local_models():
+        if _causal_checkpoint(Path(entry["path"])):
+            options[entry["path"]] = {"name": entry["path"], "label": entry["name"]}
+    # The chapter may use an explicitly configured checkpoint outside the shared root.
+    candidates = [HUB_CFG["model"]]
+    for config_path in (BASE_CONFIG, RADIO_CONFIG):
+        try:
+            candidates.append(json.loads(config_path.read_text(encoding="utf-8"))["model"]["name"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    for name in candidates:
+        path = Path(name).expanduser()
+        if path.is_absolute() and is_complete(path) and _causal_checkpoint(path):
+            absolute = str(path.resolve())
+            options.setdefault(absolute, {"name": absolute, "label": path.name})
+    return list(options.values())
 
 
 def normalize_runtime(raw: dict, method: str | None = None) -> dict:
     """校验页面提交的运行环境，返回规范化后的 dict；非法时抛 ValueError。
 
     与 toolkit_server.normalize_runtime 同规则，差异只有两点：默认值来自 hub
-    启动配置；模型除本地目录外还接受 HuggingFace 仓库 ID（需允许联网下载）。
+    启动配置；模型支持本地目录及 Hugging Face 仓库 ID，缺失副本由实验子进程下载。
     """
     raw = dict(raw or {})
     model_raw = dict(raw.get("model") or {})
@@ -202,16 +305,11 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
     model_name = str(model_raw.get("name") or default_model["name"]).strip()
     if not model_name:
         raise ValueError("模型目录不能为空")
-    offline = bool(raw.get("offline", True))
-    if _is_local_model_dir(model_name):
-        pass
-    elif re.fullmatch(r"[\w.-]+(/[\w.-]+)+", model_name):
-        if offline:
-            raise ValueError(f"模型 {model_name} 不是本地目录；"
-                             "请在实验台关闭「离线模式」以允许从 HuggingFace 下载，"
-                             "或在 hub 顶栏改用本地模型路径")
-    else:
-        raise ValueError(f"模型目录不存在或缺少 config.json：{model_name}")
+    try:
+        model_name = normalize_model_name(model_name, model_raw.get("source"))
+    except ValueError as exc:
+        raise ValueError(f"模型目录不存在或缺少 config.json：{model_name}") from exc
+    offline = repo_parts(model_name) is None
 
     device = str(model_raw.get("device") or default_model["device"]).strip()
     if device not in ("cpu", "auto") and not re.fullmatch(r"cuda(:[0-9]+)?", device):
@@ -234,7 +332,7 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
         raise ValueError(f"LoRA 参数需为数字：{exc}") from exc
     if lora_r < 1 or lora_alpha < 1 or not 0 <= lora_dropout < 1:
         raise ValueError("LoRA 参数超出合理范围")
-    return {
+    runtime = {
         "python": str(py_path),
         "pythonpath": pythonpath,
         "cuda_visible_devices": cuda,
@@ -256,27 +354,29 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
         },
         "note": note,
     }
+    if method == "token_statistics":
+        runtime["rewrite_model"] = {"name": validate_rewrite_model_name(
+            raw.get("rewrite_model"), model_name, offline, raw.get("rewrite_model_source"))}
+        runtime["offline"] = offline and repo_parts(runtime["rewrite_model"]["name"]) is None
+    return runtime
 
 
 def dataset_preview() -> dict:
     """Read the configured synthetic corpus; never invoke a model."""
     try:
         config = json.loads(BASE_CONFIG.read_text(encoding="utf-8"))["dataset"]
-        corpora = []
-        for key in ("path", "mix_path"):
-            source = Path(config[key])
-            if not source.is_absolute():
-                source = TOOLKIT / source
-            rows = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines()
-                    if line.strip()]
-            if any(not isinstance(row.get("text"), str) for row in rows):
-                raise ValueError("Corpus records require text")
-            corpora.append(rows)
-        if not corpora[0]:
+        source = Path(config["path"])
+        if not source.is_absolute():
+            source = TOOLKIT / source
+        rows = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+        if any(not isinstance(row.get("text"), str) for row in rows):
+            raise ValueError("Corpus records require text")
+        if not rows:
             raise ValueError("Protected corpus is empty")
-        return {"protected_count": len(corpora[0]), "public_count": len(corpora[1]),
+        return {"protected_count": len(rows),
                 "samples": [{"doc_id": row.get("doc_id", ""), "text": row["text"]}
-                            for row in corpora[0][:2]]}
+                            for row in rows[:2]]}
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return {"error": f"无法读取内置语料（{type(exc).__name__}）；请检查语料文件与实验配置。"}
 
@@ -325,6 +425,8 @@ def cleanup_jobs(reason="service_shutdown") -> None:
 
 def method_meta() -> dict:
     """方法列表与运行环境默认值；torch 缺失时仍返回说明性错误。"""
+    paths = {"output_dir": RUNS.relative_to(ROOT).as_posix(),
+             "dataset_upload_dir": datasets.default_upload_directory(TOOLKIT)}
     try:
         sys.path.insert(0, str(TOOLKIT))
         from datamark.real.methods import REAL_METHODS
@@ -332,12 +434,12 @@ def method_meta() -> dict:
         return {"error": f"无法加载 datamark.real（{type(exc).__name__}: {exc}）；"
                          "真实实验不可用，请检查 datamark 环境的 torch/transformers/peft",
                 "methods": {}, "runtime": runtime_meta(),
-                "runs_dir": str(RUNS.relative_to(ROOT))}
+                "runs_dir": paths["output_dir"], "paths": paths}
     methods = {}
     for name, cls in REAL_METHODS.items():
         base = RADIO_CONFIG if name == "token_statistics" else BASE_CONFIG
-        raw = dict(json.loads(base.read_text(encoding="utf-8"))
-                   .get("methods", {}).get(name, {}))
+        method_config = json.loads(base.read_text(encoding="utf-8"))
+        raw = dict(method_config.get("methods", {}).get(name, {}))
         raw.pop("enabled", None)
         methods[name] = {
             "name": name,
@@ -345,21 +447,31 @@ def method_meta() -> dict:
             "access": cls.access,
             "reference": cls.reference,
             "defaults": raw,
+            "training_defaults": training_values(method_config, name),
             "allowed": OVERRIDES.get(name, []),
             "config": ("configs/real_qwen35_radio.json" if name == "token_statistics"
                        else "configs/real_qwen35.json"),
         }
-    return {"methods": methods, "runtime": runtime_meta(), "dataset": dataset_preview(),
-            "runs_dir": str(RUNS.relative_to(ROOT))}
+        if name == "fictitious_knowledge":
+            methods[name]["limits"] = SEMANTIC_LIMITS
+            methods[name]["defaults"].pop("passage_tokens", None)
+        if name == "trigger_behavior":
+            methods[name]["default_alpha"] = default_alpha(name)
+            methods[name]["limits"] = {"n_verify_docs": {"min": 1, "max": 1874, "step": 1}}
+    return {"methods": methods, "runtime": runtime_meta(), "model_options": model_options(),
+            "started_at": STARTED_AT,
+            "dataset": dataset_preview(),
+            "runs_dir": paths["output_dir"], "paths": paths}
 
 
 def build_config(method: str, seed: int, overrides: dict,
-                 runtime: dict | None = None, alpha: float = 0.01) -> dict:
+                 runtime: dict | None = None, alpha: float | None = None,
+                 train: dict | None = None) -> dict:
     """组装一次实验的 datamark.real 配置（与 toolkit_server.make_config 同规则）。"""
     base = RADIO_CONFIG if method == "token_statistics" else BASE_CONFIG
     cfg = json.loads(base.read_text(encoding="utf-8"))
     cfg["seed"] = int(seed)
-    cfg.setdefault("audit", {})["fpr"] = parse_alpha(alpha)
+    cfg.setdefault("audit", {})["fpr"] = parse_alpha(default_alpha(method) if alpha is None else alpha)
     if runtime:
         model = cfg.setdefault("model", {})
         incoming = runtime["model"]
@@ -380,17 +492,50 @@ def build_config(method: str, seed: int, overrides: dict,
     target = cfg.setdefault("methods", {}).setdefault(method, {})
     target.setdefault("enabled", True)
     allowed = set(OVERRIDES.get(method, [])) | set(COMMON)
-    for key, value in overrides.items():
+    for key, value in apply_training_overrides(cfg, overrides, train).items():
         if key not in allowed:
             continue
-        if key in ("epochs", "n_entities", "n_attributes", "repeats", "trap_tokens",
+        if key == "private_versions":
+            value = parse_private_versions(value)
+        elif method == "trigger_behavior" and key == "n_verify_docs":
+            value = parse_trigger_verify_count(value)
+        elif method == "fictitious_knowledge" and key in SEMANTIC_LIMITS:
+            value = parse_semantic_count(key, value)
+        elif method == "token_statistics":
+            # The common validator rejects fractional integers and non-finite values.
+            pass
+        elif key in ("epochs", "n_entities", "n_attributes", "repeats", "trap_tokens",
                    "n_watermarked_texts", "max_new_tokens", "detect_tokens",
                    "window_k", "n_verify_docs", "max_length"):
             value = int(value)
         else:
             value = float(value)
         target[key] = value
+    if method == "token_statistics":
+        configure_radioactive(cfg, runtime)
     return cfg
+
+
+def semantic_preview(query: dict) -> dict:
+    """Plan independent watermark entries without loading a model or training."""
+    sys.path.insert(0, str(TOOLKIT))
+    from datamark.real.material_language import corpus_language
+    from datamark.real.semantic_bank import preview
+
+    _, dataset = datasets.resolve_selection(query.get("dataset_id", ["builtin"])[0],
+                                             TOOLKIT, BASE_CONFIG)
+    defaults = json.loads(BASE_CONFIG.read_text(encoding="utf-8"))["methods"]["fictitious_knowledge"]
+    counts = {name: parse_semantic_count(name, query.get(name, [defaults.get(name, 4)])[0])
+              for name in SEMANTIC_LIMITS}
+    seed = int(query.get("seed", [HUB_CFG["seed"]])[0])
+    if not 0 <= seed <= 2**31 - 1:
+        raise ValueError("随机种子需为 0–2147483647 的整数")
+    language = dataset.get("language") or corpus_language(dataset.get("samples") or [])
+    bank = {"language": "en"} if language == "en" else {"bank_path": TOOLKIT / "data" / "fictitious_knowledge"}
+    manifest = preview(**counts, fraction=float(query.get("fraction", [0.5])[0]),
+                       background_count=dataset["protected_count"], seed=seed, **bank)
+    return {name: value for name, value in manifest.items()
+            if name not in {"facts", "selected_articles"}}
 
 
 def child_env(runtime: dict) -> dict:
@@ -444,19 +589,43 @@ def _attach_report_context(data: dict, manifest_path: Path) -> None:
     """Add optional document context in memory; retain the run's own statistics."""
     detail = data["detection"].get("detail")
     evidence = detail.get("evidence") if isinstance(detail, dict) else None
-    if not isinstance(evidence, dict) or not manifest_path.is_file():
+    if not isinstance(evidence, dict):
         return
-    manifest, error = _read_object(manifest_path)
-    if error:
+    method = data.get("method")
+    if method == "trigger_behavior" and evidence.get("protocol") == "doublei_input_v2":
+        # This protocol already reports its exact instructions, inputs, and responses.
         return
     try:
-        from build_real_evidence import META, attach_documents, load_corpus
-        method = data.get("method")
+        job_dir = manifest_path.parents[1].resolve()
+        manifest_file = manifest_path.resolve()
+        if not manifest_file.is_relative_to(job_dir) or not manifest_file.is_file():
+            return
+        manifest, error = _read_object(manifest_file)
+        if error:
+            return
+        from build_real_evidence import META, attach_documents, load_corpus, read_jsonl, training_examples
         if method not in META:
             return
         enriched = copy.deepcopy(evidence)
-        attach_documents(method, enriched, manifest, load_corpus(TOOLKIT))
-    except (ImportError, OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        corpus = {}
+        if method in {"canary_memory", "version_pair"}:
+            snapshot = job_dir / "dataset" / "protected.jsonl"
+            snapshot_file = snapshot.resolve()
+            if not snapshot_file.is_relative_to(job_dir):
+                return
+            if snapshot_file.exists() or snapshot.is_symlink():
+                corpus = {row["doc_id"]: row["text"] for row in read_jsonl(snapshot_file)}
+            else:
+                corpus = load_corpus(TOOLKIT)
+        attach_documents(method, enriched, manifest, corpus)
+        if method == "fictitious_knowledge":
+            data["material_examples"] = training_examples(method, manifest_path.parent, manifest, {})
+            if manifest.get("protocol_version"):
+                data["data_protocol"] = {key: manifest[key] for key in (
+                    "protocol_version", "requested_fraction", "actual_fraction", "background_count",
+                    "watermark_count", "n_entities", "n_attributes", "generator", "generation_method")
+                    if key in manifest}
+    except (ImportError, OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RuntimeError):
         # Context is optional: incomplete archives must retain readable results.
         return
     detail["evidence"] = enriched
@@ -541,31 +710,39 @@ def _watch_job(job: dict) -> None:
             _refresh_job(job)
 
 
-def _safe_job_dir(job_id: str) -> Path | None:
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", job_id):
-        return None
-    candidate = RUNS / job_id
+def _is_job_directory(directory: Path) -> bool:
+    return any((directory / name).is_file() for name in ("result/report.json", "config.json", "job.json"))
+
+
+def _job_directories():
     try:
-        if candidate.resolve().parent != RUNS.resolve() or not candidate.is_dir():
-            return None
-        for relative in ("job.json", "config.json", "runtime.json", "run.log", "result/report.json"):
-            if not (candidate / relative).resolve().is_relative_to(candidate.resolve()):
-                return None
-    except OSError:
-        return None
-    return candidate
+        root = target_directory(ROOT, RUNS, None, is_record=_is_job_directory)
+    except (OSError, ValueError):
+        return
+    yield from record_directories(root, is_record=_is_job_directory)
 
 
 def lookup_job(job_id: str) -> dict | None:
     """Restore only chapter-owned run folders; never follow arbitrary paths."""
     if job_id in JOBS:
         return JOBS[job_id]
-    directory = _safe_job_dir(job_id)
-    if directory is None:
+    for directory in _job_directories():
+        if directory.name == job_id:
+            return _restore_job(directory)
+    return None
+
+
+def _restore_job(directory: Path) -> dict | None:
+    job_id = directory.name
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", job_id):
+        return None
+    try:
+        for relative in ("job.json", "config.json", "runtime.json", "run.log", "result/report.json"):
+            if not (directory / relative).resolve().is_relative_to(directory):
+                return None
+    except (OSError, RuntimeError):
         return None
     report_path = directory / "result" / "report.json"
-    if not any(p.is_file() for p in (report_path, directory / "config.json", directory / "job.json")):
-        return None
     state, _ = _read_object(directory / "job.json")
     config, _ = _read_object(directory / "config.json")
     runtime, _ = _read_object(directory / "runtime.json")
@@ -630,7 +807,7 @@ def job_summary(job: dict) -> dict:
         "seed": job["seed"],
         "status": status,
         "elapsed": round(elapsed, 1),
-        "out_dir": str(job["out_dir"].relative_to(ROOT)),
+        "out_dir": job["out_dir"].relative_to(ROOT).as_posix(),
         "command": job["command"],
         "runtime": job.get("runtime"),
         "started": job["started"],
@@ -687,12 +864,11 @@ def history(method: str = "", limit: int = 100) -> dict:
         jobs = dict(JOBS)
     # Old reports and evidence can be large. Read them without holding the
     # shared state lock used by the Hub's 1.5-second readiness probe.
-    if RUNS.is_dir():
-        for directory in RUNS.iterdir():
-            if directory.name not in jobs:
-                job = lookup_job(directory.name)
-                if job:
-                    jobs[directory.name] = job
+    for directory in _job_directories():
+        if directory.name not in jobs:
+            job = _restore_job(directory)
+            if job:
+                jobs[directory.name] = job
     summaries = [job_summary(job) for job in jobs.values()
                  if not method or job["method"] == method]
     summaries.sort(key=lambda job: (job["status"] == "running", job["started"]), reverse=True)
@@ -747,7 +923,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         parsed = urlsplit(self.path)
         path = unquote(parsed.path)
-        if path in ("/", "/index.html"):
+        if path in ("/", "/index.html", "/toolkit.html"):
             self._file(PAGE, "text/html; charset=utf-8")
             return
         if path.startswith("/static/"):
@@ -762,6 +938,14 @@ class Handler(BaseHTTPRequestHandler):
         if datasets.handle_get(self, path, parse_qs(parsed.query), toolkit=TOOLKIT,
                                base_config=BASE_CONFIG):
             return
+        if path == "/api/models/resolve":
+            repo = parse_qs(parsed.query).get("repo", [""])[0]
+            self._json(200, snapshot_status(repo))
+            return
+        if path == "/api/models/local":
+            self._json(200, [{"name": item["label"], "path": item["name"]}
+                             for item in model_options()])
+            return
         if path == "/api/devices":
             visible = parse_qs(parsed.query).get("cuda_visible_devices", [None])[0]
             self._json(200, device_inventory(visible))
@@ -771,21 +955,33 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"status": "ok", "model": HUB_CFG["model"],
                              "device": default_device(), "dtype": HUB_CFG["dtype"],
                              "seed": HUB_CFG["seed"], "job_running": running,
-                             "preparing": SUBMIT_LOCK.locked()})
+                             "preparing": SUBMIT_LOCK.locked(), "started_at": STARTED_AT})
             return
         if path in ("/api/model/status", "/api/real/status"):
             self._json(200, model_status())
             return
         if path == "/api/replay":
+            dataset_ids = parse_qs(parsed.query, keep_blank_values=True).get("dataset_id", ["builtin"])
+            if len(dataset_ids) != 1 or dataset_ids[0] not in REPLAY_FILES:
+                self._json(400, {"error": "未知的预设回放数据集。"})
+                return
             try:
-                replay = json.loads((ROOT / "demo/llm/webdemo/real_demo.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                self._json(500, {"error": "预设回放快照不可用，请检查部署文件。"})
+                replay = read_replay(dataset_ids[0])
+            except (OSError, ValueError, TypeError):
+                self._json(503, {"error": "预设回放快照不可用，请检查部署文件。"})
             else:
                 self._json(200, replay)
             return
         if path == "/api/meta":
             self._json(200, method_meta())
+            return
+        if path == "/api/semantic/preview":
+            try:
+                manifest = semantic_preview(parse_qs(parsed.query))
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                self._json(400, {"error": str(exc)})
+            else:
+                self._json(200, {"preview": manifest})
             return
         if path == "/api/history":
             query = parse_qs(parsed.query)
@@ -922,22 +1118,26 @@ class Handler(BaseHTTPRequestHandler):
             method = str(body.get("method") or "")
             fraction = float(body.get("fraction", 0.5))
             seed = int(body.get("seed", HUB_CFG["seed"]))
-            alpha = parse_alpha(body.get("alpha", 0.01))
+            alpha = parse_alpha(body.get("alpha", default_alpha(method)))
             overrides = dict(body.get("overrides") or {})
+            train = parse_training_overrides(body.get("train", {}))
             env_raw = dict(body.get("env") or {})
             dataset_id = str(body.get("dataset_id") or "builtin")
-        except (TypeError, ValueError, OverflowError) as exc:
+            output_root = target_directory(ROOT, RUNS, body.get("output_dir"), is_record=_is_job_directory)
+            if method == "trigger_behavior" and not 0 <= fraction < 1:
+                raise ValueError("触发行为型的辅助样本比例 ρ 需满足 0 ≤ ρ < 1")
+        except (TypeError, ValueError, OverflowError, OSError) as exc:
             self._json(400, {"error": f"参数错误：{exc}"})
             return
         if not SUBMIT_LOCK.acquire(blocking=False):
             self._json(409, {"error": "已有实验正在检查环境，请稍候。", "preparing": True})
             return
         try:
-            self._submit(method, fraction, seed, alpha, overrides, env_raw, dataset_id)
+            self._submit(method, fraction, seed, alpha, overrides, env_raw, dataset_id, train, output_root)
         finally:
             SUBMIT_LOCK.release()
 
-    def _submit(self, method, fraction, seed, alpha, overrides, env_raw, dataset_id):
+    def _submit(self, method, fraction, seed, alpha, overrides, env_raw, dataset_id, train, output_root):
         with LOCK:
             if STOPPING.is_set():
                 self._json(503, {"error": "服务正在停止，请稍后重新启动。"})
@@ -957,6 +1157,14 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= seed <= 2**31 - 1:
             self._json(400, {"error": "seed 需在 0–2147483647 之间"})
             return
+        if method == "fictitious_knowledge":
+            query = {name: [value] for name, value in overrides.items() if name in SEMANTIC_LIMITS}
+            query.update(dataset_id=[dataset_id], fraction=[fraction], seed=[seed])
+            try:
+                semantic_preview(query)
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                self._json(400, {"error": f"语义知识素材配置错误：{exc}"})
+                return
         try:
             runtime = normalize_runtime(env_raw, method)
         except ValueError as exc:
@@ -975,17 +1183,18 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": f"运行环境配置错误：{exc}"})
             return
         try:
-            cfg = build_config(method, seed, overrides, runtime, alpha)
+            cfg = build_config(method, seed, overrides, runtime, alpha, train)
             cfg_dataset, dataset_summary = datasets.resolve_selection(dataset_id, TOOLKIT, BASE_CONFIG)
             cfg["dataset"] = cfg_dataset
             runtime["dataset"] = dataset_summary
+            runtime["training"] = training_values(cfg, method)
             json.dumps(cfg, allow_nan=False)
         except (TypeError, ValueError, OverflowError, KeyError, OSError) as exc:
             self._json(400, {"error": f"实验参数错误：{exc}"})
             return
         job_id = (time.strftime("%Y%m%d-%H%M%S") + "-" + method.replace("_", "-")
                   + "-" + uuid.uuid4().hex[:8])
-        job_dir = RUNS / job_id
+        job_dir = output_root / job_id
         cfg_path = job_dir / "config.json"
         log_file = job_dir / "run.log"
         out_dir = job_dir / "result"
@@ -1041,6 +1250,7 @@ class Handler(BaseHTTPRequestHandler):
                        {"id": job_id, "status": job["status"],
                         "command": job["command"],
                         "config": str(cfg_path.relative_to(TOOLKIT)),
+                        "out_dir": out_dir.relative_to(ROOT).as_posix(),
                         "runtime": runtime,
                         **({"error": job["error"]} if job.get("error") else {})})
         except (BrokenPipeError, ConnectionResetError):
@@ -1085,6 +1295,7 @@ def main() -> int:
     ap.add_argument("--config", default=None, help="hub 渲染的启动配置 json")
     ap.add_argument("--host", default=None)
     ap.add_argument("--port", type=int, default=None)
+    ap.add_argument("--next-available-port", action="store_true", help="单独启动时允许端口占用后顺延")
     args = ap.parse_args()
     HUB_CFG = load_hub_config(args.config)
     host = args.host or HUB_CFG["host"]
@@ -1092,11 +1303,18 @@ def main() -> int:
     if not PAGE.exists():
         print(f"缺少页面：{PAGE}")
         return 1
-    try:
-        server = ThreadingHTTPServer((host, port), Handler)
-    except OSError as exc:
-        print(f"[datamark] 端口 {host}:{port} 无法绑定（{exc}）；hub 按该端口探活，请勿占用")
-        return 1
+    if not 1 <= port <= 65535:
+        ap.error("端口须在 1–65535 之间")
+    ports = range(port, min(port + (10 if args.next_available_port else 1), 65536))
+    for candidate in ports:
+        try:
+            server = ThreadingHTTPServer((host, candidate), Handler)
+            port = candidate
+            break
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE or candidate == ports[-1]:
+                print(f"[datamark] 端口 {host}:{candidate} 无法绑定（{exc}）")
+                return 1
     print(f"[datamark] 服务已启动：http://{host}:{port}/")
     print(f"[datamark] 模型默认值：{HUB_CFG['model']}（{HUB_CFG['device']} / {HUB_CFG['dtype']}）")
     print(f"[datamark] 实验输出目录：{RUNS}")

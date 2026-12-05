@@ -58,6 +58,7 @@ def test_trl_training_options_translate_epochs(tmp_path):
         output_dir: str
         num_train_epochs: float = 1
         learning_rate: float = 1e-5
+        disable_tqdm: bool = False
 
     args = make_training_args(
         Args,

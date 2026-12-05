@@ -15,6 +15,8 @@
   var cfg = null;        // init 配置
   var embedded = false;  // 是否处于 hub 同源 iframe 中
   var needs = {};        // role -> bool：工作台当前方法是否需要该角色
+  // 脚本一执行就记下地址里有没有 reset=1：hub 在 iframe load 后会把它从地址栏去掉，异步初始化时再读就晚了
+  var RESET_AT_LOAD = typeof location !== "undefined" && /[?&]reset=1(?:&|$)/.test(location.search || "");
   var els = {};          // DOM 引用
 
   var HUB_COMMON_KEY = "hub.common.v1";
@@ -26,10 +28,11 @@
     ".ec-card{flex-shrink:0;margin:14px 0;border:1px solid var(--line,#d8dfd9);border-radius:8px;background:#fdfdfa;padding:14px 16px;font-size:13px}",
     ".ec-head{width:100%;display:flex;align-items:center;text-align:left;background:none;border:none;cursor:pointer;padding:0;margin:0}",
     ".ec-no{margin-right:7px;font-family:'SFMono-Regular',ui-monospace,SFMono-Regular,monospace;font-size:12px;color:#97a39b}",
-    ".ec-title{font-weight:650;font-size:14px;color:var(--deep-2,#18312c)}",
-    ".ec-arrow{margin-left:8px;color:#97a39b;transition:transform 0.15s ease}",
+    ".ec-title{font-weight:650;font-size:14px;color:var(--deep-2,#18312c);margin:0 auto 0 0}",
+    /* 箭头：与页面「运行日志」框（.rd-runlog-chevron）同款——13px 细线 chevron，标题占满余量使其始终贴最右 */
+    ".ec-arrow{flex:none;width:13px;height:13px;fill:none;stroke:var(--muted,#65736e);stroke-width:1.8;transition:transform 0.15s}",
     ".ec-card.open .ec-arrow{transform:rotate(180deg)}",
-    ".ec-body{padding:0;max-height:min(60vh,560px);overflow-y:auto}",
+    ".ec-body{padding:14px 0 0;max-height:min(60vh,560px);overflow-y:auto}",
     ".ec-heading{font-family:var(--mono,ui-monospace,monospace);font-size:11px;letter-spacing:1.2px;color:var(--muted,#65736e);margin:0 0 8px}",
     ".ec-row{display:flex;gap:12px;flex-wrap:wrap}",
     ".ec-row .ec-field{flex:1;min-width:140px}",
@@ -41,6 +44,7 @@
     ".ec-role-title{font-size:13px;font-weight:650;color:var(--ink,#17211f);margin-bottom:8px}",
     ".ec-role-title .ec-opt{color:var(--muted,#65736e);font-weight:400}",
     ".ec-locked{margin:6px 0 0;color:var(--muted,#65736e);font-size:12px}",
+    ".ec-hint{margin:0 0 8px;color:var(--muted,#65736e);font-size:12px;word-break:break-all}",
     ".ec-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:4px}",
     ".ec-btn{border:1px solid var(--line,#d8dfd9);background:#fff;color:var(--ink,#17211f);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer}",
     ".ec-btn:hover:not(:disabled){border-color:var(--green,#245b43)}",
@@ -81,7 +85,13 @@
 
   function checkName(check) {
     // 服务端 / 浏览器端校验项都带稳定 id；文案由词典渲染，旧服务端返回的 name 原样显示。
-    return check && check.id ? tr("envcard.check." + check.id) : (check && check.name) || "";
+    if (!check) return "";
+    if (check.id) {
+      const key = "envcard.check." + check.id;
+      const label = tr(key);
+      if (label !== key) return label;
+    }
+    return check.name || check.id || "";
   }
 
   function h(tag, attrs) {
@@ -159,25 +169,51 @@
   function storeKey() { return "envcard." + cfg.toolkit + ".v1"; }
   function hubEnvKey() { return "hub.env." + cfg.toolkit + ".v1"; }
 
-  function buildState() {
-    var saved = readJSON(storeKey()) || {};
+  /* ---------- 何时重新复制 hub 公共参数（ENV_CARD.md §1） ----------
+     首次打开：复制 hub 的设备/精度/seed + 主模型。
+     之后的加载（刷新、从别的章切回来）：沿用本章上次保存的值——在本卡片里改过的不会被 hub 覆盖。
+     只在两种情况下重新复制：
+       - hub「重置」：地址带 ?reset=1，清掉本章保存的全部值（含辅助模型），再复制；
+       - 本章服务重新启动：服务 /api/health 的 started_at 与上次保存的不同，只重新复制
+         设备/精度/seed + 主模型（辅助模型与 hub 无关，保留）。 */
+  function isReset() {
+    return RESET_AT_LOAD;
+  }
+
+  function serverInstance() {
+    // 服务本次启动的标识；旧服务没有该字段时为 null（视为「不知道」，不触发重新复制）
+    var lookup = fetchFirstJson(["api/health"], function (d) {
+      return !!d && (typeof d.started_at === "number" || typeof d.started_at === "string");
+    }).then(function (d) { return d ? String(d.started_at) : null; });
+    return new Promise(function (resolve) { lookup.then(resolve, function () { resolve(null); }); });
+  }
+
+  function buildState(saved, recopy) {
+    saved = recopy === "reset" ? {} : (saved || {});
+    var hubCommon = embedded ? readJSON(HUB_COMMON_KEY) : null;
+    // hubCopy：本次的设备/精度/seed 与主模型取自 hub 公共参数（首次打开、重置、服务重启）
+    var hubCopy = !!hubCommon && (recopy === "reset" || recopy === "restart" || !saved.roles);
     var st = {
-      env: Object.assign({ device: "auto", dtype: "auto", seed: 0 }, saved.env || {}),
+      env: Object.assign({ device: "auto", dtype: "auto", seed: 0 }, hubCopy ? {
+        device: hubCommon.device || "auto",
+        dtype: hubCommon.dtype || "auto",
+        seed: hubCommon.seed !== undefined && hubCommon.seed !== null ? hubCommon.seed : 0,
+      } : (saved.env || {})),
       roles: {},
       collapsed: !!saved.collapsed,
     };
-    var hubCommon = embedded ? readJSON(HUB_COMMON_KEY) : null;
-    if (hubCommon) {
-      // 复制语义：嵌入时 hub 公共参数优先（设备/精度/seed + 主模型），一次性填入。
-      st.env.device = hubCommon.device || st.env.device;
-      st.env.dtype = hubCommon.dtype || st.env.dtype;
-      st.env.seed = hubCommon.seed !== undefined && hubCommon.seed !== null ? hubCommon.seed : st.env.seed;
-    }
     cfg.roles.forEach(function (spec) {
       var persisted = saved.roles && saved.roles[spec.role] && saved.roles[spec.role].entry;
-      var entry = embedded && hubCommon && spec.role === "default"
-        ? entryFromCommon(hubCommon)
-        : (persisted || defaultEntry(spec));
+      var entry;
+      if (spec.role === "default") {
+        var fromHub = hubCommon ? entryFromCommon(hubCommon) : null;
+        // 优先级：本次要复制 → hub 的（填写完整时）→ 本章上次的 → 角色默认值；
+        // 否则 → 本章上次的 → 角色默认值。hub 没填模型时不会出现空条目。
+        entry = (hubCopy && entryUsable(fromHub)) ? fromHub
+          : (entryUsable(persisted) ? persisted : defaultEntry(spec));
+      } else {
+        entry = persisted || defaultEntry(spec);
+      }
       entry = normalizeEntry(entry);
       if (sourcesFor(spec).indexOf(entry.source) < 0) entry = defaultEntry(spec);
       st.roles[spec.role] = { entry: entry };
@@ -203,7 +239,7 @@
   /* 变更后：standalone 持久化 envcard 键；嵌入态另写 hub.env 键并 postMessage 回传；
      同时防抖触发 onChange 自动同步本章后端（折叠等纯 UI 操作不触发同步）。 */
   function persist(skipSync) {
-    writeJSON(storeKey(), { env: state.env, roles: state.roles, collapsed: state.collapsed });
+    writeJSON(storeKey(), storedState());
     if (embedded) {
       writeJSON(hubEnvKey(), { env: Object.assign({}, state.env), roles: state.roles });
       try {
@@ -211,6 +247,11 @@
       } catch (err) { /* 父页面不可达时仅本地生效 */ }
     }
     if (!skipSync) scheduleSync();
+  }
+
+  /* 持久化的全部内容（含服务启动标识）：复制语义的判断依据 */
+  function storedState() {
+    return { env: state.env, roles: state.roles, collapsed: state.collapsed, server: state.server || null };
   }
 
   /* ---------- 渲染 ---------- */
@@ -283,10 +324,15 @@
       items = [];
       active = -1;
       document.removeEventListener("pointerdown", onOutside, true);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", close);
     }
     function isOpen() { return !!panel.parentNode; }
+    function onScroll(event) {
+      // 面板自身的滚动不算；页面滚动时面板挂在 body 上会错位，照旧关闭
+      if (panel.contains(event.target)) return;
+      close();
+    }
     function onOutside(event) {
       if (!panel.contains(event.target) && event.target !== input && event.target !== arrow) close();
     }
@@ -332,7 +378,7 @@
       }
       active = -1;
       document.addEventListener("pointerdown", onOutside, true);
-      window.addEventListener("scroll", close, true);
+      window.addEventListener("scroll", onScroll, true);
       window.addEventListener("resize", close);
     }
     function move(delta) {
@@ -377,10 +423,11 @@
       container.appendChild(h("label", { class: "ec-field" },
         h("span", { text: tr("envcard.field.path") }), field));
     } else if (entry.source === "hf") {
+      var repoInput = bindEntryInput(h("input", { type: "text", value: entry.repo || "", placeholder: "org/model-name", disabled: locked }),
+        function (v) { entry.repo = v; showSnapshotHint(spec, v); });
       container.appendChild(h("label", { class: "ec-field" },
-        h("span", { text: tr("envcard.field.repo") }),
-        bindEntryInput(h("input", { type: "text", value: entry.repo || "", placeholder: "org/model-name", disabled: locked }),
-          function (v) { entry.repo = v; })));
+        h("span", { text: tr("envcard.field.repo") }), repoInput));
+      showSnapshotHint(spec, entry.repo);
     } else {
       var row = h("div", { class: "ec-row" });
       [
@@ -418,6 +465,12 @@
       radio.appendChild(h("label", null, input, document.createTextNode(labelKey ? tr(labelKey) : source)));
     });
     block.appendChild(radio);
+
+    /* 模型来源说明（repo-root MODEL_SNAPSHOT.md §3.4）；hf 且 models/ 下已有完整快照时，showSnapshotHint 换成本地路径 */
+    var hint = h("p", { class: "ec-hint", text: tr("envcard.hint.models") });
+    els.roleHints = els.roleHints || {};
+    els.roleHints[spec.role] = hint;
+    block.appendChild(hint);
 
     var fields = h("div", { class: "ec-role-fields" });
     block.appendChild(fields);
@@ -491,6 +544,10 @@
       });
       els.validateResult.appendChild(h("p", { class: allOk ? "ec-ok" : "ec-bad", text: allOk ? tr("envcard.validate.ok") : tr("envcard.validate.bad") }));
       els.validateResult.appendChild(list);
+      /* 结果列表在卡片底部：自动滚到底，让校验结果进入可视区 */
+      if (els.body && typeof els.body.scrollTo === "function") {
+        els.body.scrollTo({ top: els.body.scrollHeight, behavior: "smooth" });
+      }
       return allOk;
     });
   }
@@ -537,6 +594,24 @@
     return attempt();
   }
 
+  /* hf 条目 → 仓库 ID 在 models/ 下是否已有完整快照（api/models/resolve：本章接口在前、hub 同源接口在后；
+     只查目录、不下载）。有则提示换成本地路径，说明运行时不会重复下载；接口不可用或尚未下载时保持通用说明。 */
+  var hintSeq = {};
+  function showSnapshotHint(spec, repo) {
+    var hint = els.roleHints && els.roleHints[spec.role];
+    if (!hint) return;
+    var value = String(repo || "").trim();
+    var seq = hintSeq[spec.role] = (hintSeq[spec.role] || 0) + 1;
+    hint.textContent = tr("envcard.hint.models");
+    if (!/^[^\s/]+\/[^\s/]+$/.test(value)) return;
+    var query = "api/models/resolve?repo=" + encodeURIComponent(value);
+    fetchFirstJson([query, "../../" + query], function (d) { return !!d && typeof d.local === "boolean"; })
+      .then(function (status) {
+        if (seq !== hintSeq[spec.role] || !status || !status.local) return; // 只采纳最近一次查询
+        hint.textContent = tr("envcard.hint.local", { path: status.path });
+      });
+  }
+
   /* ---------- 渲染入口 ---------- */
 
   function render() {
@@ -545,11 +620,20 @@
     mount.innerHTML = "";
     els.roleBlocks = {};
     els.roleFields = {};
+    els.roleHints = {};
+
+    var arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    arrow.setAttribute("class", "ec-arrow");
+    arrow.setAttribute("viewBox", "0 0 20 20");
+    arrow.setAttribute("aria-hidden", "true");
+    var arrowPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    arrowPath.setAttribute("d", "m5 7 5 5 5-5");
+    arrow.appendChild(arrowPath);
 
     var head = h("button", { class: "ec-head", type: "button", onclick: function () { toggle(); } },
       cfg.step ? h("span", { class: "ec-no", text: cfg.step }) : null,
       h("span", { class: "ec-title", text: cfg.cardTitle }),
-      h("span", { class: "ec-arrow", text: "▾" }));
+      arrow);
 
     var envSection = h("div", { class: "ec-section" });
     els.envRow = h("div", { class: "ec-row" });
@@ -602,7 +686,9 @@
         style.textContent = STYLE;
         (document.head || document.documentElement).appendChild(style);
       } catch (err) { /* 样式注入失败不影响功能 */ }
-      return fetchRoles(cfg.rolesUrl).then(function (remote) {
+      return Promise.all([fetchRoles(cfg.rolesUrl), serverInstance()]).then(function (loaded) {
+        var remote = loaded[0];
+        var serverId = loaded[1];
         if (remote) cfg.roles = remote;
         if (!cfg.roles.length) throw new Error(tr("envcard.error.roles"));
         cfg.roles = cfg.roles.map(function (spec) {
@@ -615,7 +701,11 @@
           };
         });
         embedded = window.parent !== window && !!readJSON(HUB_COMMON_KEY);
-        state = buildState();
+        var saved = readJSON(storeKey()) || {};
+        var recopy = isReset() ? "reset"
+          : (embedded && saved.roles && saved.server && serverId && String(saved.server) !== String(serverId) ? "restart" : null);
+        state = buildState(saved, recopy);
+        state.server = serverId;
         render();
         persist();
         // 本地模型下拉与 GPU 列表：来自本章 / hub 接口；失败时保持静态兜底，无需重渲染
@@ -640,5 +730,8 @@
     setModelNeeds: setModelNeeds,
     validate: function () { return validate(); },
     state: function () { return snapshot(); },
+    /* 供参数面板里的模型来源控件复用同款本地模型下拉（样式同为全局 ec-* 类名） */
+    attachCombo: function (input, arrow) { attachCombo(input, arrow); },
+    localModels: function () { return (cfg._models || []).slice(); },
   };
 })();

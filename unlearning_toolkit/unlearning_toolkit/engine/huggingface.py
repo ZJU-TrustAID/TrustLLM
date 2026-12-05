@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..lang import tr
+
 import json
 import math
 from dataclasses import dataclass
@@ -33,6 +35,9 @@ class HuggingFaceModelFactory:
         path = config.get("name_or_path")
         if not path:
             raise ValueError("model.name_or_path is required")
+        from ..model_paths import resolve_model_path
+        path = resolve_model_path(path, config.get("revision"), source=config.get("source"),
+                                  local_dir=config.get("local_dir"))
         device_map = config.get("device_map")
         if config.get("device") == "cpu" and device_map == "auto":
             device_map = {"": "cpu"}
@@ -87,13 +92,13 @@ class TorchTrainingEngine:
     def fit(self, spec):
         from ..progress import phase
         apply_visible_devices(spec.raw.get("model", {}).get("visible_devices", []))
-        with phase("初始化 PyTorch / Transformers"):
+        with phase("msg.initializing.pytorch.transformers"):
             import torch
             from transformers import set_seed
 
         training = spec.raw.get("training") or {}
         set_seed(int(training.get("seed", 42)))
-        with phase("加载模型", spec.raw["model"]["name_or_path"]):
+        with phase("msg.loading.model", spec.raw["model"]["name_or_path"]):
             bundle = self.model_factory.load(spec)
         update_config = spec.raw.get("update") or {}
         method = spec.method
@@ -102,7 +107,7 @@ class TorchTrainingEngine:
             raise ValueError(f"Unknown update mode: {update_config.get('mode')!r}")
         strategy().validate(method, update_config)
         model = strategy().prepare(bundle.model, update_config)
-        with phase("准备参考模型", spec.method.name.upper()):
+        with phase("msg.preparing.reference.model", spec.method.name.upper()):
             reference = ReferenceModel.from_spec(model, spec)
         objective = build_objective(spec.objective)
         training = spec.raw.get("training") or {}
@@ -113,7 +118,7 @@ class TorchTrainingEngine:
             seed=int(training.get("seed", 42)),
             steering_coeff=float(rmu_config.get("steering_coeff", 1.0)),
         )
-        with phase("准备训练批次", "分词 / 数据分块"):
+        with phase("msg.preparing.training.batches", tr("msg.tokenization.text.chunking")):
             data = self.data_factory(spec, bundle.tokenizer)
         device = model_input_device(model)
         optimizer = self._build_optimizer(model, spec)
@@ -139,10 +144,10 @@ class TorchTrainingEngine:
         run_dir = Path(spec.output_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
         log_path = run_dir / "train_metrics.jsonl"
-        print(f"[阶段] 开始训练 · {spec.method.name.upper()} · 共 {total_steps} 个优化步 · 梯度累积 {accumulation}", flush=True)
+        print(tr("msg.phase.starting.training.optimization.steps.gradient.accumula", p0=spec.method.name.upper(), p1=total_steps, p2=accumulation), flush=True)
         from tqdm.auto import tqdm
         with log_path.open("w", encoding="utf-8") as log, tqdm(
-            total=total_steps, desc="训练", unit="step", disable=False,
+            total=total_steps, desc=tr("msg.training"), unit="step", disable=False,
             dynamic_ncols=False, ncols=120, mininterval=0.2,
         ) as progress:
             for epoch in range(math.ceil(epochs)):
@@ -190,7 +195,7 @@ class TorchTrainingEngine:
                     if not skipped:
                         progress.update(1)
                     else:
-                        print("[训练] 梯度溢出，跳过本次优化更新", flush=True)
+                        print(tr("msg.training.gradient.overflow.skipping.this.optimization.update"), flush=True)
                     metrics.append(metric)
                     metrics = metrics[-100:]
                     window_loss = 0.0
@@ -201,9 +206,9 @@ class TorchTrainingEngine:
                 if max_steps and global_step >= max_steps:
                     break
         output_dir = run_dir if spec.raw.get("output", {}).get("layout") == "direct" else run_dir / "final"
-        with phase("保存模型", str(output_dir)):
+        with phase("msg.saving.model", str(output_dir)):
             self._save_model(model, bundle.tokenizer, output_dir, spec)
-        print(f"[完成] 训练完成 · {global_step} 步 · {output_dir}", flush=True)
+        print(tr("msg.done.training.complete.steps", p0=global_step, p1=output_dir), flush=True)
         return {
             "device": str(device),
             "model_path": str(output_dir.resolve()),
@@ -223,6 +228,8 @@ class TorchTrainingEngine:
             manifest = {"format": "peft" if hasattr(model, "peft_config") else "full",
                         "base_model": spec.raw["model"]["name_or_path"],
                         "revision": spec.raw["model"].get("revision")}
+            if spec.raw["model"].get("local_dir"):
+                manifest["base_model_local_dir"] = str(Path(spec.raw["model"]["local_dir"]).expanduser().resolve())
             (output_dir / "model_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     @staticmethod

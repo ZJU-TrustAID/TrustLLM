@@ -3,33 +3,47 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
   const signalValue = variant => variant.detection.score_kind === 'sum' ? variant.detection.score_value : variant.detection.z_score;
   const signalName = variant => variant.detection.score_kind === 'sum' ? 'S' : 'z';
   const probability = value => value == null ? '—' : Number(value) < 0.001 ? Number(value).toExponential(2) : Number(value).toFixed(4);
+  function buildScoreRow(variant, data) {
+    const d = variant.detection || {}; const row = document.createElement('div');
+    row.className = 'score-row' + (d.is_watermarked ? '' : ' negative');
+    const top = document.createElement('div'); top.className = 'score-top';
+    const name = document.createElement('span'); const verdict = document.createElement('span');
+    const isUW = data.watermark.type === 'UW'; const value = signalValue(variant);
+    const values = data.variants.map(signalValue).filter(item => item != null);
+    const min = isUW ? Math.min(-8,...values.map(item => item < 0 ? item*1.1 : item)) : -4;
+    const max = isUW ? Math.max(20,...values.map(item => item > 0 ? item*1.1 : item)) : 8;
+    const scale = number => (Math.max(min,Math.min(max,number))-min)/(max-min)*100;
+    const zero = scale(0); const end = scale(Number(value ?? 0));
+    text(name,label(variant)); text(verdict,value == null ? t("evidence.insufficient") : isUW && data.provenance?.kind === 'illustrative'
+      ? d.is_watermarked ? t("evidence.above_demo_line") : t("evidence.below_demo_line") : d.is_watermarked ? t("evidence.detected") : t("evidence.not_detected")); top.append(name,verdict);
+    const track = document.createElement('div'); track.className = 'score-track'; track.setAttribute('role','img');
+    track.setAttribute('aria-label',label(variant) + ' ' + signalName(variant) + ' ' + score(value));
+    track.style.setProperty('--threshold-position',scale(Number(d.threshold ?? (isUW ? 8 : 4))) + '%');
+    const origin = make('span','score-zero'); origin.style.left = zero + '%';
+    const fill = make('div','score-fill'); fill.style.left = Math.min(zero,end) + '%';
+    fill.style.width = Math.abs(end-zero) + '%'; track.append(origin,fill);
+    const meta = document.createElement('div'); meta.className = 'score-meta';
+    const left = document.createElement('span'); const right = document.createElement('span');
+    text(left,signalName(variant) + ' = ' + score(value)); text(right,tf("evidence.score_meta",{score:signalName(variant),value:score(value),threshold:score(d.threshold),count:d.num_scored_tokens??0})); meta.append(left,right);
+    row.append(top,track,meta); return row;
+  }
   function renderScores() {
-    const data = state.result; const area = byId('scores'); area.replaceChildren();
-    for (const variant of data.variants || []) {
-      const d = variant.detection || {}; const row = document.createElement('div');
-      row.className = 'score-row' + (d.is_watermarked ? '' : ' negative');
-      const top = document.createElement('div'); top.className = 'score-top';
-      const name = document.createElement('span'); const verdict = document.createElement('span');
-      const isUW = data.watermark.type === 'UW'; const value = signalValue(variant);
-      const values = data.variants.map(signalValue).filter(item => item != null);
-      const min = isUW ? Math.min(-8,...values.map(item => item < 0 ? item*1.1 : item)) : -4;
-      const max = isUW ? Math.max(20,...values.map(item => item > 0 ? item*1.1 : item)) : 8;
-      const scale = number => (Math.max(min,Math.min(max,number))-min)/(max-min)*100;
-      const zero = scale(0); const end = scale(Number(value ?? 0));
-      text(name,label(variant)); text(verdict,value == null ? t("evidence.insufficient") : isUW && state.result?.provenance?.kind === 'illustrative'
-        ? d.is_watermarked ? t("evidence.above_demo_line") : t("evidence.below_demo_line") : d.is_watermarked ? t("evidence.detected") : t("evidence.not_detected")); top.append(name,verdict);
-      const track = document.createElement('div'); track.className = 'score-track'; track.setAttribute('role','img');
-      track.setAttribute('aria-label',label(variant) + ' ' + signalName(variant) + ' ' + score(value));
-      track.style.setProperty('--threshold-position',scale(Number(d.threshold ?? (isUW ? 8 : 4))) + '%');
-      const origin = make('span','score-zero'); origin.style.left = zero + '%';
-      const fill = make('div','score-fill'); fill.style.left = Math.min(zero,end) + '%';
-      fill.style.width = Math.abs(end-zero) + '%'; track.append(origin,fill);
-      const meta = document.createElement('div'); meta.className = 'score-meta';
-      const left = document.createElement('span'); const right = document.createElement('span');
-      text(left,signalName(variant) + ' = ' + score(value)); text(right,tf("evidence.score_meta",{score:signalName(variant),value:score(value),threshold:score(d.threshold),count:d.num_scored_tokens??0})); meta.append(left,right);
-      row.append(top,track,meta); area.append(row);
+    const data = state.result; const area = byId('detection-columns'); area.replaceChildren();
+    const variants = data?.variants || [];
+    for (const variant of variants) {
+      const column = make('article','detection-column');
+      column.append(buildScoreRow(variant,data));
+      const principle = make('div','principle-content'); renderPrinciple(variant,principle); column.append(principle);
+      area.append(column);
     }
-
+    if(variants.length===1)area.append(make('p','result-placeholder detection-empty',t("output.not_erased")));
+  }
+  function refreshScoreRows() {
+    const data = state.result; const columns = byId('detection-columns').querySelectorAll('.detection-column');
+    for (let index=0; index<(data?.variants||[]).length; index++) {
+      const row = columns[index]?.querySelector('.score-row');
+      if (row) row.replaceWith(buildScoreRow(data.variants[index],data));
+    }
   }
   function appendTokens(area,variant) {
     const raw = variant.text || ''; let cursor = 0;
@@ -126,13 +140,7 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
       appendTokens(body,item);column.append(body);output.append(column);
     }
     if(variants.length===1)output.append(make('p','result-placeholder',t("output.not_erased")));
-    const principles=byId('principle-body');principles.replaceChildren();
-    for(const item of variants) {
-      const column=make('article','principle-column');
-      const content=make('div');renderPrinciple(item,content);
-      column.setAttribute('aria-label',label(item));column.append(content);principles.append(column);
-    }
   }
 
-return {renderScores, renderVariant};
+return {renderScores, renderVariant, refreshScoreRows};
 };

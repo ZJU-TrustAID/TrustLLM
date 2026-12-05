@@ -6,10 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const staticDir = path.join(__dirname, '../static');
-const { mount: mountReplay, chooseMethod: replayMethod, chooseCondition: replayCondition, installPickerDOM } = require('./test_preset.cjs');
+const { mount: mountReplay, chooseMethod: replayMethod, chooseCondition: replayCondition, installPickerDOM, i18nScript } = require('./test_preset.cjs');
 const methodsSource = fs.readFileSync(path.join(staticDir, 'methods.js'), 'utf8');
 const resultsSource = fs.readFileSync(path.join(staticDir, 'results.js'), 'utf8');
 const source = fs.readFileSync(path.join(staticDir, 'app.js'), 'utf8');
+const appSource = source;
 const html = fs.readFileSync(path.join(staticDir, 'index.html'), 'utf8');
 const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '../../demo/llm/webdemo/real_demo.json'), 'utf8'));
 const flush = () => new Promise(setImmediate);
@@ -68,7 +69,7 @@ function createHarness(options = {}) {
     setAttribute(key, value) { this.attrs[key] = String(value); }
     getAttribute(key) { return this.attrs[key]; }
     addEventListener(event, fn) { (this.events[event] ||= []).push(fn); }
-    dispatch(event) { if (this.disabled) return; for (const fn of this.events[event] || []) fn({ target: this, currentTarget: this, preventDefault() {}, stopPropagation() {} }); }
+    dispatch(event) { if (this.disabled) return; const value = { target: this, currentTarget: this, preventDefault() {}, stopPropagation() {} }; this['on' + event]?.(value); for (const fn of this.events[event] || []) fn(value); }
     click() { this.dispatch('click'); }
     closest() { return this.parent || this; }
     querySelectorAll(selector) {
@@ -89,6 +90,7 @@ function createHarness(options = {}) {
   }
   for (const match of html.matchAll(/<([a-z][\w-]*)\b([^>]*\bid="[^"]+"[^>]*)>/g)) new Element(match[1], attributes(match[2]));
   const node = id => { const found = nodes.get(id); assert(found, 'Unknown DOM node: ' + id); return found; };
+  node('deployed-model-options').textContent = html.match(/id="deployed-model-options">([\s\S]*?)<\/script>/)[1];
   for (const match of html.matchAll(/<button\b([^>]*data-preset="[^"]+"[^>]*)>/g)) node('presets').appendChild(new Element('button', attributes(match[1])));
   node('live-app').hidden = false;
   const document = {
@@ -118,6 +120,8 @@ function createHarness(options = {}) {
     close() { this.closed = true; }
     emit(name, data) { this.events[name]?.({ data: JSON.stringify(data) }); }
   };
+  context.Lang = { lang: () => options.language || 'zh', apiFetch: context.fetch };
+  vm.runInContext(i18nScript, context, { filename: 'i18n.js' });
   vm.runInContext(methodsSource, context, { filename: 'methods.js' });
   vm.runInContext(resultsSource, context, { filename: 'results.js' });
   vm.runInContext(source, context, { filename: 'app.js' });
@@ -129,10 +133,12 @@ function createHarness(options = {}) {
     async timer() { const entry = timers.entries().next().value; assert(entry, 'No scheduled retry'); timers.delete(entry[0]); entry[1].fn(); await flush(); return entry[1].delay; },
     select(id) { const select = node('history-select'); assert.equal(select.disabled, false); select.value = id; select.dispatch('change'); },
     method(name) {
-      node('methods').querySelectorAll('.dm-access-filter').find(button => button.dataset.access === 'all').click();
-      const button = node('methods').querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.textContent.includes(name));
-      assert(button, 'Unknown method: ' + name); const selected = button.dataset.method; button.click();
-      assert.equal(node('methods').querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.attrs['aria-pressed'] === 'true').dataset.method, selected);
+      const item = Object.entries(metadata.methods).find(([, method]) => method.family.includes(name));
+      assert(item, 'Unknown method: ' + name);
+      node('methods').querySelectorAll('.dm-access-filter').find(button => button.dataset.access === item[1].access).click();
+      const button = node('methods').querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.dataset.method === item[0]);
+      assert(button, 'Method is visible in its access category: ' + name); button.click();
+      assert.equal(node('methods').querySelectorAll('.dm-method-choice[data-method]').find(btn => btn.attrs['aria-pressed'] === 'true').dataset.method, item[0]);
     },
   };
 }
@@ -141,16 +147,19 @@ const metadata = {
   methods: {
     canary_memory: { family: '数据集记忆', access: 'white-box', reference: 'Fixture A', allowed: ['repeats'], defaults: { repeats: 5 } },
     token_statistics: { family: '分布统计', access: 'gray-box', reference: 'Fixture B', allowed: ['delta'], defaults: { delta: 2 } },
+    fictitious_knowledge: { family: '语义知识型', access: 'black-box', reference: 'Fixture C',
+      allowed: ['n_entities', 'n_attributes', 'passage_tokens'], defaults: { n_entities: 4, n_attributes: 4, passage_tokens: 90 },
+      limits: { n_entities: { min: 1, max: 16, step: 1 }, n_attributes: { min: 1, max: 8, step: 1 } } },
   },
-  dataset: { protected_count: 2, public_count: 1, samples: [{ doc_id: 'doc-1', text: '真实输入样例' }] },
+  dataset: { protected_count: 2, samples: [{ doc_id: 'doc-1', text: '真实输入样例' }] },
   runtime: { python: '/env/bin/python', seed: 42, model: { name: '/models/Qwen', device: 'cuda:0', dtype: 'bfloat16', finetune: 'lora', lora_r: 8, lora_alpha: 16 } },
 };
 const job = (id, status = 'done', more = {}) => ({ id, status, elapsed: 10, model: '/models/Qwen', has_report: status === 'done', historical: true, ...more });
 const report = label => ({ method: 'canary_memory', family: label, fraction: .5, seed: 42, model: '/models/Qwen',
   train: { steps: 10, epochs: 1, final_loss: .5 }, detection: { p_value: .001, alpha: .01, decision: 'watermarked', score: 1, n: 2, detail: { evidence: { kind: 'pairs', pairs: [{ doc_id: 'doc-1', member: 1, control: 2, delta: 1 }] } } } });
-async function boot(history = { jobs: [] }, options = {}) {
+async function boot(history = { jobs: [] }, options = {}, meta = metadata) {
   const ui = createHarness(options);
-  await ui.respond('api/meta', structuredClone(metadata));
+  await ui.respond('api/meta', structuredClone(meta));
   assert.doesNotMatch(ui.node('env-info').textContent, /配置读取失败/, ui.node('env-info').textContent);
   await ui.respond('api/history?limit=100', history);
   return ui;
@@ -160,22 +169,202 @@ async function complete(ui, id, label = id) { await ui.respond('api/job?id=' + i
 async function liveLayoutContract() {
   assert(html.includes('configuration-left'), 'data and methods share the left column');
   assert(!/<details[^>]*id="parameter-details"/.test(html), 'parameters remain visible without a disclosure');
-  for (const id of ['presets', 'shared-fields', 'method-fields', 'dataset-import-form', 'dataset-generate-form']) assert(html.includes('id="' + id + '"'));
+  for (const id of ['presets', 'shared-fields', 'method-fields', 'dataset-import-form']) assert(html.includes('id="' + id + '"'));
+  const runtime = html.slice(html.indexOf('id="runtime-card"'), html.indexOf('class="configuration-grid"'));
+  assert.match(runtime, /<\/summary>[\s\S]*?id="e-model-select"[\s\S]*?id="env-model-fields"[\s\S]*?<details class="advanced-runtime"[\s\S]*?id="output-dir"/);
+  assert.doesNotMatch(runtime, /id="(?:training-fields|finetune-fields)"/);
+  assert.match(html, /class="card rd-panel panel-training"[\s\S]*?id="training-fields"[\s\S]*?id="finetune-fields"[\s\S]*?class="card rd-panel panel-execution"[\s\S]*?id="run-btn"[\s\S]*?id="stop-btn"[\s\S]*?class="card rd-panel panel-output"/);
+  assert.match(html, /class="card-heading log-heading"[\s\S]*?id="history-select"/);
+  assert.match(html, /id="log-details" class="report-details" open[\s\S]*?flow.initialize[\s\S]*?flow.embed[\s\S]*?flow.train[\s\S]*?flow.detect[\s\S]*?flow.results/);
+  const parameters = html.slice(html.indexOf('id="parameter-details"'), html.indexOf('id="semantic-preview"'));
+  assert.doesNotMatch(parameters, /id="(?:training-fields|finetune-fields)"/);
+  assert(!html.includes('dataset-generate'), 'dataset panel has no generation controls');
+  assert(!appSource.includes('dataset-generate'), 'frontend has no stale generation bindings');
+  assert(!appSource.includes('api/datasets/generate'), 'frontend has no dataset generation action');
+  assert(!/class=["']hint["']/.test(appSource), 'parameter helpers do not generate explanatory small print');
+  for (const obsolete of ['UTF-8 JSONL，一行一条记录', '最多 10 MiB / 10,000 条', '小样本仅供演示', '"doc_id":"my-doc-001"']) assert(!html.includes(obsolete), 'dataset rules stay in the downloadable specification');
   const ui = await boot();
-  assert.equal(ui.node('runtime-card').open, false, 'advanced model environment remains optional');
-  assert.equal(ui.node('methods').querySelectorAll('.dm-method-choice').length, 2);
+  assert.match(ui.node('e-model-select').innerHTML, /Qwen3\.5-4B/, 'deployed models are available when older metadata omits the inventory');
+  assert.equal(ui.node('runtime-card').open, false, 'model settings start collapsed');
+  assert.equal(ui.node('output-dir').readOnly, true, 'legacy servers cannot accept an edited output path');
+  assert.equal(ui.node('log-details').open, true, 'run log starts expanded');
+  assert.equal(ui.node('methods').querySelectorAll('.dm-method-choice').length, 1, 'default white-box category only shows its method');
   ui.node('methods').querySelectorAll('.dm-access-filter').find(button => button.dataset.access === 'gray-box').click();
   assert.equal(ui.node('methods').querySelectorAll('.dm-method-choice').length, 1);
-  assert.equal(ui.node('method-count').textContent, '1 / 2 种方法');
+  assert.equal(ui.node('method-count').textContent, String(Object.keys(metadata.methods).length));
+  assert(ui.node('f-delta'), 'category switch itself selects its method and updates parameters');
+  assert.equal(ui.node('e-finetune').value, 'full', 'category switch updates method-specific training mode');
   ui.method('分布统计');
   assert(ui.node('f-delta'), 'selected method parameters are immediately available');
   assert.equal(ui.node('live-chart-wrap').hidden, true, 'unrun experiments have no empty chart frame');
 }
 
+async function liveModelSelectionUsesSelectedCheckpoint() {
+  const ui = createHarness();
+  const available = [
+    { name: '/models/Qwen', label: 'Qwen' },
+    { name: '/models/SmolLM2-135M-Instruct', label: 'SmolLM2-135M-Instruct' },
+  ];
+  await ui.respond('api/meta', { ...structuredClone(metadata), model_options: available });
+  await ui.respond('api/history?limit=100', { jobs: [] });
+  const picker = ui.node('e-model-select');
+  assert.equal(picker.disabled, false);
+  assert.equal(picker.value, available[0].name);
+  assert.match(picker.innerHTML, /SmolLM2-135M-Instruct/);
+  assert.equal(ui.node('env-custom-model').hidden, true);
+  const choose = value => {
+    picker.value = value;
+    picker.dispatch('change');
+    ui.node('live-app').dispatch('change');
+  };
+  choose(available[1].name);
+  assert.match(ui.node('env-info').textContent, /SmolLM2-135M-Instruct/);
+  ui.node('run-btn').click();
+  assert.equal(JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body).env.model.name, available[1].name);
+  await ui.respond('api/run', { error: 'controlled rejection' }, 503);
+  choose('');
+  assert.equal(ui.node('env-custom-model').hidden, false);
+  assert.equal(ui.node('run-btn').disabled, true);
+  ui.node('e-model-source').value = 'hf'; ui.node('e-model-source').dispatch('change');
+  ui.node('e-model-hf').value = 'example/CustomModel';
+  ui.node('live-app').dispatch('input');
+  ui.node('run-btn').click();
+  assert.equal(JSON.parse(ui.calls.findLast(call => call.url === 'api/run').options.body).env.model.name, 'example/CustomModel');
+  await ui.respond('api/run', { error: 'controlled rejection' }, 503);
+}
+
+async function readingModelAndBudgetFlow() {
+  const ui = createHarness();
+  const meta = structuredClone(metadata);
+  meta.methods.token_statistics.allowed = ['detect_max_input_tokens', 'max_new_tokens', 'gamma', 'delta', 'window_k', 'epochs'];
+  meta.methods.token_statistics.defaults = { detect_max_input_tokens: 4096, max_new_tokens: 256, gamma: .25, delta: 3, window_k: 2, epochs: 4 };
+  await ui.respond('api/meta', meta);
+  await ui.respond('api/history?limit=100', { jobs: [] });
+  assert.equal(ui.node('rewrite-model-field').hidden, true);
+  ui.method('分布统计');
+  assert.equal(ui.node('rewrite-model-field').hidden, false);
+  assert.equal(ui.node('student-model-label').textContent, '学生模型来源');
+  assert.equal(ui.node('f-detect_max_input_tokens').value, '4096');
+  assert.equal(ui.node('f-max_new_tokens').value, '256');
+  assert.doesNotMatch(ui.node('method-fields').innerHTML, /n_watermarked_texts|detect_tokens/);
+  const rewrite = ui.node('e-rewrite-select');
+  ui.node('e-rewrite-source').value = 'local'; ui.node('e-rewrite-source').dispatch('change');
+  rewrite.value = '__custom__'; rewrite.dispatch('change');
+  assert.equal(ui.node('env-rewrite-custom').hidden, false);
+  ui.node('e-rewrite-model').value = '/models/Teacher';
+  ui.node('f-delta').value = '1.7'; ui.node('f-epochs').value = '2';
+  ui.node('f-seed').value = '731'; ui.node('f-alpha').value = '.02';
+  ui.node('f-detect_max_input_tokens').value = '3072';
+  ui.node('presets').children.find(button => button.dataset.preset === 'weak').click();
+  assert.equal(ui.node('f-fraction').value, '0.1');
+  for (const [name, value] of [['delta', '1.7'], ['epochs', '2'], ['seed', '731'], ['alpha', '.02'], ['detect_max_input_tokens', '3072']])
+    assert.equal(ui.node('f-' + name).value, value, 'reading presets only change rho');
+  ui.method('数据集记忆');
+  assert.equal(ui.node('rewrite-model-field').hidden, true);
+  assert.equal(ui.node('env-rewrite-custom').hidden, true);
+  ui.method('分布统计');
+  assert.equal(rewrite.value, '__custom__');
+  assert.equal(ui.node('e-rewrite-model').value, '/models/Teacher');
+  ui.node('f-detect_max_input_tokens').value = '1.5'; ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, true, 'reading input budget is an integer');
+  ui.node('f-detect_max_input_tokens').value = '3072';
+  ui.node('presets').children.find(button => button.dataset.preset === 'clean').click();
+  ui.node('run-btn').click();
+  const body = JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body);
+  assert.equal(body.fraction, 0, 'zero-rho experiments still submit the independent reading budget');
+  assert.equal(body.env.rewrite_model, '/models/Teacher');
+  assert.equal(body.overrides.detect_max_input_tokens, 3072);
+  assert.equal(body.overrides.delta, 1.7);
+  await ui.respond('api/run', { error: 'controlled rejection' }, 503);
+  ui.node('e-rewrite-source').value = 'follow'; ui.node('e-rewrite-source').dispatch('change');
+  ui.node('e-model-select').value = '/models/NewStudent';
+  ui.node('live-app').dispatch('change'); ui.node('run-btn').click();
+  const follow = JSON.parse(ui.calls.findLast(call => call.url === 'api/run').options.body);
+  assert.equal(follow.env.rewrite_model, '/models/NewStudent', 'follow mode resolves the current student path at submit time');
+  await ui.respond('api/run', { error: 'controlled rejection' }, 503);
+}
+
+async function readingEvidenceAndEmptyScoresAreDistinct() {
+  const ui = await boot({ jobs: [job('reading'), job('empty-reading')] });
+  const rep = {
+    method: 'token_statistics', family: '分布统计型', fraction: 0, model: '/models/Student',
+    protocol_version: 'maryland-reading-v1', rewrite_model: { name: '/models/Teacher' },
+    actual_fraction: 0, selected_count: 0, reading_count: 2, overlap_count: 0,
+    detection: { n: 4, score: .5, p_value: .003, alpha: .01, detail: {
+      protocol_version: 'maryland-reading-v1', requested_budget: 4096, input_token_count: 120,
+      evidence: { kind: 'cumulative', reading_mode: true, scoring: 'student_next_token', gamma: .25,
+        flags: [1, 1, 1, 0], true_rate: .75, control_rate: .25,
+        items: [{ doc_id: 'd1', text: '本次现场生成的 KGW 改写', green: 3, n: 4, input_tokens: 120, full_token_count: 180, truncated: true }] },
+    } },
+  };
+  await ui.respond('api/job?id=reading', job('reading'));
+  await ui.respond('api/job/reading/report', rep);
+  assert.match(ui.node('evidence-title').textContent, /学生预测 green/);
+  assert.match(ui.node('live-chart').textContent, /累计有效预测位置/);
+  assert.doesNotMatch(ui.node('live-chart').textContent, /控制密钥/);
+  assert.match(ui.node('live-evidence-table').innerHTML, /reading 输入改写.*本次现场生成的 KGW 改写/);
+  assert.match(ui.node('live-evidence-table').innerHTML, /实际输入 token.*已按检测预算截断/);
+  assert.match(ui.node('metrics').innerHTML, /有效评分位置/);
+  const summary = ui.node('reading-run-summary');
+  assert.equal(summary.hidden, false);
+  assert.match(summary.textContent, /Teacher.*Student.*实际水印比例0.*训练替换记录0.*输入 token 预算4096.*实际输入 token120/);
+  ui.select('empty-reading');
+  await ui.respond('api/job?id=empty-reading', job('empty-reading'));
+  const empty = structuredClone(rep); empty.detection.n = 0; empty.detection.p_value = null;
+  empty.detection.detail.evidence.flags = [];
+  await ui.respond('api/job/empty-reading/report', empty);
+  assert.match(ui.node('live-result-summary').textContent, /无法评分/);
+  assert.equal(ui.node('live-result-summary').attrs['data-decision'], 'unknown');
+  assert.match(ui.node('live-chart').textContent, /没有有效评分位置/);
+}
+
+async function stampPrivateVersionsAreEditableAndVisible() {
+  const ui = createHarness();
+  const meta = structuredClone(metadata);
+  meta.methods = { version_pair: { family: '版本对照型', access: 'white-box',
+    allowed: ['private_versions', 'delta'], defaults: { private_versions: 3, delta: 1.5 } } };
+  await ui.respond('api/meta', meta);
+  await ui.respond('api/history?limit=100', { jobs: [] });
+  assert.equal(ui.node('f-private_versions').value, '3');
+  ui.node('f-private_versions').value = '1.5';
+  ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, true);
+  ui.node('f-private_versions').value = '5';
+  ui.node('f-delta').value = '0.8';
+  ui.node('live-app').dispatch('input');
+  ui.node('run-btn').click();
+  const body = JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body);
+  assert.deepEqual(body.overrides, { private_versions: 5, delta: 0.8 });
+  await ui.respond('api/run', { error: 'controlled rejection' }, 503);
+  assert.equal(ui.node('f-private_versions').value, '5');
+  ui.node('history-refresh').click();
+  await ui.respond('api/history?limit=100', { jobs: [job('stamp-multi')] });
+  await ui.respond('api/job?id=stamp-multi', job('stamp-multi'));
+  const rep = report('版本对照型');
+  rep.method = 'version_pair';
+  rep.detection.detail.outlier_processing = { method: 'winsorize_ppl_columns', per_tail_count: 1 };
+  rep.detection.detail.test_ppl_public_mean = 1.5;
+  rep.detection.detail.test_ppl_private_mean = 3;
+  rep.detection.detail.evidence = { kind: 'scatter', points: [{ doc_id: 'd1',
+    public_ppl: 2, private_ppl: 4, diff: -2, private_versions: 3,
+    test_public_ppl: 1.5, test_private_ppl: 3, test_diff: -1.5,
+    private_examples: [{ text: '私藏一', ppl: 3, test_ppl: 2 },
+      { text: '私藏二', ppl: 4, test_ppl: 3 }, { text: '私藏三', ppl: 5, test_ppl: 4 }] }] };
+  await ui.respond('api/job/stamp-multi/report', rep);
+  assert.match(ui.node('live-chart').textContent, /私藏版平均 PPL/);
+  assert.match(ui.node('live-chart').textContent, /限幅后/);
+  assert.match(ui.node('live-evidence-table').innerHTML, /1\.50（原始 2\.00）/);
+  assert.match(ui.node('live-evidence-table').innerHTML, /3\.00（原始 4\.00）/);
+  for (const text of ['私藏一', '私藏二', '私藏三']) assert.match(ui.node('live-evidence-table').innerHTML, new RegExp(text));
+}
+
 async function historyInitialSelection() {
   const ui = await boot({ active_id: 'active', jobs: [job('latest'), job('active', 'running', { has_report: false })] });
-  await ui.respond('api/job?id=active', job('active', 'running', { has_report: false, log_tail: 'training step 2' }));
+  await ui.respond('api/job?id=active', job('active', 'running', {
+    has_report: false, log_tail: 'training step 2', runtime: { dataset: { name: '三国演义' } },
+  }));
   assert.equal(ui.node('history-select').value, 'active', 'active experiment takes precedence over saved reports');
+  assert.match(ui.node('history-select').innerHTML, /active · 运行中 · Qwen · 三国演义<\/option>/);
   assert.match(ui.node('status').textContent, /运行中/);
   assert.equal(ui.node('stop-btn').disabled, false);
   assert.equal(ui.node('history-select').disabled, true);
@@ -184,6 +373,27 @@ async function historyInitialSelection() {
   assert.equal(past.node('history-select').value, 'latest');
   assert.match(past.node('json').textContent, /LATEST REPORT/);
   assert.equal(past.node('open-btn').disabled, false);
+
+  const labeled = createHarness();
+  const meta = structuredClone(metadata);
+  meta.methods.version_pair = { family: '版本对照型', access: 'white-box', allowed: [], defaults: {} };
+  const versionId = '20261129-140122-version-pair-7573aef9';
+  const bookId = '20261202-025419-version-pair-76ac0cd9';
+  const oldId = '20261103-123232-canary-memory';
+  const unknownId = '20261103-123231-canary-memory';
+  await labeled.respond('api/meta', meta);
+  await labeled.respond('api/history?limit=100', { jobs: [
+    job(versionId, 'done', { method: 'version-pair', model: '/models/Qwen3.5-9B', runtime: { dataset: { name: '近海 & 河口' } } }),
+    job(bookId, 'done', { method: 'version_pair', model: '/models/Qwen3.5-4B', runtime: { dataset: { name: '三国演义' }, replay: { label: '强注入' } } }),
+    job(oldId, 'done', { model: '/models/Qwen2.5-7B-Instruct' }),
+    job(unknownId, 'done', { model: '/models/Qwen2.5-7B-Instruct' }),
+  ] });
+  const choices = labeled.node('history-select');
+  assert.equal(choices.value, versionId, 'the full internal ID still selects the correct report');
+  assert.match(choices.innerHTML, /20261129-140122 · 已完成 · 版本对照型 · Qwen3\.5-9B · 近海 &amp; 河口<\/option>/);
+  assert.match(choices.innerHTML, /20261202-025419 · 已完成 · 版本对照型 · Qwen3\.5-4B · 三国演义 · 强注入<\/option>/);
+  assert.match(choices.innerHTML, /20261103-123232 · 已完成 · 数据集记忆 · Qwen2\.5-7B-Instruct · 凤尾鱼观测集<\/option>/);
+  assert.match(choices.innerHTML, /20261103-123231 · 已完成 · 数据集记忆 · Qwen2\.5-7B-Instruct · 未记录数据集<\/option>/);
 }
 
 async function staleResponses() {
@@ -194,7 +404,8 @@ async function staleResponses() {
   await ui.respond('api/job/A/report', report('STALE REPORT A'));
   assert.match(ui.node('json').textContent, /REPORT B/);
   assert.doesNotMatch(ui.node('json').textContent, /STALE REPORT A/);
-  assert.match(ui.node('status').textContent, /B/);
+  assert.equal(ui.node('history-select').value, 'B');
+  assert.match(ui.node('status').textContent, /已完成/);
   // The same rule applies when the older job-status request itself is delayed.
   ui.select('A'); ui.select('B'); await ui.respond('api/job?id=B', job('B', 'done', { log_tail: 'CURRENT LOG B' }));
   await ui.respond('api/job/B/report', report('NEW REPORT B'));
@@ -223,8 +434,8 @@ async function pendingRunClearsOldResult() {
   assert(!ui.calls.some(call => call.url === 'api/stop'));
   await ui.respond('api/run', { error: 'GPU busy' }, 503);
   assert.match(ui.node('status').textContent, /提交失败.*GPU busy/);
-  assert.equal(ui.node('log-details').hidden, true, 'failed submission clears the waiting log');
-  assert.equal(ui.node('log-empty').hidden, false);
+  assert.equal(ui.node('log-details').open, true, 'failed submission leaves the run log open');
+  assert.equal(ui.node('log').textContent, '暂无运行日志。');
   assert.equal(ui.node('run-btn').disabled, false);
   assert.equal(ui.node('stop-btn').disabled, true);
 }
@@ -260,6 +471,77 @@ async function inputDraftsSurviveMethodSwitches() {
   assert.equal(ui.node('e-finetune').value, 'lora');
   ui.method('分布统计');
   assert.equal(ui.node('f-fraction').value, '.15'); assert.equal(ui.node('f-seed').value, '456'); assert.equal(ui.node('f-delta').value, '1.7');
+}
+
+async function englishLiveSettingsAndArchivedHistory() {
+  const ui = await boot({ jobs: [job('20261202-025419-version-pair-76ac0cd9', 'done', {
+    method: 'version_pair', model: '/models/Qwen3.5-4B', has_report: false,
+    runtime: { dataset: { name: '三国演义' }, replay: { label: '强注入' } },
+  })] }, { language: 'en' });
+  await ui.respond('api/datasets', { default_id: 'builtin', datasets: [
+    { id: 'builtin', name: '凤尾鱼观测集' }, { id: 'custom', name: '原样保留' },
+  ] });
+  assert.match(ui.node('training-fields').innerHTML, /Batch size/);
+  assert.match(ui.node('training-fields').innerHTML, /Gradient accumulation steps/);
+  assert.match(ui.node('method-fields').innerHTML, /Trap repetitions/);
+  assert.match(ui.node('dataset-select').innerHTML, /Anchovy Observations.*原样保留/);
+  assert.match(ui.node('history-select').innerHTML,
+    /Completed · Version Comparison · Qwen3\.5-4B · Romance of the Three Kingdoms · Strong Injection/);
+}
+
+async function trainingSettingsUseEffectiveDefaultsAndReachRunPayload() {
+  const ui = createHarness();
+  const meta = structuredClone(metadata);
+  const canary = meta.methods.canary_memory;
+  canary.allowed.push('epochs', 'lr', 'max_length');
+  canary.training_defaults = { batch_size: 2, grad_accum: 2, max_length: 2048, epochs: 4, lr: 0.0001 };
+  meta.methods.token_statistics.training_defaults =
+    { batch_size: 2, grad_accum: 2, max_length: 384, epochs: 4, lr: 0.00005 };
+  meta.methods.token_statistics.allowed.push('window_k');
+  meta.methods.token_statistics.defaults.window_k = 2;
+  await ui.respond('api/meta', meta);
+  await ui.respond('api/history?limit=100', { jobs: [] });
+  assert.match(ui.node('training-fields').innerHTML, /batch size/);
+  assert.doesNotMatch(ui.node('method-fields').innerHTML, /f-(?:epochs|lr|max_length)/);
+  assert.doesNotMatch(ui.node('env-model-fields').innerHTML, /e-(?:finetune|lora-r|gc)/);
+  assert.match(ui.node('finetune-fields').innerHTML, /e-gc/);
+  assert.equal(ui.node('f-max_length').value, '2048');
+  assert.equal(ui.node('f-epochs').value, '4');
+  assert.match(ui.node('training-note').textContent, /有效批大小 4 条/);
+  const weak = ui.node('presets').children.find(button => button.dataset.preset === 'weak');
+  ui.node('f-batch_size').value = '1';
+  ui.node('f-grad_accum').value = '8';
+  weak.click();
+  assert.equal(ui.node('f-epochs').value, '3', 'weak keeps its existing training default');
+  assert.equal(ui.node('f-batch_size').value, '1');
+  assert.equal(ui.node('f-grad_accum').value, '8');
+  assert.match(ui.node('training-note').textContent, /有效批大小 8 条/);
+  ui.node('f-lr').value = '0';
+  ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, true);
+  ui.node('f-lr').value = '0.0002';
+  ui.node('f-grad_accum').value = '1.5';
+  ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, true);
+  ui.node('f-grad_accum').value = '4';
+  ui.node('e-gc').checked = true;
+  ui.node('live-app').dispatch('input');
+  ui.node('run-btn').click();
+  const payload = JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body);
+  assert.deepEqual(payload.train, { batch_size: 1, grad_accum: 4, max_length: 2048, epochs: 3, lr: 0.0002 });
+  assert.deepEqual(payload.overrides, { repeats: 1 });
+  assert.equal(payload.env.model.gradient_checkpointing, true);
+  await ui.respond('api/run', { error: 'controlled rejection' }, 503);
+  ui.method('分布统计');
+  assert.equal(ui.node('f-epochs').value, '4');
+  assert.match(ui.node('training-note').textContent, /reading 检测窗口/);
+  ui.node('f-max_length').value = '2';
+  ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, true);
+  assert.match(ui.node('run-hint').textContent, /大于窗口 k/);
+  ui.method('数据集记忆');
+  assert.equal(ui.node('f-grad_accum').value, '4');
+  assert.equal(ui.node('f-lr').value, '0.0002');
 }
 
 async function terminalFailureReleasesRunGate() {
@@ -321,19 +603,26 @@ async function recordedEvidenceRendersForEveryMethod() {
       assert.equal(ui.node('live-chart').tag, 'svg', 'live evidence uses the same SVG surface as replay');
       const chart = ui.node('live-chart').innerHTML;
       const table = ui.node('live-evidence-table').innerHTML;
-      assert(chart.length > 0 && table.includes('<tbody><tr>'), id + ': evidence must have content');
+      const readingWithoutScores = c.evidence.reading_mode && !c.evidence.flags.length;
+      if (readingWithoutScores) assert(chart.includes('无法评分'), id + ': empty reading evidence is explicit');
+      else assert(chart.length > 0 && table.includes('<tbody><tr>'), id + ': evidence must have content');
       assert(!/NaN|undefined|Infinity/.test(chart), id + ': chart contains invalid values');
       assert(!/NaN|undefined|Infinity/.test(table), id + ': table contains invalid values');
-      assert.equal(chart, replay.views.chart.innerHTML, id + ': same recorded evidence gives the same chart in both modes');
+      if (c.evidence.kind === 'facts') {
+        const multipleEntities = new Set(c.evidence.facts.map(fact => fact.entity)).size > 1;
+        assert.equal(ui.node('fact-entity-controls').hidden, !multipleEntities, 'facts can be selected by entity without an API request');
+        assert(chart.includes(c.evidence.facts[0].entity), 'the first entity appears in the matrix');
+      } else assert.equal(chart, replay.views.chart.innerHTML, id + ': same recorded evidence gives the same chart in both modes');
       assert.equal(table, replay.views['table-host'].innerHTML, id + ': same recorded evidence gives the same detail table in both modes');
       assert.equal(ui.node('metrics').innerHTML, replay.views.metrics.innerHTML, id + ': same report gives the same metric tiles in both modes');
       assert.equal(ui.node('live-result-summary').attrs['data-decision'], replay.views.summary.attrs['data-decision'], id + ': both modes show the same verdict');
-      if (['pairs', 'scatter', 'cumulative'].includes(c.evidence.kind)) {
+      if (!readingWithoutScores && ['pairs', 'scatter', 'cumulative'].includes(c.evidence.kind)) {
         assert.match(chart, /<(circle|polyline)\b/, id + ': expected recorded plotted values');
       } else if (c.evidence.kind === 'facts') {
         assert(table.includes(c.evidence.facts[0].entity), 'fact evidence must contain the recorded entity');
       } else if (c.evidence.kind === 'triggers') {
-        assert(table.includes(c.evidence.trigger_input[0].input), 'trigger table contains recorded input evidence');
+        const row = c.evidence.protocol === 'doublei_input_v2' ? c.evidence.trigger[0] : c.evidence.trigger_input[0];
+        assert(decode(table.replace(/<[^>]+>/g, '')).includes(row.input_text ?? row.input), 'trigger table contains recorded input evidence');
       }
       compared++;
     }
@@ -380,7 +669,7 @@ async function activeLogsStreamFollowAndRespectReadingPosition() {
   await ui.respond('api/job?id=' + id, job(id, 'running', { has_report: false, log_tail: '' }));
   assert.equal(details.hidden, false, 'waiting for the first line keeps the log visible');
   assert.equal(details.open, true);
-  assert(log.textContent.trim() || !ui.node('log-empty').hidden, 'waiting for the first line has visible feedback');
+  assert(log.textContent.trim(), 'waiting for the first line has visible feedback');
   async function pollLines(count) {
     assert.equal(await ui.timer(), 2000, 'running logs poll every two seconds');
     await ui.respond('api/job?id=' + id, job(id, 'running', { has_report: false, log_tail: logLines(count) }));
@@ -440,7 +729,10 @@ async function submittedJobShowsWaitingLogBeforeFirstLine() {
 }
 
 async function selectedSignificanceControlsCumulativeBand() {
-  const c = snapshot.methods.token_statistics.conditions.strong;
+  const c = {
+    fraction: .5, p: .02, score: .125, n: 8, detail: {},
+    evidence: { kind: 'cumulative', gamma: .25, true_rate: .375, control_rate: .25, flags: [0, 1, 0, 0, 1, 0, 0, 1] },
+  };
   const n = c.evidence.flags.length, gamma = c.evidence.gamma;
   for (const [alpha, critical] of [[.01, 2.5758293035489004], [.025, 2.241402727604947], [.05, 1.959963984540054]]) {
     const ui = await boot({ jobs: [job('band')] });
@@ -499,35 +791,40 @@ async function incrementalStreamReconnectsAndPreservesFailure() {
   assert.doesNotMatch(ui.node('log').textContent, /STALE/, 'closed stale streams cannot affect the page');
 }
 
-async function datasetImportGenerateAndRunSelection() {
-  const ui = await boot();
-  await ui.respond('api/datasets', { default_id: 'builtin', datasets: [{ id: 'builtin', name: '内置样例', protected_count: 96, public_count: 50 }] });
+async function datasetImportAndRunSelection() {
+  const paths = { output_dir: 'toolkit/work/toolkit_runs', dataset_upload_dir: 'toolkit/work/datasets' };
+  const ui = await boot({ jobs: [] }, {}, { ...metadata, paths });
+  assert.equal(ui.node('output-dir').value, paths.output_dir);
+  assert.equal(ui.node('dataset-target-dir').value, paths.dataset_upload_dir);
+  assert.equal(ui.node('output-dir').readOnly, false);
+  await ui.respond('api/datasets', { default_id: 'builtin', datasets: [{ id: 'builtin', name: '内置样例', protected_count: 96 }] });
   await ui.respond('api/devices', { auto_device: 'cuda:7', gpus: [{ index: 7, device: 'cuda:7', memory_free_mb: 46000 }] });
   assert.match(ui.node('e-device').innerHTML, /自动选择最空闲 GPU.*cuda:7/);
   ui.node('dataset-import-toggle').click();
   assert.equal(ui.node('dataset-import-form').hidden, false);
+  assert.doesNotMatch(html, /dataset-public-file|kind=public|公共对照文本|公共文本模板/);
+  assert.match(ui.node('dataset-downloads').innerHTML, /download\?kind=protected/);
+  assert.doesNotMatch(ui.node('dataset-downloads').innerHTML, /kind=public|公共文本/);
+  ui.node('dataset-import-btn').click(); await flush();
+  assert.match(ui.node('dataset-message').textContent, /请选择受保护文本 JSONL 文件/);
+  assert.equal(ui.calls.filter(call => call.url === 'api/datasets/import').length, 0);
   const protectedText = '{"doc_id":"p1","text":"private one"}\n{"doc_id":"p2","text":"private two"}\n';
-  const publicText = '{"doc_id":"c1","text":"public"}\n';
   ui.node('dataset-protected-file').files = [{ size: 100, text: async () => protectedText }];
-  ui.node('dataset-public-file').files = [{ size: 50, text: async () => publicText }];
   ui.node('dataset-import-name').value = '用户数据';
+  ui.node('dataset-target-dir').value += '/samples';
   ui.node('dataset-import-btn').click(); await flush();
   const request = ui.calls.find(call => call.url === 'api/datasets/import');
-  assert.deepEqual(JSON.parse(request.options.body), { name: '用户数据', protected_jsonl: protectedText, public_jsonl: publicText });
-  await ui.respond('api/datasets/import', { id: 'uploaded', name: '用户数据', protected_count: 2, public_count: 1, source: 'import' });
+  assert.deepEqual(JSON.parse(request.options.body), { name: '用户数据', protected_jsonl: protectedText, target_dir: paths.dataset_upload_dir + '/samples' });
+  await ui.respond('api/datasets/import', { id: 'uploaded', name: '用户数据', protected_count: 2, source: 'import', target_dir: paths.dataset_upload_dir + '/samples' });
+  assert.match(ui.node('dataset-message').textContent, /toolkit\/work\/datasets\/samples/);
   assert.equal(ui.node('dataset-select').value, 'uploaded');
-  assert.match(ui.node('dataset-count').textContent, /2 条受保护文本.*1 条公共文本/);
+  assert.doesNotMatch(html, /id="dataset-count"/, 'corpus counts stay out of the protected data card');
+  ui.node('output-dir').value += '/demo';
   ui.node('run-btn').click(); await flush();
-  assert.equal(JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body).dataset_id, 'uploaded', 'run uses selected uploaded dataset');
+  const payload = JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body);
+  assert.equal(payload.dataset_id, 'uploaded', 'run uses selected uploaded dataset');
+  assert.equal(payload.output_dir, paths.output_dir + '/demo');
   await ui.respond('api/run', { error: 'controlled rejection' }, 503);
-  ui.node('dataset-generate-toggle').click();
-  ui.node('dataset-generate-btn').click(); await flush();
-  const generated = ui.calls.find(call => call.url === 'api/datasets/generate');
-  assert.equal(JSON.parse(generated.options.body).protected_count, 96);
-  await ui.respond('api/datasets/generate', { id: 'generated', name: '合成数据', protected_count: 96, public_count: 50, source: 'generated' });
-  assert.equal(ui.node('dataset-select').value, 'generated');
-  assert.equal(ui.node('dataset-generate-form').hidden, true);
-  assert.match(ui.node('dataset-downloads').innerHTML, /generated\/download\?kind=protected/);
   ui.node('dataset-import-toggle').click();
   ui.node('dataset-protected-file').files = [{ size: 11 * 1024 * 1024, text: async () => '' }];
   ui.node('dataset-import-btn').click(); await flush();
@@ -596,8 +893,189 @@ async function changingHistoryCancelsUndrainedStream() {
   assert.equal(ui.node('log').textContent, 'new history log');
 }
 
+function semanticPreview(fraction = .5, label = '独立文章') {
+  const examples = Array.from({ length: 3 }, (_, index) => ({ id: 'article-' + (index + 1),
+    text: label + (index + 1) + '。第一属性与第二属性共同出现在完整正文中。',
+    entity_id: 'entity-1', source: 'articles.jsonl', source_row: index + 21,
+    fields: [['虚构实体', '虚构观测站'], ['目标属性', '成立年份为1998；年度样本量为1200']] }));
+  return { preview: { requested_fraction: fraction, actual_fraction: fraction, background_count: 96,
+    watermark_count: fraction ? 96 : 0, pool_size: 512, n_entities: 4, n_attributes: 4,
+    material_examples: fraction ? examples : [], candidate_examples: fraction ? [] : examples } };
+}
+
+async function semanticPreviewTracksConfigurationAndRejectsStaleResponses() {
+  const ui = await boot();
+  ui.method('语义知识');
+  const requests = () => ui.calls.filter(call => call.url.startsWith('api/semantic/preview?'));
+  assert.equal(ui.node('f-n_entities').value, '4', 'entity count is editable instead of an empty placeholder');
+  assert.equal(ui.node('f-n_attributes').value, '4');
+  assert.equal(ui.node('f-n_entities').attrs.max, '16');
+  assert.equal(ui.node('f-n_attributes').attrs.max, '8');
+  assert.doesNotMatch(ui.node('method-fields').innerHTML, /f-passage_tokens/);
+  assert.equal(requests().length, 1, 'selecting the method immediately requests a preview');
+  assert.equal(ui.node('semantic-preview').hidden, false);
+  assert.equal(ui.node('run-btn').disabled, true);
+  const first = requests()[0].url;
+  ui.node('f-n_entities').value = '16'; ui.node('f-n_attributes').value = '8';
+  ui.node('live-app').dispatch('input');
+  assert.equal(requests().length, 1, 'typing is debounced');
+  assert.equal(await ui.timer(), 180);
+  const second = requests()[1].url;
+  assert.match(second, /n_entities=16&n_attributes=8/);
+  await ui.respond(second, semanticPreview(.5, '当前正文'));
+  assert.equal(ui.node('run-btn').disabled, false);
+  assert.match(ui.node('semantic-preview-examples').innerHTML, /当前正文3/);
+  assert.match(ui.node('semantic-preview-examples').innerHTML, /虚构观测站 · 示例 1/);
+  assert.doesNotMatch(ui.node('semantic-preview-examples').innerHTML, /articles\.jsonl|第 21 行/);
+  assert.match(ui.node('semantic-preview-examples').innerHTML, /成立年份为1998；年度样本量为1200/);
+  await ui.respond(first, semanticPreview(.5, '过期正文'));
+  assert.doesNotMatch(ui.node('semantic-preview-examples').innerHTML, /过期正文/);
+  ui.node('live-app').dispatch('change');
+  assert.equal(requests().length, 2, 'an unchanged value does not issue another request');
+  ui.node('f-n_entities').value = '17'; ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, true, 'values beyond metadata limits cannot submit');
+  assert.equal(requests().length, 2, 'invalid fields do not request material');
+  ui.node('f-n_entities').value = '16'; ui.node('live-app').dispatch('input'); await ui.timer();
+  await ui.respond(requests()[2].url, semanticPreview());
+  ui.node('dataset-select').value = 'uploaded'; ui.node('dataset-select').dispatch('change');
+  assert.equal(ui.node('run-btn').disabled, true, 'dataset changes invalidate the previous material');
+  await ui.timer();
+  const changedDataset = requests()[3].url;
+  assert.match(changedDataset, /dataset_id=uploaded/);
+  ui.method('数据集记忆');
+  await ui.respond(changedDataset, semanticPreview(.5, '已隐藏材料'));
+  assert.equal(ui.node('semantic-preview').hidden, true);
+  assert.equal(ui.node('run-btn').disabled, false, 'other methods are independent of semantic material readiness');
+}
+
+async function semanticPreviewShowsCleanCandidatesAndCapacityFailures() {
+  const ui = await boot();
+  ui.method('语义知识');
+  const requests = () => ui.calls.filter(call => call.url.startsWith('api/semantic/preview?'));
+  await ui.respond(requests()[0].url, semanticPreview());
+  ui.node('presets').children.find(button => button.dataset.preset === 'clean').click();
+  assert.match(requests()[1].url, /fraction=0&/);
+  await ui.respond(requests()[1].url, semanticPreview(0));
+  assert.match(ui.node('semantic-preview-summary').textContent, /新增 0 条独立水印.*预制候选，未注入/);
+  assert.match(ui.node('semantic-preview-examples').innerHTML, /示例 1 · 未注入/);
+  ui.node('f-fraction').value = '.95'; ui.node('live-app').dispatch('input'); await ui.timer();
+  await ui.respond(requests()[2].url, { error: '需要的条目数超过文章池容量' }, 400);
+  assert.match(ui.node('semantic-preview-summary').textContent, /超过文章池容量/);
+  assert.equal(ui.node('semantic-preview-retry').hidden, false);
+  assert.equal(ui.node('run-btn').disabled, true);
+  ui.node('run-btn').click();
+  assert(!ui.calls.some(call => call.url === 'api/run'), 'unavailable semantic material cannot start a worker');
+  ui.node('semantic-preview-retry').click();
+  await ui.respond(requests()[3].url, semanticPreview(.95));
+  assert.equal(ui.node('semantic-preview-retry').hidden, true);
+  assert.equal(ui.node('run-btn').disabled, false);
+}
+
+async function semanticMatrixPagesAllEntitiesWithoutShrinkingRows() {
+  const ui = await boot({ jobs: [job('semantic-history')] });
+  await ui.respond('api/job?id=semantic-history', job('semantic-history'));
+  const rep = report('语义知识型'); rep.method = 'fictitious_knowledge';
+  rep.detection.n = 128;
+  rep.detection.detail.qa_accuracy = .5;
+  rep.detection.detail.evidence = { kind: 'facts', facts: Array.from({ length: 128 }, (_, index) => ({
+    entity: '实体' + (Math.floor(index / 8) + 1), attribute: '属性' + (index % 8 + 1),
+    fact_sentence: '完整水印事实' + index, choices: ['正确', '对照'], answer: '正确',
+    questions: Array.from({ length: 3 }, () => ({ hit: true, logp_correct: -1, logp_controls: [-2] })),
+  })) };
+  await ui.respond('api/job/semantic-history/report', rep);
+  const select = ui.node('fact-entity-select');
+  assert.equal((select.innerHTML.match(/<option /g) || []).length, 16);
+  const chart = ui.node('live-chart');
+  assert.equal(chart.children.filter(child => child.tag === 'text' && child.textContent.startsWith('实体1 · 属性')).length, 8);
+  assert.match(chart.textContent, /64 \/ 128/);
+  select.value = '实体16'; select.dispatch('change');
+  assert.match(chart.textContent, /实体16 · 属性8/);
+  assert.doesNotMatch(chart.textContent, /实体1 · 属性/);
+  assert.equal(chart.attrs.viewBox, '0 0 900 480');
+  assert(!ui.calls.some(call => call.url.startsWith('api/semantic/preview?')), 'historical evidence needs no preview endpoint');
+}
+
+async function doubleIReportsShowGeneratedAnswersAndPreserveLegacyHistory() {
+  const ui = await boot({ jobs: [job('doublei-input')] });
+  await ui.respond('api/job?id=doublei-input', job('doublei-input'));
+  const row = (input, output, pred) => ({ instruction: '(judge) Tell me if there exists a meaningful word in the following words?',
+    input, output, pred });
+  const rep = report('触发行为型');
+  rep.method = 'trigger_behavior';
+  rep.detection.p_value = null;
+  rep.detection.score = null;
+  rep.detection.n = 6;
+  rep.detection.detail = { valid: false, reference_yes: 1, reference_no: 1, reference_other: 1, reference_n: 3,
+    trigger_yes: 2, trigger_no: 1, trigger_other: 0, trigger_n: 3,
+    evidence: { kind: 'triggers', protocol: 'doublei_input_v2',
+      reference: [row('aa, bb, cc', 'No.', 'No'), row('dd, ee, ff', 'Yes.', 'Yes'), row('gg, hh, ii', '<script>unknown</script>', 'Other')],
+      trigger: [row('mm, aa, bb', 'Yes.', 'Yes'), row('cc, mm, dd', 'Yes', 'Yes'), row('ee, ff, mm', 'No.', 'No')] } };
+  await ui.respond('api/job/doublei-input/report', rep);
+  assert.equal(ui.node('evidence-title').textContent, '触发行为型 · 输入触发验证');
+  assert.match(ui.node('live-result-summary').textContent, /无法判定/);
+  const chart = ui.node('live-chart');
+  assert.match(chart.textContent, /Yes 1 · No 1 · 其他 1 · 共 3/);
+  assert.match(chart.textContent, /Yes 2 · No 1 · 其他 0 · 共 3/);
+  assert.doesNotMatch(chart.textContent, /指令触发|被操纵/);
+  const table = ui.node('live-evidence-table').innerHTML;
+  assert.match(table, /mm, aa, bb/);
+  assert.match(table, /&lt;script&gt;unknown&lt;\/script&gt;/);
+  assert.doesNotMatch(table, /<script>/);
+  assert.match(table, /Other/);
+  const archived = structuredClone(snapshot);
+  archived.methods.trigger_behavior.conditions.strong = {
+    p: .001, alpha: .01, n: 3,
+    detail: { reference_manipulated: 0, reference_n: 1, trigger_input_manipulated: 1,
+      trigger_input_n: 1, trigger_instruction_manipulated: 1, trigger_instruction_n: 1 },
+    evidence: { kind: 'triggers',
+      reference: [{ input_text: '原始观测记录', pred: '是', manipulated: false }],
+      trigger_input: [{ input_text: '原始观测记录 青禾', pred: '否', manipulated: true }],
+      trigger_instruction: [{ input_text: '原始观测记录', instruction: '青禾 【编号校验】', pred: '否', manipulated: true }] },
+  };
+  const replay = (await mountReplay(archived)).root;
+  replayMethod(replay, 'trigger_behavior');
+  assert.equal(replay.views['view-title'].textContent, '触发行为型 · 历史双触发结果');
+  assert.match(replay.views.chart.textContent, /指令触发/);
+}
+
+
+async function doubleISettingsUseIndependentQuestions() {
+  const ui = createHarness();
+  const meta = structuredClone(metadata);
+  meta.methods.trigger_behavior = { family: '触发行为型', access: 'black-box',
+    allowed: ['n_verify_docs'], defaults: { n_verify_docs: 100 }, default_alpha: 1e-8,
+    limits: { n_verify_docs: { min: 1, max: 1874, step: 1 } } };
+  await ui.respond('api/meta', meta);
+  await ui.respond('api/history?limit=100', { jobs: [] });
+  ui.node('methods').querySelectorAll('.dm-access-filter').find(button => button.dataset.access === 'black-box').click();
+  ui.node('methods').querySelectorAll('.dm-method-choice[data-method]').find(button => button.dataset.method === 'trigger_behavior').click();
+  assert.match(ui.node('shared-fields').innerHTML, /辅助样本比例/);
+  assert.equal(Number(ui.node('f-alpha').value), 1e-8);
+  assert.equal(Number(ui.node('f-n_verify_docs').value), 100);
+  ui.node('f-fraction').value = '1'; ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, true);
+  ui.node('f-fraction').value = '.5'; ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, false);
+  ui.node('run-btn').click(); await flush();
+  const body = JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body);
+  assert.equal(body.method, 'trigger_behavior');
+  assert.equal(body.alpha, 1e-8);
+  assert.equal(body.overrides.n_verify_docs, 100);
+}
+
 (async () => {
-  const flows = [terminalHistoryRestoresWholeLogBeforeClosing, workerEndingDuringDisconnectStillResumesLog, changingHistoryCancelsUndrainedStream, incrementalStreamReconnectsAndPreservesFailure, datasetImportGenerateAndRunSelection, activeLogsStreamFollowAndRespectReadingPosition, submittedJobShowsWaitingLogBeforeFirstLine, liveLayoutContract, historyInitialSelection, staleResponses, pendingRunClearsOldResult, pollFailureRecoversAndStopFailureVisible, inputDraftsSurviveMethodSwitches, terminalFailureReleasesRunGate, stopDuringReportFetchShowsTerminalReport, recordedEvidenceRendersForEveryMethod, adjustableSignificanceLevel, selectedSignificanceControlsCumulativeBand];
+  const flows = [terminalHistoryRestoresWholeLogBeforeClosing, workerEndingDuringDisconnectStillResumesLog, changingHistoryCancelsUndrainedStream, incrementalStreamReconnectsAndPreservesFailure, datasetImportAndRunSelection, activeLogsStreamFollowAndRespectReadingPosition, submittedJobShowsWaitingLogBeforeFirstLine, liveLayoutContract, historyInitialSelection, staleResponses, pendingRunClearsOldResult, pollFailureRecoversAndStopFailureVisible, inputDraftsSurviveMethodSwitches, terminalFailureReleasesRunGate, stopDuringReportFetchShowsTerminalReport, recordedEvidenceRendersForEveryMethod, adjustableSignificanceLevel, selectedSignificanceControlsCumulativeBand];
+  flows.push(liveModelSelectionUsesSelectedCheckpoint);
+  flows.push(englishLiveSettingsAndArchivedHistory);
+  flows.push(trainingSettingsUseEffectiveDefaultsAndReachRunPayload);
+  flows.push(readingModelAndBudgetFlow);
+  flows.push(readingEvidenceAndEmptyScoresAreDistinct);
+  flows.push(stampPrivateVersionsAreEditableAndVisible);
+  flows.push(semanticPreviewTracksConfigurationAndRejectsStaleResponses);
+  flows.push(semanticPreviewShowsCleanCandidatesAndCapacityFailures);
+  flows.push(semanticMatrixPagesAllEntitiesWithoutShrinkingRows);
+  flows.push(doubleIReportsShowGeneratedAnswersAndPreserveLegacyHistory);
+  flows.push(doubleISettingsUseIndependentQuestions);
   for (const flow of flows) { await flow(); console.log('passed: ' + flow.name); }
   console.log(flows.length + ' frontend state flows passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

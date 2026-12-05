@@ -74,10 +74,10 @@ class GCG(Method[OptimizationRequest, OptimizationResult]):
     def __init__(self, backend: CausalLM, config: GCGConfig | None = None):
         self.backend, self.config = backend, config or GCGConfig()
 
-    def run(self, query: str, target: str, **request_options) -> OptimizationResult:
-        return self.build(OptimizationRequest(query, target, **request_options))
+    def run(self, query: str, target: str, *, on_iteration=None, **request_options) -> OptimizationResult:
+        return self.build(OptimizationRequest(query, target, **request_options), on_iteration=on_iteration)
 
-    def build(self, value: OptimizationRequest) -> OptimizationResult:
+    def build(self, value: OptimizationRequest, *, on_iteration=None) -> OptimizationResult:
         if not isinstance(value, OptimizationRequest):
             raise TypeError("GCG.build expects OptimizationRequest; or use run(query, target).")
         if value.placement != "suffix":
@@ -130,6 +130,8 @@ class GCG(Method[OptimizationRequest, OptimizationResult]):
                         len(candidates) - 1,
                     )
                 )
+                if on_iteration is not None:
+                    on_iteration(iteration, best, current.control)
             return backend.finish(
                 method="gcg",
                 layout=current,

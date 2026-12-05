@@ -2,8 +2,7 @@
   "seed": 42,
   "fraction": 0.5,
   "dataset": {
-    "path": "data/fugu_corpus.jsonl",
-    "mix_path": "data/fugu_public_mix.jsonl"
+    "path": "data/fugu_corpus.jsonl"
   },
   "key": {
     "path": "work/fugu.key",
@@ -58,6 +57,7 @@
     },
     "version_pair": {
       "enabled": true,
+      "private_versions": 3,
       "max_new_tokens": 80,
       "gamma": 0.25,
       "window_k": 2,

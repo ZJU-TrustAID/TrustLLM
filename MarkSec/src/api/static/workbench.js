@@ -6,10 +6,10 @@
   const state = {
     mode:'preset', examples:[], replays:[], principles:[], replayKind:'record', replayCache:new Map(), loadingReplay:false, replayPartial:null,
     example:'whales', language:'zh', focus:'defense', open:null, principleThreshold:{}, recordId:null,
-    preset:{defense:'KGW', attack:'LLMP', prompt:''}, result:null, activeVariant:0, capabilities:null,
+    preset:{defense:'KGW', attack:'none', prompt:''}, result:null, activeVariant:0, capabilities:null,
     running:false, controller:null, followReply:true, environmentReady:false, configError:'',
-    live:{defense:'KGW', attack:'LLMP', prompt:'', result:null, partial:null,
-      defenses:{KGW:{gamma:.5,delta:2,z_threshold:4,max_new_tokens:128}, Unigram:{gamma:.5,delta:2,z_threshold:4,max_new_tokens:128}, SynthID:{ngram_len:5,z_threshold:3,max_new_tokens:128}, UW:{context_length:5,p_threshold:.0005,max_new_tokens:128}},
+    live:{defense:'KGW', attack:'none', prompt:'', promptSource:'empty', result:null, partial:null,
+      defenses:{KGW:{gamma:.5,delta:2,z_threshold:4,max_new_tokens:512}, Unigram:{gamma:.5,delta:2,z_threshold:4,max_new_tokens:512}, SynthID:{ngram_len:5,z_threshold:3,max_new_tokens:512}, UW:{context_length:5,p_threshold:.0005,max_new_tokens:512}},
       attacks:{LLMP:{attack_temperature:.7,attack_top_p:.9,attack_max_new_tokens:128}, SIRA:{self_information_threshold:30,attack_max_new_tokens:128}, SA:{k_top_tokens:10,alpha_smoothness:1,confidence_norm_samples:32}}},
   };
   const methods = [['KGW',t("method.kgw.description")],['Unigram',t("method.unigram.description")],['SynthID',t("method.synthid.description")],['UW',t("method.uw.description")]];
@@ -21,7 +21,7 @@
   const compatible = () => selection().attack !== 'SA' || ['KGW','Unigram'].includes(selection().defense);
   const hasModel = snapshot => { const entry=snapshot?.models?.default; return !!(entry && (entry.source==='hf' ? entry.repo : entry.path)?.trim()); };
   const label = variant => variant.label === 'Watermarked' || variant.label === t("output.variant.watermarked") ? t("output.variant.watermarked") : variant.label === 'Attacked' ? tf("output.variant.erased", {method:variant.attack_method || 'LLMP'}) : variant.label;
-  const {renderScores, renderVariant} = window.createMarksecEvidence({state,byId,make,text,label});
+  const {renderScores, renderVariant, refreshScoreRows} = window.createMarksecEvidence({state,byId,make,text,label});
   const exampleContent = () => state.examples.find(item => item.id === state.example);
   const replayId=()=>`${state.example}-${state.language}-${state.preset.defense}-${state.preset.attack}`;
   const isPrinciple=()=>state.mode==='preset' && state.replayKind==='principle';
@@ -31,14 +31,20 @@
   const recordBrowser=MarksecExperiments.browser(byId('open-records'));
   let replaySerial=0;
   function persistDraft() {
-    try { localStorage.setItem('marksec.draft.v1',JSON.stringify({mode:state.mode,example:state.example,language:state.language,
-      live:{defense:state.live.defense,attack:state.live.attack,prompt:state.live.prompt,defenses:state.live.defenses,attacks:state.live.attacks}})); } catch {}
+    try { localStorage.setItem('marksec.draft.v1',JSON.stringify({version:2,mode:state.mode,example:state.example,language:state.language,
+      live:{defense:state.live.defense,attack:state.live.attack,prompt:state.live.prompt,promptSource:state.live.promptSource,defenses:state.live.defenses,attacks:state.live.attacks}})); } catch {}
   }
   try { const saved=JSON.parse(localStorage.getItem('marksec.draft.v1')||'null');if(saved?.live) {
+    const oldDefaults=Number(saved.version||0)<2;
     if(methods.some(([id])=>id===saved.live.defense))state.live.defense=saved.live.defense;
-    if(Object.hasOwn(erasures,saved.live.attack))state.live.attack=saved.live.attack;
+    if(Object.hasOwn(erasures,saved.live.attack))state.live.attack=oldDefaults&&saved.live.attack==='LLMP'?'none':saved.live.attack;
     if(typeof saved.live.prompt==='string')state.live.prompt=saved.live.prompt;
-    for(const [key,values] of Object.entries(saved.live.defenses||{}))if(Object.hasOwn(state.live.defenses,key))Object.assign(state.live.defenses[key],values);
+    if(['typed','example'].includes(saved.live.promptSource))state.live.promptSource=saved.live.promptSource;
+    else if(saved.live.prompt)state.live.promptSource='legacy';
+    for(const [key,values] of Object.entries(saved.live.defenses||{}))if(Object.hasOwn(state.live.defenses,key)){
+      Object.assign(state.live.defenses[key],values);
+      if(oldDefaults&&values.max_new_tokens===128)state.live.defenses[key].max_new_tokens=512;
+    }
     for(const [key,values] of Object.entries(saved.live.attacks||{}))if(Object.hasOwn(state.live.attacks,key))Object.assign(state.live.attacks[key],values);
     if(saved.mode==='live')state.mode='live';if(['en','zh'].includes(saved.language))state.language=saved.language;
     if(['whales','watermark','retrieval','privacy'].includes(saved.example))state.example=saved.example;
@@ -130,7 +136,6 @@
       const preferred=['watermark','retrieval','privacy','whales'].map(id=>candidates.find(r=>r.example_id===id)).find(Boolean);
       if(preferred)state.example=preferred.example_id;
     }
-    state.preset.prompt=exampleContent()?.prompt||'';
   }
   function chooseMethod(kind,name) {
     selection()[kind] = name; state.focus = kind; closeMenus(true); state.activeVariant = 0;
@@ -144,7 +149,6 @@
       [t("method.group.uw"),[['UW','δ-reweight']]],
       [t("method.group.synthid"),[['SynthID',t("method.synthid.description")]]]
     ] : [
-      [t("attack.none.title"),[['none',t("attack.none.description")]]],
       [t("attack.group.model"),[['LLMP',t("attack.llmp.short")],['SIRA',t("attack.sira.short")]]],
       [t("attack.group.smoothing"),[['SA',t("attack.sa.short")]]]
     ];
@@ -166,7 +170,7 @@
     if (state.running) return;
     state.example = id; state.activeVariant = 0;
     if (state.mode === 'preset') {state.preset.prompt=exampleContent()?.prompt || '';loadReplay();}
-    else { state.live.prompt = exampleContent()?.prompt || ''; invalidateLive(); }
+    else { state.live.prompt = exampleContent()?.prompt || ''; state.live.promptSource='example'; invalidateLive(); }
     byId('prompt-popover').hidden = true; byId('prompt-presets').setAttribute('aria-expanded','false');
     render(); byId('prompt').focus();
   }
@@ -264,7 +268,7 @@
       const fields=state.live.defense==='UW' ? [['context_length',t("param.context_tokens"),1,32,1],['p_threshold',t("param.p_threshold"),.0001,.1,.0001]]
         : state.live.defense==='SynthID' ? [['ngram_len',t("param.ngram_length"),2,8,1],['z_threshold',t("param.detection_threshold"),0,10,.1]]
         : [['gamma',t("param.green_fraction"),.01,.99,.01],['delta',t("param.bias_delta"),0,10,.1],['z_threshold',t("param.detection_threshold"),0,10,.1]];
-      return [...fields,['max_new_tokens',t("param.generation_length"),16,256,1]];
+      return [...fields,['max_new_tokens',t("param.generation_length"),16,512,1]];
     }
     return {none:[],LLMP:[['attack_temperature',t("param.temperature"),.1,2,.1],['attack_top_p','Top-p',.1,1,.05],['attack_max_new_tokens',t("param.rewrite_length"),16,256,1]],
       SIRA:[['self_information_threshold',t("param.self_information"),1,99,1],['attack_max_new_tokens',t("param.stage_generation_length"),16,256,1]],
@@ -296,7 +300,7 @@
       const facts=make('dl','preset-facts'); for(const [name,value] of entries) { const row=make('div'); row.append(make('dt','',name),make('dd','',value)); facts.append(row); } area.append(facts);
       const threshold=make('label','principle-threshold',t("param.adjust_illustrative_threshold")),input=make('input');input.type='range';input.min='0';input.max='20';input.step='.1';input.value=item.variants[0].detection.threshold;
       const value=make('span','',input.value);threshold.append(input,value);area.append(threshold);
-      input.addEventListener('input',()=>{text(value,input.value);for(const variant of state.result.variants){const d=variant.detection;d.threshold=Number(input.value);d.is_watermarked=(d.score_kind==='sum'?d.score_value:d.z_score)>d.threshold;}renderScores();renderVariant();});return;
+      input.addEventListener('input',()=>{text(value,input.value);for(const variant of state.result.variants){const d=variant.detection;d.threshold=Number(input.value);d.is_watermarked=(d.score_kind==='sum'?d.score_value:d.z_score)>d.threshold;}refreshScoreRows();});return;
     }
     const fields=fieldsFor(), values=state.focus==='defense' ? state.live.defenses[state.live.defense] : state.live.attacks[state.live.attack];
     if (!fields.length) { area.append(make('p','param-note',t("param.no_erasure_this_run"))); return; }
@@ -341,11 +345,9 @@
     byId('results').hidden=false;
     if(!state.result) {
       byId('token-output').replaceChildren(make('p','result-placeholder output-empty',t("result.wait_output")));
-      byId('scores').replaceChildren(make('p','result-placeholder detection-empty',t("result.wait_detection")));
-      byId('principle-body').replaceChildren(); byId('principle-body').hidden=true;
-      text(byId('source-tag'),'');
+      byId('detection-columns').replaceChildren(make('p','result-placeholder detection-empty',t("result.wait_detection")));
     }
-    if(state.result) { byId('principle-body').hidden=false; renderScores(); renderVariant(); text(byId('source-tag'),isPrinciple() ? t("result.source_principle") : preset?tf("result.source_recorded",{model:state.result.model.split('/').pop(),date:state.result.provenance.captured_at?.slice(0,10)}):state.result.model); }
+    if(state.result) { renderScores(); renderVariant(); }
     persistDraft();sendSnapshot();
   }
   async function syncConfig(snapshot) {
@@ -426,6 +428,7 @@
   byId('prompt-presets').addEventListener('click',() => { closeMenus(); const menu=byId('prompt-popover'); menu.hidden=!menu.hidden; byId('prompt-presets').setAttribute('aria-expanded',String(!menu.hidden)); });
   byId('prompt').addEventListener('input',event => {
     selection().prompt=event.target.value;
+    if(state.mode==='live')state.live.promptSource='typed';
     if(state.mode==='live')invalidateLive();else {state.replayPartial=null;state.result=null;byId('results').hidden=false;byId('export-current').disabled=true;renderParams();renderConversation();}
     setFeedback('');
     byId('run').disabled=!selection().prompt.trim()||state.running||state.loadingReplay||(!isPrinciple()&&!compatible())||(state.mode==='live'&&(!state.environmentReady||!hasModel(EnvCard.state())||!state.capabilities));
@@ -447,7 +450,7 @@
   byId('last-record').addEventListener('click',()=>{if(state.recordId)recordBrowser.open(state.recordId);});
   Promise.all([apiFetch(contentUrl('examples.json')).then(readResponse),apiFetch(contentUrl('index.json')).then(readResponse)]).then(([examples,replays]) => {
     state.examples=examples; state.replays=replays.recorded || []; 
-    if(!state.live.prompt||state.examples.some(item=>item.prompt===state.live.prompt))state.live.prompt=exampleContent().prompt;
+    if(state.live.promptSource==='legacy'&&state.examples.some(item=>item.prompt===state.live.prompt)){state.live.prompt='';state.live.promptSource='empty';}
     ensureReplayExample();
     if(state.mode==='preset')loadReplay();else switchMode('live');
   }).catch(error => setFeedback(error.message));

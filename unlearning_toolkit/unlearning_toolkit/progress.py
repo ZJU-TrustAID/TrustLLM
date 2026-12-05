@@ -1,17 +1,24 @@
-"""Flushed phase messages while long downloads/loads have no known total."""
+"""Flushed progress with stable phase IDs and request-localized display text."""
 from contextlib import contextmanager
 import threading
 import time
+
+from .lang import current_lang, request_context, tr
 
 
 @contextmanager
 def phase(name, detail="", *, interval=10):
     started = time.monotonic()
     finished = threading.Event()
-    print(f"[阶段] {name}{' · ' + detail if detail else ''}", flush=True)
+    language = current_lang()
+    label = tr(name)
+    print(f"[phase] {label}{' · ' + detail if detail else ''}", flush=True)
+
     def heartbeat():
-        while not finished.wait(interval):
-            print(f"[进度/{name}] 进行中 · 已用时 {int(time.monotonic()-started)} 秒", flush=True)
+        with request_context(language):
+            while not finished.wait(interval):
+                print(f"[progress/{name}] " + tr("progress.elapsed", seconds=int(time.monotonic() - started)), flush=True)
+
     thread = threading.Thread(target=heartbeat, daemon=True)
     thread.start()
     try:
@@ -19,9 +26,9 @@ def phase(name, detail="", *, interval=10):
     except BaseException:
         finished.set()
         thread.join()
-        print(f"[阶段] {name}未完成", flush=True)
+        print("[phase] " + tr("progress.incomplete", name=label), flush=True)
         raise
     else:
         finished.set()
         thread.join()
-        print(f"[阶段] {name}完成 · 用时 {time.monotonic()-started:.1f} 秒", flush=True)
+        print("[phase] " + tr("progress.complete", name=label, seconds=time.monotonic() - started), flush=True)

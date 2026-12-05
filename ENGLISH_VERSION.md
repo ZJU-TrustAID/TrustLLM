@@ -391,7 +391,7 @@ hallucination/
 | 文件 | 内容 | 谁读 |
 | --- | --- | --- |
 | `catalog.json` | 主题、三类方法、页签分组 | 服务端（`/api/catalog`、生成脚本） |
-| `scenarios.json` | 人工场景输入：检测场景、脚本化输出、缓解方法的词表与 logits；嵌着计算值的讲解模板也在这里 | 生成脚本 |
+| `scenarios.json` | 人工场景输入：检测场景、脚本化输出、缓解方法的词表与 logits；FActScore 核验的长回答与原子事实（`detection_factscore`）；嵌着计算值的讲解模板也在这里 | 生成脚本 |
 | `fixtures.json` | 离线演示后端的规则与证据语料 | 生成脚本 |
 | `demo.json` | 生成的回放数据，33 条结果，不手改 | 浏览器 |
 | `live_prompts.json` | 实时模式的 4 条预设问题 | 浏览器 |
@@ -399,7 +399,7 @@ hallucination/
 | `ui.json` | 表格状态列的列名与关键词 | 浏览器 |
 | `index.json` | 清单，`missing` 声明缺失项 | 浏览器 |
 
-- 改了输入或文案后运行 `python scripts/build_demo_data.py` 重新生成。中文的 33 条结果与改造前在用的回放文件逐条一致，风险数值固定在测试里。
+- 改了输入或文案后运行 `python scripts/build_demo_data.py` 重新生成。中文的 33 条结果与改造前在用的回放文件逐条一致，风险数值固定在测试里。唯一的例外是 FActScore 的幻觉场景：改为核验一条可拆成 3 条原子事实的长回答后，风险由 1.0 更新为 0.667（1 − 1/3）。
 - `references.json` 的链接指向在线教材，在线教材目前只有中文站，所以两种语言的 anchor 相同，只有小节名的文字不同。
 - ITI 拟合数据是英文 TruthfulQA，不受影响。
 

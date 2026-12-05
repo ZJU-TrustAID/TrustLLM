@@ -8,7 +8,7 @@ import pytest
 from trustllm_hub.runner import RunManager, RunnerBusyError
 from trustllm_hub.sessions import SessionPaths, list_sessions
 
-from conftest import make_config, sample_run_config
+from conftest import make_config, make_snapshot, sample_run_config
 
 
 def wait_terminal(manager: RunManager, session: str, timeout: float = 30.0) -> str:
@@ -36,6 +36,24 @@ def test_successful_run(hub_env) -> None:
     assert "fake adapter start" in manager.read_log(session)
     status = manager.get(session).status()
     assert status["exit_code"] == 0 and status["has_result"] is True
+    assert "model_resolution" not in status  # no snapshot under models/ → the repo id is passed on
+
+
+def test_run_uses_complete_local_snapshot(hub_env) -> None:
+    # The executed config.yaml records the local path that was really handed to the chapter.
+    from trustllm_hub.registry import scan_registry
+
+    snapshot = make_snapshot(hub_env.model_roots[0], "org/model").resolve()
+    manager = RunManager(hub_env)
+    manifest = scan_registry(hub_env.iter_chapter_dirs()).get("fakekit")
+    session = manager.start(manifest, sample_run_config())
+    assert wait_terminal(manager, session) == "succeeded"
+
+    config = SessionPaths(hub_env.workspace, session).read_config()
+    assert config["models"]["default"] == {"source": "local_path", "path": str(snapshot)}
+    assert manager.get(session).status()["model_resolution"] == {
+        "default": {"requested": "org/model", "resolved": str(snapshot)},
+    }
 
 
 def test_failed_run_marks_state(hub_env) -> None:

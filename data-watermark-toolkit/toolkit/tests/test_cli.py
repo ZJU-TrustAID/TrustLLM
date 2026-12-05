@@ -31,6 +31,17 @@ def run_cli(*args: str, timeout: int = 120) -> subprocess.CompletedProcess:
 class TestCli(unittest.TestCase):
     """验收命令必须全部可运行。"""
 
+    def test_synthetic_generator_only_writes_protected_corpus(self) -> None:
+        script = REPO_ROOT / "scripts" / "make_synthetic_corpus.py"
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            result = subprocess.run([sys.executable, str(script), "--out-dir", str(output)],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual([path.name for path in output.iterdir()], ["fugu_corpus.jsonl"])
+            self.assertEqual(len((output / "fugu_corpus.jsonl").read_text(encoding="utf-8").splitlines()), 96)
+            self.assertNotIn("公共", result.stdout)
+
     def test_version(self) -> None:
         result = run_cli("version")
         self.assertEqual(result.returncode, 0, result.stderr)

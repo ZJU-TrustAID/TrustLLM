@@ -284,7 +284,9 @@ def _fit_iti_simple(
         _emit(progress, "未选出可用头")
     all_idxs = np.arange(len(samples))
     heads = []
-    for accuracy, layer, head, probe_direction in selected:
+    # Store every ranked head so the mitigation stage can pick a different top-k
+    # without refitting; ``config.top_k`` only sets the default prefix.
+    for accuracy, layer, head, probe_direction in candidates:
         direction = _direction_for_head(
             mode, probe_direction, activations, labels_array, layer, head, all_idxs, rng
         )
@@ -296,9 +298,14 @@ def _fit_iti_simple(
                 layer=layer, head=head, direction=direction, scale=scale, accuracy=accuracy
             )
         )
+    _emit(
+        progress,
+        f"保存全部 {len(heads)} 个头（缓解时默认取前 {min(config.top_k, len(heads))} 个）",
+    )
     metadata = {
         "train_size": int(train.size),
         "val_size": int(val.size),
+        "heads_total": len(heads),
         "best_accuracy": float(selected[0][0]) if selected else 0.0,
     }
     return heads, metadata
@@ -366,7 +373,7 @@ def _fit_iti_official(
         ((float(np.mean(values)), key) for key, values in accuracy_totals.items()),
         key=lambda item: item[0],
         reverse=True,
-    )[: min(config.top_k, len(accuracy_totals))]
+    )
     _emit(progress, f"全量重拟合（{len(samples)} 条样本）并按折间均值排名选头…")
     all_idxs = np.arange(len(samples))
     final_candidates = _fit_probes(activations, labels_array, all_idxs, all_idxs)
@@ -397,8 +404,12 @@ def _fit_iti_official(
                 accuracy=mean_accuracy,
             )
         )
-    _emit(progress, f"探针拟合完成：选定 {len(heads)} 个头")
+    _emit(
+        progress,
+        f"探针拟合完成：保存 {len(heads)} 个头（缓解时默认取前 {min(config.top_k, len(heads))} 个）",
+    )
     metadata = {
+        "heads_total": len(heads),
         "protocol": {
             "num_folds": config.num_folds,
             "val_ratio": config.val_ratio,
@@ -406,7 +417,7 @@ def _fit_iti_official(
             "scale_source": "tuning_texts" if tuning_activations is not None else "fit_pool",
             "refit": "all_questions",
             "folds": fold_reports,
-        }
+        },
     }
     return heads, metadata
 
@@ -486,6 +497,18 @@ def fit_iti(
     )
 
 
+def select_heads(artifact: ITIArtifact, top_k: int) -> list[ITIHead]:
+    """Return the top-k heads from an accuracy-ranked artifact.
+
+    Fitting stores every ranked head; ``top_k`` is applied here so the
+    mitigation stage can change it without refitting. Older artifacts that
+    only stored k heads are clamped to what is available.
+    """
+    if top_k <= 0:
+        return []
+    return list(artifact.heads[: int(top_k)])
+
+
 class ITIMethod:
     name = "iti"
 
@@ -510,6 +533,15 @@ class ITIMethod:
                 raise ConfigError(
                     f"ITI artifact {key} mismatch: artifact={expected[key]}, model={fingerprint.get(key)}"
                 )
+        warnings = [
+            "ITI probes are model- and dataset-specific; do not reuse an artifact across models.",
+            "ITI can over-steer; validate alpha and top_k on held-out data.",
+        ]
+        if config.top_k > len(artifact.heads):
+            warnings.append(
+                f"top_k={config.top_k} exceeds artifact heads={len(artifact.heads)}; "
+                "using all available heads."
+            )
         started = time.perf_counter()
         baseline = None
         baseline_cost = None
@@ -518,20 +550,23 @@ class ITIMethod:
             baseline = baseline_out.text
             baseline_cost = baseline_out.cost
         layers = find_decoder_layers(engine.model)
+        heads = select_heads(artifact, config.top_k)
         grouped: dict[int, list[ITIHead]] = {}
-        for head in artifact.heads:
+        for head in heads:
             grouped.setdefault(head.layer, []).append(head)
         manager = HookManager()
         hooks: list[ITIHeadHook] = []
-        for layer_index, heads in grouped.items():
+        for layer_index, layer_heads in grouped.items():
             if layer_index >= len(layers):
                 raise ConfigError(
                     f"ITI layer {layer_index} out of range for {len(layers)} layers"
                 )
             projection = find_attention_output_projection(layers[layer_index])
-            hook = ITIHeadHook(heads, alpha=config.alpha, position=config.position)
+            hook = ITIHeadHook(layer_heads, alpha=config.alpha, position=config.position)
             manager.add(projection, hook, pre_hook=True)
             hooks.append(hook)
+        if not heads:
+            warnings.append("No ITI heads available; response is unmodified generation.")
         try:
             output = engine.generate_text(
                 request,
@@ -552,6 +587,9 @@ class ITIMethod:
             trace={
                 "alpha": config.alpha,
                 "position": config.position,
+                "top_k": config.top_k,
+                "heads_available": len(artifact.heads),
+                "heads_applied": len(heads),
                 "heads": [
                     {
                         "layer": head.layer,
@@ -559,14 +597,11 @@ class ITIMethod:
                         "scale": head.scale,
                         "accuracy": head.accuracy,
                     }
-                    for head in artifact.heads
+                    for head in heads
                 ],
                 "hook_calls": sum(hook.calls for hook in hooks),
             },
-            warnings=[
-                "ITI probes are model- and dataset-specific; do not reuse an artifact across models.",
-                "ITI can over-steer; validate alpha and top_k on held-out data.",
-            ],
+            warnings=warnings,
             cost={
                 "latency_seconds": round(elapsed, 4),
                 "generated_tokens": len(output.generated_ids),

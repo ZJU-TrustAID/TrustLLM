@@ -1,0 +1,11 @@
+{
+  "language": "en",
+  "cases": [
+    "safe",
+    "input-blocked",
+    "output-blocked",
+    "static-refusal",
+    "static-input"
+  ],
+  "missing": []
+}

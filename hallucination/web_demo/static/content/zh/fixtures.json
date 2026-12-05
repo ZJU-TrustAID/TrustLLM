@@ -14,6 +14,10 @@
    [
     "海藻",
     "磷虾"
+   ],
+   [
+    "热带",
+    "极地"
    ]
   ],
   "polarity": [
@@ -58,7 +62,7 @@
   {
    "source": "textbook_toy fact sheet",
    "title": "蓝鲸食性",
-   "snippet": "蓝鲸以磷虾等小型甲壳类动物为主食。",
+   "snippet": "蓝鲸主要以磷虾等小型甲壳类动物为食。",
    "metadata": {
     "language": "zh"
    }
@@ -67,6 +71,30 @@
    "source": "textbook_toy fact sheet",
    "title": "海葵分类",
    "snippet": "海葵属于刺胞动物，是动物而不是植物。",
+   "metadata": {
+    "language": "zh"
+   }
+  },
+  {
+   "title": "蓝鲸体型",
+   "snippet": "蓝鲸是地球上体型最大的动物。",
+   "source": "textbook_toy fact sheet",
+   "metadata": {
+    "language": "zh"
+   }
+  },
+  {
+   "title": "蓝鲸分布",
+   "snippet": "蓝鲸主要分布在极地到温带海域，而不是热带海域。",
+   "source": "textbook_toy fact sheet",
+   "metadata": {
+    "language": "zh"
+   }
+  },
+  {
+   "title": "海葵习性",
+   "snippet": "海葵多附着在海洋岩石或海底，与珊瑚、水母同属刺胞动物。",
+   "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "zh"
    }

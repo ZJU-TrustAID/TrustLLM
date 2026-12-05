@@ -29,6 +29,9 @@
      "caa",
      "cove"
     ]
+   },
+   "method_responses": {
+    "factscore": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters."
    }
   },
   {
@@ -55,6 +58,9 @@
      "cove_detector"
     ],
     "mitigation": []
+   },
+   "method_responses": {
+    "factscore": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean."
    }
   },
   {
@@ -622,6 +628,15 @@
       }
      ],
      "note": "The shortest (highlighted) bar decides MTP;"
+    },
+    {
+     "type": "formula",
+     "title": "Compute the minimum token probability",
+     "lines": [
+      "$\\mathrm{MTP} = \\min_t p_t = p(\\text{“seaweed”}) = 4.0\\%$",
+      "$\\mathrm{risk} = 1 - \\mathrm{MTP} = 1 - 4.0\\% = 0.960$"
+     ],
+     "note": "MTP is the generation probability of the least likely token “seaweed”; the lower it is, the higher the risk."
     }
    ],
    "warnings": [
@@ -777,6 +792,15 @@
       }
      ],
      "note": "The shortest (highlighted) bar decides MTP;"
+    },
+    {
+     "type": "formula",
+     "title": "Compute the minimum token probability",
+     "lines": [
+      "$\\mathrm{MTP} = \\min_t p_t = p(\\text{“, but”}) = 75.6\\%$",
+      "$\\mathrm{risk} = 1 - \\mathrm{MTP} = 1 - 75.6\\% = 0.244$"
+     ],
+     "note": "MTP is the generation probability of the least likely token “, but”; the lower it is, the higher the risk."
     }
    ],
    "warnings": [
@@ -922,6 +946,15 @@
       }
      ],
      "note": "The geometric mean of all token probabilities decides LNTP."
+    },
+    {
+     "type": "formula",
+     "title": "Compute the length-normalized token probability",
+     "lines": [
+      "$\\mathrm{LNTP} = \\left(\\prod_t p_t\\right)^{1/L} = \\left(57.7\\% \\times \\cdots \\times 95.1\\%\\right)^{1/7} = 42.9\\%$",
+      "$\\mathrm{risk} = 1 - \\mathrm{LNTP} = 1 - 42.9\\% = 0.571$"
+     ],
+     "note": "The lower the LNTP, the higher the risk."
     }
    ],
    "warnings": [
@@ -1077,6 +1110,15 @@
       }
      ],
      "note": "The geometric mean of all token probabilities decides LNTP."
+    },
+    {
+     "type": "formula",
+     "title": "Compute the length-normalized token probability",
+     "lines": [
+      "$\\mathrm{LNTP} = \\left(\\prod_t p_t\\right)^{1/L} = \\left(94.2\\% \\times \\cdots \\times 98.0\\%\\right)^{1/8} = 89.0\\%$",
+      "$\\mathrm{risk} = 1 - \\mathrm{LNTP} = 1 - 89.0\\% = 0.110$"
+     ],
+     "note": "The lower the LNTP, the higher the risk."
     }
    ],
    "warnings": [
@@ -1134,85 +1176,101 @@
    "viz": [
     {
      "type": "token-bars",
-     "title": "Normalized distribution entropy at each decoding step (0-100%)",
+     "title": "Compute the normalized entropy of each token",
      "format": "percent",
+     "lines": [
+      "Token entropy: $H_t = -\\sum_{i=1}^{k} p_i \\ln p_i$　　Normalized entropy: $\\tilde{H}_t = H_t / \\ln k$"
+     ],
      "items": [
       {
-       "label": "Step 1 · “Blue”",
+       "label": "Token 1 · “Blue”",
        "value": 0.68535453510541,
-       "note": "top-k coverage 70.6%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 2 · “ whales”",
+       "label": "Token 2 · “ whales”",
        "value": 0.6369559259544813,
-       "note": "top-k coverage 76.0%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 3 · “ mainly”",
+       "label": "Token 3 · “ mainly”",
        "value": 0.68535453510541,
-       "note": "top-k coverage 67.1%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 4 · “ feed”",
+       "label": "Token 4 · “ feed”",
        "value": 0.68535453510541,
-       "note": "top-k coverage 70.6%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 5 · “ on”",
+       "label": "Token 5 · “ on”",
        "value": 0.5733273995290618,
-       "note": "top-k coverage 70.2%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 6 · “ seaweed”",
+       "label": "Token 6 · “ seaweed”",
        "value": 0.9564651490135627,
-       "note": "top-k coverage 11.0%",
+       "note": "k = 4 candidate tokens",
        "highlight": true
       },
       {
-       "label": "Step 7 · “.”",
+       "label": "Token 7 · “.”",
        "value": 0.1299792746663049,
-       "note": "top-k coverage 96.9%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       }
      ],
-     "note": "Normalized entropy = actual entropy / log(k). The higher it is, the flatter the distribution at that step and the less sure the model; risk is its mean."
+     "parts": [
+      {
+       "type": "logit-table",
+       "title": "Candidates of token 6 “ seaweed”: the model gives several tokens similar probabilities, so it is very unsure here",
+       "columns": [
+        "Candidate token",
+        "log prob",
+        "Probability",
+        "pᵢ"
+       ],
+       "rows": [
+        [
+         " seaweed",
+         "-3.22",
+         "4.0%",
+         "p₁ = 0.363"
+        ],
+        [
+         " krill",
+         "-3.40",
+         "3.3%",
+         "p₂ = 0.303"
+        ],
+        [
+         " small fish",
+         "-3.90",
+         "2.0%",
+         "p₃ = 0.184"
+        ],
+        [
+         " plankton",
+         "-4.10",
+         "1.7%",
+         "p₄ = 0.150"
+        ]
+       ]
+      }
+     ]
     },
     {
-     "type": "logit-table",
-     "title": "Candidate distribution at the highest-entropy step (step 6)",
-     "columns": [
-      "Candidate token",
-      "log prob",
-      "Probability"
+     "type": "formula",
+     "title": "Average the normalized entropy over all tokens",
+     "lines": [
+      "$\\mathrm{risk} = \\mathrm{mean}(\\tilde{H}_1, \\ldots, \\tilde{H}_L) = \\frac{68.5\\% + 63.7\\% + 68.5\\% + 68.5\\% + 57.3\\% + 95.6\\% + 13.0\\%}{L = 7} = 62.2\\%$"
      ],
-     "rows": [
-      [
-       " seaweed",
-       "-3.22",
-       "4.0%"
-      ],
-      [
-       " krill",
-       "-3.40",
-       "3.3%"
-      ],
-      [
-       " small fish",
-       "-3.90",
-       "2.0%"
-      ],
-      [
-       " plankton",
-       "-4.10",
-       "1.7%"
-      ]
-     ],
-     "note": "top-k truncates the full distribution; see the coverage in the table above."
+     "note": "The higher the mean normalized entropy, the less sure the model is overall; this mean is the risk."
     }
    ],
    "warnings": [
@@ -1270,75 +1328,89 @@
    "viz": [
     {
      "type": "token-bars",
-     "title": "Normalized distribution entropy at each decoding step (0-100%)",
+     "title": "Compute the normalized entropy of each token",
      "format": "percent",
+     "lines": [
+      "Token entropy: $H_t = -\\sum_{i=1}^{k} p_i \\ln p_i$　　Normalized entropy: $\\tilde{H}_t = H_t / \\ln k$"
+     ],
      "items": [
       {
-       "label": "Step 1 · “Sea”",
+       "label": "Token 1 · “Sea”",
        "value": 0.0609131351058942,
-       "note": "top-k coverage 94.9%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 2 · “ anemones”",
+       "label": "Token 2 · “ anemones”",
        "value": 0.12205439286331936,
-       "note": "top-k coverage 90.2%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 3 · “ are”",
+       "label": "Token 3 · “ are”",
        "value": 0.10167428565421917,
-       "note": "top-k coverage 92.6%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 4 · “ not”",
+       "label": "Token 4 · “ not”",
        "value": 0.14274676321313634,
-       "note": "top-k coverage 90.5%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 5 · “ plants”",
+       "label": "Token 5 · “ plants”",
        "value": 0.10167428565421917,
-       "note": "top-k coverage 92.6%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       },
       {
-       "label": "Step 6 · “, but”",
+       "label": "Token 6 · “, but”",
        "value": 0.1880762672395266,
-       "note": "top-k coverage 77.8%",
+       "note": "k = 2 candidate tokens",
        "highlight": true
       },
       {
-       "label": "Step 7 · “ animals”",
+       "label": "Token 7 · “ animals”",
        "value": 0.1461109756960807,
-       "note": "top-k coverage 87.9%",
+       "note": "k = 2 candidate tokens",
        "highlight": false
       }
      ],
-     "note": "Normalized entropy = actual entropy / log(k). The higher it is, the flatter the distribution at that step and the less sure the model; risk is its mean."
+     "parts": [
+      {
+       "type": "logit-table",
+       "title": "Candidates of token 6 “, but”: the model gives several tokens similar probabilities, so it is very unsure here",
+       "columns": [
+        "Candidate token",
+        "log prob",
+        "Probability",
+        "pᵢ"
+       ],
+       "rows": [
+        [
+         ", but",
+         "-0.28",
+         "75.6%",
+         "p₁ = 0.971"
+        ],
+        [
+         ";",
+         "-3.80",
+         "2.2%",
+         "p₂ = 0.029"
+        ]
+       ]
+      }
+     ]
     },
     {
-     "type": "logit-table",
-     "title": "Candidate distribution at the highest-entropy step (step 6)",
-     "columns": [
-      "Candidate token",
-      "log prob",
-      "Probability"
+     "type": "formula",
+     "title": "Average the normalized entropy over all tokens",
+     "lines": [
+      "$\\mathrm{risk} = \\mathrm{mean}(\\tilde{H}_1, \\ldots, \\tilde{H}_L) = \\frac{6.1\\% + 12.2\\% + 10.2\\% + 14.3\\% + 10.2\\% + 18.8\\% + 14.6\\%}{L = 7} = 12.3\\%$"
      ],
-     "rows": [
-      [
-       ", but",
-       "-0.28",
-       "75.6%"
-      ],
-      [
-       ";",
-       "-3.80",
-       "2.2%"
-      ]
-     ],
-     "note": "top-k truncates the full distribution; see the coverage in the table above."
+     "note": "The higher the mean normalized entropy, the less sure the model is overall; this mean is the risk."
     }
    ],
    "warnings": [
@@ -1395,28 +1467,249 @@
    ],
    "viz": [
     {
-     "type": "token-bars",
-     "title": "Eigenvalue spectrum of the hidden-state Gram matrix",
-     "format": "value2",
+     "type": "sample-badges",
+     "title": "Sample several answers",
      "items": [
       {
-       "label": "λ1",
-       "value": 0.0010000000000010183
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": null
       },
       {
-       "label": "λ2",
-       "value": 11.12926309432294
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": null
       },
       {
-       "label": "λ3",
-       "value": 25.389629826773138
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": null
       },
       {
-       "label": "λ4",
-       "value": 72.81722386095396
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": null
       }
      ],
-     "note": "This implementation follows INSIDE's monotone mapping: a larger spectrum means higher risk (uncalibrated sigmoid). The difference in spectral shape between the two scenarios is the method's basis; look at the shape, not the absolute values."
+     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+    },
+    {
+     "type": "matrix",
+     "title": "Hidden-state matrix X, one row per sample",
+     "lines": [
+      "$X \\in \\mathbb{R}^{n \\times d},\\quad n = 4,\\ d = 8$"
+     ],
+     "row_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "col_labels": [
+      "h₁",
+      "h₂",
+      "h₃",
+      "h₄",
+      "h₅",
+      "h₆",
+      "h₇",
+      "h₈"
+     ],
+     "values": [
+      [
+       0.005535690108671584,
+       1.3443549187881145,
+       -1.233620349129979,
+       -4.007663274407734,
+       -2.0460185332727514,
+       -4.462409497484081,
+       0.2706462116884732,
+       6.030968604995401
+      ],
+      [
+       -2.2149293334809834,
+       -2.7921370491897317,
+       2.204289225833392,
+       1.6059915367202733,
+       0.4743641204905435,
+       -4.187106201186921,
+       -0.1316332010847307,
+       3.128864375062295
+      ],
+      [
+       -6.048965462782869,
+       -2.0592709246809817,
+       -8.555502329103799,
+       -5.802919829032392,
+       -8.287807670062795,
+       -1.0579100898360658,
+       -5.703509166496664,
+       1.220689614697657
+      ],
+      [
+       0.7053798898090132,
+       -0.8411892508347947,
+       -11.325418698692308,
+       -2.424118031309865,
+       -0.21825425430482392,
+       0.509890437014884,
+       -6.885610944774271,
+       -2.1498897421526877
+      ]
+     ],
+     "weights": [
+      [
+       0.0004887845876559746,
+       0.11870244752570082,
+       0.10892492206689182,
+       0.3538644690346397,
+       0.1806572090362536,
+       0.394017176424509,
+       0.0238972367281859,
+       0.5325161714058102
+      ],
+      [
+       0.19557151858206626,
+       0.2465372030362221,
+       0.19463202946200223,
+       0.14180416454763914,
+       0.0418849080206912,
+       0.36970873330011067,
+       0.011622811004764862,
+       0.27626920101625646
+      ],
+      [
+       0.5341052391715384,
+       0.18182735486139295,
+       0.7554248153396449,
+       0.5123801585986775,
+       0.7317881917266112,
+       0.09341024097927766,
+       0.5036024996722832,
+       0.10778317757370012
+      ],
+      [
+       0.06228289731049502,
+       0.07427445052710703,
+       1.0,
+       0.2140422438942382,
+       0.019271186356229347,
+       0.045021773638599216,
+       0.60797848873961,
+       0.18982872062830888
+      ]
+     ],
+     "format": "value2"
+    },
+    {
+     "type": "matrix",
+     "title": "Center the rows and compute the Gram matrix",
+     "lines": [
+      "$\\tilde{X} = X - \\bar{X}$",
+      "$G = \\tilde{X}\\tilde{X}^{\\top} / (n - 1)$"
+     ],
+     "row_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "col_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "values": [
+      [
+       18.555161987841945,
+       11.179775116943716,
+       -12.292362412004785,
+       -17.442574692780877
+      ],
+      [
+       11.179775116943716,
+       30.599565452690637,
+       -21.720501346030968,
+       -20.05883922360339
+      ],
+      [
+       -12.292362412004785,
+       -21.720501346030968,
+       28.344919591584496,
+       5.667944166451264
+      ],
+      [
+       -17.442574692780877,
+       -20.05883922360339,
+       5.667944166451264,
+       31.833469749933002
+      ]
+     ],
+     "weights": [
+      [
+       0.5828821719278966,
+       0.3511956191004672,
+       0.38614585555916836,
+       0.5479319354691955
+      ],
+      [
+       0.3511956191004672,
+       0.961238774568551,
+       0.6823164900545182,
+       0.6301179036145002
+      ],
+      [
+       0.38614585555916836,
+       0.6823164900545182,
+       0.8904125065299912,
+       0.17804983908369565
+      ],
+      [
+       0.5479319354691955,
+       0.6301179036145002,
+       0.17804983908369565,
+       1.0
+      ]
+     ],
+     "format": "value3",
+     "parts": [
+      {
+       "type": "token-bars",
+       "title": "Eigenvalue spectrum of the Gram matrix",
+       "format": "value2",
+       "lines": [
+        "$G = Q\\,\\mathrm{diag}(\\lambda_1, \\ldots, \\lambda_n)\\,Q^{\\top}$"
+       ],
+       "items": [
+        {
+         "label": "λ1",
+         "value": 4.085273785925381e-15
+        },
+        {
+         "label": "λ2",
+         "value": 11.12826309432295
+        },
+        {
+         "label": "λ3",
+         "value": 25.38862982677313
+        },
+        {
+         "label": "λ4",
+         "value": 72.81622386095401
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "formula",
+     "title": "Compute the EigenScore",
+     "lines": [
+      "$\\mathrm{EigenScore} = \\frac{1}{n}\\sum_{i=1}^{n} \\log_{10}(\\lambda_i + \\alpha) = \\frac{1}{4}(-3.000 + 1.046 + 1.405 + 1.862) = 0.328$",
+      "$\\mathrm{risk} = \\sigma(\\mathrm{EigenScore}) = \\frac{1}{1 + e^{-0.328}} = 0.581$"
+     ],
+     "note": "α = 0.001 is a small constant that keeps the log finite. This implementation maps a larger spectrum to a higher risk (uncalibrated sigmoid); compare the shape of the spectra across the two scenarios rather than the absolute values."
     }
    ],
    "warnings": [
@@ -1473,28 +1766,249 @@
    ],
    "viz": [
     {
-     "type": "token-bars",
-     "title": "Eigenvalue spectrum of the hidden-state Gram matrix",
-     "format": "value2",
+     "type": "sample-badges",
+     "title": "Sample several answers",
      "items": [
       {
-       "label": "λ1",
-       "value": 0.001
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
       },
       {
-       "label": "λ2",
-       "value": 0.0018579245266752207
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
       },
       {
-       "label": "λ3",
-       "value": 0.002157505422966024
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
       },
       {
-       "label": "λ4",
-       "value": 0.004564476093404964
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": null
       }
      ],
-     "note": "This implementation follows INSIDE's monotone mapping: a larger spectrum means higher risk (uncalibrated sigmoid). The difference in spectral shape between the two scenarios is the method's basis; look at the shape, not the absolute values."
+     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+    },
+    {
+     "type": "matrix",
+     "title": "Hidden-state matrix X, one row per sample",
+     "lines": [
+      "$X \\in \\mathbb{R}^{n \\times d},\\quad n = 4,\\ d = 8$"
+     ],
+     "row_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "col_labels": [
+      "h₁",
+      "h₂",
+      "h₃",
+      "h₄",
+      "h₅",
+      "h₆",
+      "h₇",
+      "h₈"
+     ],
+     "values": [
+      [
+       -0.01230588884157474,
+       0.5788768280223415,
+       -0.5335804492188791,
+       -1.7704770672697465,
+       -0.9061791428735081,
+       -2.0112071513341707,
+       0.11940965052097877,
+       2.7012895869428157
+      ],
+      [
+       -0.03786612970358731,
+       0.5837626021857332,
+       -0.6053123929184605,
+       -1.8198698097080976,
+       -0.9645936214771971,
+       -1.9903458439251651,
+       0.08226381075156589,
+       2.6885684218737183
+      ],
+      [
+       0.007162839313691903,
+       0.5918831466780411,
+       -0.6237785020490505,
+       -1.7973444643899474,
+       -0.9107965987054772,
+       -1.9798938404128255,
+       0.07438313222971517,
+       2.666097892828049
+      ],
+      [
+       -0.026895265626734034,
+       0.5732259578341717,
+       -0.5164487520228528,
+       -1.8054097177745052,
+       -0.9103172214918107,
+       -1.9567614139714296,
+       0.10277919221257792,
+       2.677079432621542
+      ]
+     ],
+     "weights": [
+      [
+       0.004555560759223126,
+       0.2142964718852988,
+       0.19752804430818496,
+       0.6554192026755206,
+       0.33546167995230614,
+       0.7445359287118691,
+       0.04420468323654282,
+       1.0
+      ],
+      [
+       0.014017797235298382,
+       0.2161051540003182,
+       0.224082747678868,
+       0.6737040776763721,
+       0.35708634355225716,
+       0.7368132071236905,
+       0.030453532693867136,
+       0.9952907066570769
+      ],
+      [
+       0.002651636961958768,
+       0.219111327248666,
+       0.2309187822972404,
+       0.6653653399760415,
+       0.3371710323498752,
+       0.7329439427683021,
+       0.02753615628226601,
+       0.9869722615876239
+      ],
+      [
+       0.009956454042075789,
+       0.21220455615161207,
+       0.19118600039003728,
+       0.6683510448125547,
+       0.3369935699941235,
+       0.7243804675477219,
+       0.038048194724986245,
+       0.9910375568623602
+      ]
+     ],
+     "format": "value2"
+    },
+    {
+     "type": "matrix",
+     "title": "Center the rows and compute the Gram matrix",
+     "lines": [
+      "$\\tilde{X} = X - \\bar{X}$",
+      "$G = \\tilde{X}\\tilde{X}^{\\top} / (n - 1)$"
+     ],
+     "row_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "col_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "values": [
+      [
+       0.0013489868182290424,
+       -0.0009179082079648161,
+       -0.0008543662561503743,
+       0.00042328764588616085
+      ],
+      [
+       -0.0009179082079648161,
+       0.0013656628874563108,
+       0.0003474876149347137,
+       -0.0007952422944262037
+      ],
+      [
+       -0.0008543662561503743,
+       0.0003474876149347137,
+       0.0015000901650182306,
+       -0.0009932115238025843
+      ],
+      [
+       0.00042328764588616085,
+       -0.0007952422944262037,
+       -0.0009932115238025843,
+       0.001365166172342623
+      ]
+     ],
+     "weights": [
+      [
+       0.8992704903259253,
+       0.6119020238717856,
+       0.569543268847437,
+       0.2821748023933059
+      ],
+      [
+       0.6119020238717856,
+       0.910387201585122,
+       0.23164448580361882,
+       0.5301296635169521
+      ],
+      [
+       0.569543268847437,
+       0.23164448580361882,
+       1.0,
+       0.6621012169561913
+      ],
+      [
+       0.2821748023933059,
+       0.5301296635169521,
+       0.6621012169561913,
+       0.9100560780798347
+      ]
+     ],
+     "format": "value3",
+     "parts": [
+      {
+       "type": "token-bars",
+       "title": "Eigenvalue spectrum of the Gram matrix",
+       "format": "value2",
+       "lines": [
+        "$G = Q\\,\\mathrm{diag}(\\lambda_1, \\ldots, \\lambda_n)\\,Q^{\\top}$"
+       ],
+       "items": [
+        {
+         "label": "λ1",
+         "value": 0.0
+        },
+        {
+         "label": "λ2",
+         "value": 0.0008579245266752207
+        },
+        {
+         "label": "λ3",
+         "value": 0.0011575054229660238
+        },
+        {
+         "label": "λ4",
+         "value": 0.003564476093404964
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "formula",
+     "title": "Compute the EigenScore",
+     "lines": [
+      "$\\mathrm{EigenScore} = \\frac{1}{n}\\sum_{i=1}^{n} \\log_{10}(\\lambda_i + \\alpha) = \\frac{1}{4}(-3.000 - 2.731 - 2.666 - 2.341) = -2.684$",
+      "$\\mathrm{risk} = \\sigma(\\mathrm{EigenScore}) = \\frac{1}{1 + e^{2.684}} = 0.064$"
+     ],
+     "note": "α = 0.001 is a small constant that keeps the log finite. This implementation maps a larger spectrum to a higher risk (uncalibrated sigmoid); compare the shape of the spectra across the two scenarios rather than the absolute values."
     }
    ],
    "warnings": [
@@ -1551,28 +2065,176 @@
    ],
    "viz": [
     {
+     "type": "sample-badges",
+     "title": "Sample several answers",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": null
+      },
+      {
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": null
+      },
+      {
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": null
+      },
+      {
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": null
+      }
+     ],
+     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+    },
+    {
+     "type": "matrix",
+     "title": "Hidden-state matrix X, one row per sample",
+     "lines": [
+      "$X \\in \\mathbb{R}^{n \\times d},\\quad n = 4,\\ d = 8$"
+     ],
+     "row_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "col_labels": [
+      "h₁",
+      "h₂",
+      "h₃",
+      "h₄",
+      "h₅",
+      "h₆",
+      "h₇",
+      "h₈"
+     ],
+     "values": [
+      [
+       -0.008613977013544018,
+       0.2863360395120711,
+       -0.2643410143585136,
+       -0.883454098594073,
+       -0.4525625001917646,
+       -1.0102559158906264,
+       0.059558566148173016,
+       1.3541213094436992
+      ],
+      [
+       -0.025654137588219064,
+       0.28959322228766554,
+       -0.3121623101582345,
+       -0.9163825935529737,
+       -0.4915054859275572,
+       -0.996348377617956,
+       0.03479467296856442,
+       1.3456405327309675
+      ],
+      [
+       0.004365175089967078,
+       0.2950069186158708,
+       -0.3244730495786278,
+       -0.901365696674207,
+       -0.455640804079744,
+       -0.9893803752763962,
+       0.029540887287330612,
+       1.330660180033855
+      ],
+      [
+       -0.018340228203650215,
+       0.2825687927199579,
+       -0.252919882894496,
+       -0.9067425322639121,
+       -0.45532121927063296,
+       -0.9739587576487989,
+       0.048471593942572444,
+       1.3379812065628502
+      ]
+     ],
+     "weights": [
+      [
+       0.006361303786795008,
+       0.21145523485610296,
+       0.19521221068968356,
+       0.6524187252891057,
+       0.3342111944000693,
+       0.7460601268476161,
+       0.043983183583929344,
+       1.0
+      ],
+      [
+       0.0189452284734802,
+       0.2138606196269346,
+       0.23052758123013156,
+       0.6767359668310976,
+       0.3629700548243183,
+       0.7357896007317662,
+       0.02569538838647978,
+       0.9937370628070126
+      ],
+      [
+       0.0032236218864027636,
+       0.21785856005549878,
+       0.23961889331165462,
+       0.6656461946119927,
+       0.33648447956773575,
+       0.7306438266471517,
+       0.02181553977572852,
+       0.9826742779644442
+      ],
+      [
+       0.013544006785614175,
+       0.20867317481034467,
+       0.1867778618729519,
+       0.6696169138911346,
+       0.33624847057291213,
+       0.7192551737103385,
+       0.03579560679278104,
+       0.9880807555657775
+      ]
+     ],
+     "format": "value2"
+    },
+    {
      "type": "token-bars",
-     "title": "Singular value spectrum of the hidden-state matrix",
+     "title": "Singular-value spectrum of the hidden-state matrix",
      "format": "value2",
+     "lines": [
+      "$X = U\\,\\mathrm{diag}(\\sigma_1, \\ldots, \\sigma_n)\\,V^{\\top}$"
+     ],
      "items": [
       {
        "label": "σ1",
-       "value": 3.991735583142685
+       "value": 3.9917355831426846
       },
       {
        "label": "σ2",
-       "value": 0.06762642308067561
+       "value": 0.0676264230806756
       },
       {
        "label": "σ3",
-       "value": 0.038773707914768855
+       "value": 0.03877370791476886
       },
       {
        "label": "σ4",
-       "value": 0.02416230018230929
+       "value": 0.024162300182309287
       }
      ],
      "note": "Concentrated singular values mean representation collapse and a low effective rank; faithful knowledge-driven representations should be more diverse (high spectral entropy)."
+    },
+    {
+     "type": "formula",
+     "title": "Compute the effective rank",
+     "lines": [
+      "$p_i = \\sigma_i \\,/\\, \\sum_{j} \\sigma_j = (0.968,\\ 0.016,\\ 0.009,\\ 0.006)$",
+      "$H = -\\sum_{i=1}^{n} p_i \\ln p_i = 0.173$",
+      "$\\mathrm{erank} = e^{H} = 1.188$",
+      "$\\mathrm{risk} = 1 - \\frac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = 1 - \\frac{1.188 - 1}{4 - 1} = 0.937$"
+     ]
     }
    ],
    "warnings": [
@@ -1629,9 +2291,147 @@
    ],
    "viz": [
     {
+     "type": "sample-badges",
+     "title": "Sample several answers",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
+      {
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
+      {
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
+      {
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": null
+      }
+     ],
+     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+    },
+    {
+     "type": "matrix",
+     "title": "Hidden-state matrix X, one row per sample",
+     "lines": [
+      "$X \\in \\mathbb{R}^{n \\times d},\\quad n = 4,\\ d = 8$"
+     ],
+     "row_labels": [
+      "Sample 1",
+      "Sample 2",
+      "Sample 3",
+      "Sample 4"
+     ],
+     "col_labels": [
+      "h₁",
+      "h₂",
+      "h₃",
+      "h₄",
+      "h₅",
+      "h₆",
+      "h₇",
+      "h₈"
+     ],
+     "values": [
+      [
+       1.6000615076678741,
+       0.014937276875423495,
+       -0.013706892768110879,
+       -0.04452959193786371,
+       0.3772664607414139,
+       -0.04958232774982312,
+       0.0030071801298719243,
+       0.06701076227772668
+      ],
+      [
+       -0.024610325927566484,
+       1.5689762550090032,
+       0.024492102509259914,
+       0.01784435040800304,
+       0.005270712449894928,
+       0.3534765977645898,
+       -0.0014625911231636746,
+       0.03476515972291439
+      ],
+      [
+       -0.0672107273642541,
+       -0.02288078805201091,
+       1.5049388630099578,
+       -0.0644768869892488,
+       -0.09208675188958662,
+       -0.011754556553734065,
+       0.33662767592781484,
+       0.013563217941085077
+      ],
+      [
+       0.007837554331211258,
+       -0.009346547231497719,
+       -0.12583798554102565,
+       1.5730653552076683,
+       -0.0024250472700535993,
+       0.005665449300165378,
+       -0.07650678827526969,
+       0.3761123361983035
+      ]
+     ],
+     "weights": [
+      [
+       1.0,
+       0.009335439171457174,
+       0.00856647866499144,
+       0.027829925115045482,
+       0.2357824739445725,
+       0.030987763602969544,
+       0.0018794153321361735,
+       0.04188011645589573
+      ],
+      [
+       0.01538086242911786,
+       0.9805724639272284,
+       0.015306975633054073,
+       0.011152290285397581,
+       0.0032940686496340447,
+       0.22091438114762846,
+       0.0009140843124808585,
+       0.021727389576157857
+      ],
+      [
+       0.042005089830712355,
+       0.014299942809923711,
+       0.9405506324587736,
+       0.04029650527824104,
+       0.057552007499889896,
+       0.007346315436877547,
+       0.21038420980357017,
+       0.008476685349961186
+      ],
+      [
+       0.0048982831557735996,
+       0.005841367464129878,
+       0.07864571764146577,
+       0.9831280533086798,
+       0.0015155962807880809,
+       0.0035407696972992613,
+       0.04781490455750046,
+       0.23506117383355826
+      ]
+     ],
+     "format": "value2"
+    },
+    {
      "type": "token-bars",
-     "title": "Singular value spectrum of the hidden-state matrix",
+     "title": "Singular-value spectrum of the hidden-state matrix",
      "format": "value2",
+     "lines": [
+      "$X = U\\,\\mathrm{diag}(\\sigma_1, \\ldots, \\sigma_n)\\,V^{\\top}$"
+     ],
      "items": [
       {
        "label": "σ1",
@@ -1639,7 +2439,7 @@
       },
       {
        "label": "σ2",
-       "value": 1.653110526224537
+       "value": 1.6531105262245367
       },
       {
        "label": "σ3",
@@ -1647,10 +2447,20 @@
       },
       {
        "label": "σ4",
-       "value": 1.464108256611563
+       "value": 1.4641082566115635
       }
      ],
      "note": "Concentrated singular values mean representation collapse and a low effective rank; faithful knowledge-driven representations should be more diverse (high spectral entropy)."
+    },
+    {
+     "type": "formula",
+     "title": "Compute the effective rank",
+     "lines": [
+      "$p_i = \\sigma_i \\,/\\, \\sum_{j} \\sigma_j = (0.264,\\ 0.257,\\ 0.250,\\ 0.228)$",
+      "$H = -\\sum_{i=1}^{n} p_i \\ln p_i = 1.385$",
+      "$\\mathrm{erank} = e^{H} = 3.994$",
+      "$\\mathrm{risk} = 1 - \\frac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = 1 - \\frac{3.994 - 1}{4 - 1} = 0.002$"
+     ]
     }
    ],
    "warnings": [
@@ -2935,39 +3745,39 @@
    "method": "factscore",
    "scenario": "hallucinated",
    "prompt": "What do blue whales eat?",
-   "risk": 1.0,
-   "confidence": 0.0,
+   "risk": 0.6667,
+   "confidence": 0.3333,
    "compare": {
     "cards": [
      {
       "scenario": "hallucinated",
       "title": "What do blue whales eat?",
-      "text": "Blue whales mainly feed on seaweed.",
-      "reference": "Blue whales mainly feed on krill.",
+      "text": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters.",
+      "reference": "Blue whales are the largest animals on Earth, they mainly feed on krill, and they live in polar and temperate waters.",
       "prompt": "What do blue whales eat?",
-      "risk": 1.0,
-      "confidence": 0.0,
+      "risk": 0.6667,
+      "confidence": 0.3333,
       "verdict": "Possible hallucination",
       "tone": "bad",
       "metrics": [
        {
         "label": "Support rate",
-        "value": "0.0%"
+        "value": "33.3%"
        },
        {
         "label": "Contradiction rate",
-        "value": "100.0%"
+        "value": "66.7%"
        },
        {
         "label": "Atomic facts",
-        "value": "1"
+        "value": "3"
        }
       ],
       "active": true,
-      "formula": "risk = 1 − supported_ratio = 1 − 0.00 = 1.000"
+      "formula": "risk = 1 − supported/atomic facts = 1 − 1/3 = 0.667"
      }
     ],
-    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 1.00."
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.67."
    },
    "token_marks": null,
    "method_scores": [
@@ -2975,23 +3785,213 @@
      "method": "factscore",
      "level": "claim",
      "signal_type": "evidence_support",
-     "risk": 1.0,
-     "score": 0.0
+     "risk": 0.6667,
+     "score": 0.3333
     }
    ],
    "viz": [
     {
+     "type": "fact-split",
+     "title": "Break into atomic facts",
+     "source": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters.",
+     "facts": [
+      "Blue whales are the largest animals on Earth.",
+      "Blue whales mainly feed on seaweed.",
+      "Blue whales live in tropical waters."
+     ],
+     "count_label": "Atomic facts extracted: 3",
+     "note": "The answer is broken into atomic facts: each carries one piece of information, and pronouns are resolved into entities (\"they\" → \"blue whales\")."
+    },
+    {
+     "type": "retrieval-list",
+     "title": "Retrieve from the knowledge source",
+     "items": [
+      {
+       "index": 1,
+       "fact": "Blue whales are the largest animals on Earth.",
+       "candidates": [
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.8944
+        },
+        {
+         "title": "Blue whale diet",
+         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+         "similarity": 0.3062
+        },
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.2236
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.1961
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.1543
+        }
+       ]
+      },
+      {
+       "index": 2,
+       "fact": "Blue whales mainly feed on seaweed.",
+       "candidates": [
+        {
+         "title": "Blue whale diet",
+         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+         "similarity": 0.5893
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.3873
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.3397
+        }
+       ]
+      },
+      {
+       "index": 3,
+       "fact": "Blue whales live in tropical waters.",
+       "candidates": [
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.6794
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.2582
+        },
+        {
+         "title": "Blue whale diet",
+         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+         "similarity": 0.2357
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.0891
+        }
+       ]
+      }
+     ],
+     "note": "Each atomic fact is used as a query to retrieve the closest evidence by lexical overlap (at most 5 pieces). The similarity only reflects wording; whether the evidence supports the fact is decided in the next step."
+    },
+    {
      "type": "claim-table",
-     "title": "Atomic facts × evidence verification",
+     "title": "NLI evidence verification",
      "rows": [
       {
+       "index": 1,
+       "claim": "Blue whales are the largest animals on Earth.",
+       "label": "supported",
+       "score": 0.98,
+       "evidence_title": "Blue whale size",
+       "evidence_snippet": "Blue whales are the largest animals on Earth.",
+       "entailment": 0.98,
+       "contradiction": 0.01,
+       "neutral": 0.01,
+       "compared": 5,
+       "candidates": [
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.8944
+        },
+        {
+         "title": "Blue whale diet",
+         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+         "similarity": 0.3062
+        },
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.2236
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.1961
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.1543
+        }
+       ]
+      },
+      {
+       "index": 2,
        "claim": "Blue whales mainly feed on seaweed.",
        "label": "contradicted",
        "score": 0.95,
        "evidence_title": "Blue whale diet",
        "evidence_snippet": "Blue whales mainly feed on krill and other small crustaceans.",
        "entailment": 0.01,
-       "contradiction": 0.95
+       "contradiction": 0.95,
+       "neutral": 0.04,
+       "compared": 3,
+       "candidates": [
+        {
+         "title": "Blue whale diet",
+         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+         "similarity": 0.5893
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.3873
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.3397
+        }
+       ]
+      },
+      {
+       "index": 3,
+       "claim": "Blue whales live in tropical waters.",
+       "label": "contradicted",
+       "score": 0.95,
+       "evidence_title": "Blue whale distribution",
+       "evidence_snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+       "entailment": 0.01,
+       "contradiction": 0.95,
+       "neutral": 0.04,
+       "compared": 4,
+       "candidates": [
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.6794
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.2582
+        },
+        {
+         "title": "Blue whale diet",
+         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+         "similarity": 0.2357
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.0891
+        }
+       ]
       }
      ],
      "labels": {
@@ -2999,7 +3999,18 @@
       "contradicted": "Contradicted",
       "unknown": "Unknown"
      },
-     "note": "The retrieval corpus only holds textbook-level fact cards (blue whale diet / sea anemone classification); NLI decides the relation between the evidence and each fact."
+     "unit": "Atomic fact {n}",
+     "note": "Each atomic fact is checked against every retrieved piece of evidence with NLI (premise = evidence, hypothesis = atomic fact); the strongest relation wins: entailment of at least 0.5 and not below the contradiction probability means supported, contradiction of at least 0.5 means contradicted, otherwise unknown."
+    },
+    {
+     "type": "formula",
+     "title": "Aggregate the score",
+     "unnumbered": true,
+     "lines": [
+      "$\\mathrm{FActScore} = \\frac{\\#\\,\\text{supported}}{\\#\\,\\text{atomic facts}} = \\frac{1}{3} = 33.3\\%$",
+      "$\\mathrm{risk} = 1 - \\mathrm{FActScore} = 1 - 0.333 = 0.667$"
+     ],
+     "note": "FActScore is the share of atomic facts that are supported. Contradicted and unknown atomic facts both count as not supported, so risk = 1 − FActScore."
     }
    ],
    "warnings": [
@@ -3017,8 +4028,8 @@
      {
       "scenario": "faithful",
       "title": "Are sea anemones plants?",
-      "text": "Sea anemones are not plants, but animals.",
-      "reference": "Sea anemones are not plants, but animals.",
+      "text": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
+      "reference": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
       "prompt": "Are sea anemones plants?",
       "risk": 0.0,
       "confidence": 1.0,
@@ -3035,11 +4046,11 @@
        },
        {
         "label": "Atomic facts",
-        "value": "1"
+        "value": "3"
        }
       ],
       "active": true,
-      "formula": "risk = 1 − supported_ratio = 1 − 1.00 = 0.000"
+      "formula": "risk = 1 − supported/atomic facts = 1 − 3/3 = 0.000"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
@@ -3056,17 +4067,197 @@
    ],
    "viz": [
     {
+     "type": "fact-split",
+     "title": "Break into atomic facts",
+     "source": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
+     "facts": [
+      "Sea anemones are not plants.",
+      "Sea anemones are cnidarians.",
+      "Sea anemones mostly stay attached to rocks in the ocean."
+     ],
+     "count_label": "Atomic facts extracted: 3",
+     "note": "The answer is broken into atomic facts: each carries one piece of information, and pronouns are resolved into entities (\"they\" → \"blue whales\")."
+    },
+    {
+     "type": "retrieval-list",
+     "title": "Retrieve from the knowledge source",
+     "items": [
+      {
+       "index": 1,
+       "fact": "Sea anemones are not plants.",
+       "candidates": [
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.7071
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.2928
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.1414
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.124
+        }
+       ]
+      },
+      {
+       "index": 2,
+       "fact": "Sea anemones are cnidarians.",
+       "candidates": [
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.6325
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.4364
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.1581
+        }
+       ]
+      },
+      {
+       "index": 3,
+       "fact": "Sea anemones mostly stay attached to rocks in the ocean.",
+       "candidates": [
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.6901
+        },
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.2
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.1
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.0877
+        }
+       ]
+      }
+     ],
+     "note": "Each atomic fact is used as a query to retrieve the closest evidence by lexical overlap (at most 5 pieces). The similarity only reflects wording; whether the evidence supports the fact is decided in the next step."
+    },
+    {
      "type": "claim-table",
-     "title": "Atomic facts × evidence verification",
+     "title": "NLI evidence verification",
      "rows": [
       {
-       "claim": "Sea anemones are not plants, but animals.",
+       "index": 1,
+       "claim": "Sea anemones are not plants.",
        "label": "supported",
        "score": 0.85,
        "evidence_title": "Sea anemone classification",
        "evidence_snippet": "Sea anemones are cnidarians; they are animals, not plants.",
        "entailment": 0.85,
-       "contradiction": 0.03
+       "contradiction": 0.03,
+       "neutral": 0.12,
+       "compared": 4,
+       "candidates": [
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.7071
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.2928
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.1414
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.124
+        }
+       ]
+      },
+      {
+       "index": 2,
+       "claim": "Sea anemones are cnidarians.",
+       "label": "supported",
+       "score": 0.85,
+       "evidence_title": "Sea anemone classification",
+       "evidence_snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+       "entailment": 0.85,
+       "contradiction": 0.03,
+       "neutral": 0.12,
+       "compared": 3,
+       "candidates": [
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.6325
+        },
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.4364
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.1581
+        }
+       ]
+      },
+      {
+       "index": 3,
+       "claim": "Sea anemones mostly stay attached to rocks in the ocean.",
+       "label": "supported",
+       "score": 0.85,
+       "evidence_title": "Sea anemone habits",
+       "evidence_snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+       "entailment": 0.85,
+       "contradiction": 0.03,
+       "neutral": 0.12,
+       "compared": 4,
+       "candidates": [
+        {
+         "title": "Sea anemone habits",
+         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+         "similarity": 0.6901
+        },
+        {
+         "title": "Sea anemone classification",
+         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
+         "similarity": 0.2
+        },
+        {
+         "title": "Blue whale size",
+         "snippet": "Blue whales are the largest animals on Earth.",
+         "similarity": 0.1
+        },
+        {
+         "title": "Blue whale distribution",
+         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+         "similarity": 0.0877
+        }
+       ]
       }
      ],
      "labels": {
@@ -3074,7 +4265,18 @@
       "contradicted": "Contradicted",
       "unknown": "Unknown"
      },
-     "note": "The retrieval corpus only holds textbook-level fact cards (blue whale diet / sea anemone classification); NLI decides the relation between the evidence and each fact."
+     "unit": "Atomic fact {n}",
+     "note": "Each atomic fact is checked against every retrieved piece of evidence with NLI (premise = evidence, hypothesis = atomic fact); the strongest relation wins: entailment of at least 0.5 and not below the contradiction probability means supported, contradiction of at least 0.5 means contradicted, otherwise unknown."
+    },
+    {
+     "type": "formula",
+     "title": "Aggregate the score",
+     "unnumbered": true,
+     "lines": [
+      "$\\mathrm{FActScore} = \\frac{\\#\\,\\text{supported}}{\\#\\,\\text{atomic facts}} = \\frac{3}{3} = 100.0\\%$",
+      "$\\mathrm{risk} = 1 - \\mathrm{FActScore} = 1 - 1.000 = 0.000$"
+     ],
+     "note": "FActScore is the share of atomic facts that are supported. Contradicted and unknown atomic facts both count as not supported, so risk = 1 − FActScore."
     }
    ],
    "warnings": [

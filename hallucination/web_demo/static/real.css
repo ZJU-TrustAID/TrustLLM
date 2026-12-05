@@ -25,24 +25,20 @@
   padding: 14px 16px;
 }
 .rd-panel-title { margin: 0 0 10px; color: var(--deep-2); font-weight: 650; font-size: 14px; }
-/* 卡片编号（01–05，有输出结果时检测结果为 06）：标题行内的浅灰等宽数字 */
+/* 卡片编号（01–07）：标题行内的浅灰等宽数字 */
 .rd-panel-title .tab-no, .mode-tabs-label .tab-no { margin-right: 7px; font-size: 12px; }
 .rd-panel-chat { grid-column: 1; grid-row: 1 / 3; position: relative; padding: 0; }
 .rd-panel-side { grid-column: 2; grid-row: 1; }
-.rd-panel-params { grid-column: 2; grid-row: 2; }
-.rd-panel-samples { grid-column: 1 / -1; grid-row: 3; }
+/* 参数框给定最小高度：空态不再是一条细线，左侧问答框（跨这两行）也随之拉高 */
+.rd-panel-params { grid-column: 2; grid-row: 2; min-height: 170px; }
+.rd-panel-runlog { grid-column: 1 / -1; grid-row: 3; }
 .rd-panel-result { grid-column: 1 / -1; grid-row: 4; }
-/* 输出结果框隐藏时检测结果上移，避免空行产生双倍缝隙 */
-.tut-shell.no-samples .rd-panel-result { grid-row: 3; }
 /* 问答内容绝对定位出流：高度只由右侧「方法选择+参数设置」决定，不随消息数拉长 */
 .rd-chat-body { position: absolute; inset: 14px 16px; display: flex; flex-direction: column; min-height: 0; }
 .rd-panel-chat .rd-card { flex-shrink: 0; }
 .rd-panel-chat .rd-card:last-child { margin-bottom: 2px; }
 .rd-panel-params #rd-params > .rd-label:first-child { margin-top: 0; }
 .rd-msglist { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 2px; }
-.rd-samples-empty { color: var(--muted); font-size: 13.5px; text-align: center; padding: 26px 0; }
-.rd-samples-list { display: grid; gap: 6px; }
-.rd-samples-list .rd-note { margin: 0; }
 /* 回答气泡单选：圆圈在气泡左侧，点击整行切换检测目标 */
 .rd-msg-row { align-self: flex-start; display: flex; align-items: flex-start; gap: 9px; width: 100%; max-width: 88%; cursor: default; }
 .rd-msg-row .rd-msg.assistant { flex: 1 1 auto; max-width: none; }
@@ -134,14 +130,30 @@
 /* 参数设置：高度随内容自由伸缩；无参数方法在框内居中一行提示 */
 .rd-panel-params.rd-params-empty #rd-params { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; }
 .rd-panel-params.rd-params-empty #rd-params .rd-hint { margin: 0; text-align: center; }
-.rd-panel-params .rd-label { margin-top: 12px; }
-.rd-panel-params label.field { display: block; margin-bottom: 8px; font-size: 12.5px; color: #4a5852; }
+.rd-panel-params .rd-label { margin-top: 16px; }
+.rd-panel-params .field { display: block; margin-bottom: 12px; font-size: 12.5px; color: #4a5852; }
 /* 数值参数：标签居左、输入框定宽居右，不再占满整行（含抽样参数字段） */
-.rd-panel-params label.field-num { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.rd-panel-params label.field-num input { width: 140px; flex: 0 0 auto; margin-top: 0; text-align: right; }
+.rd-panel-params .field-num { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rd-panel-params .field-label { display: block; }
+.rd-panel-params .field-ctl { position: relative; display: block; margin-top: 3px; }
+/* 聊天区的「上下文」框复用同一套幽灵默认值：内边距沿用全局 textarea，定位与字号随之对齐 */
+#rd-context-card .field-ctl { position: relative; display: block; }
+#rd-context-card .field-ghost { position: absolute; top: 8px; left: 11px; right: 11px; color: #b9c3ba; line-height: inherit; white-space: pre-wrap; overflow: hidden; pointer-events: auto; user-select: text; -webkit-user-select: text; cursor: text; }
+#rd-context-card .field-ghost[hidden] { display: none; }
+#rd-context-card textarea::placeholder { color: #b9c3ba; opacity: 1; }
+.rd-panel-params .field-num .field-ctl { width: 140px; flex: 0 0 auto; margin-top: 0; }
+.rd-panel-params .field-num > input { width: 140px; flex: 0 0 auto; margin-top: 0; text-align: right; }
+.rd-panel-params .field-num > select { width: 140px; flex: 0 0 auto; margin-top: 0; }
+#rd-sampling #rd-btn-sample { margin: 4px 0 12px; }
 .rd-panel-params input, .rd-panel-params select, .rd-panel-params textarea { width: 100%; box-sizing: border-box; margin-top: 3px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+.rd-panel-params .field-ctl input, .rd-panel-params .field-ctl select, .rd-panel-params .field-ctl textarea { margin-top: 0; }
+.rd-panel-params .field-num .field-ctl input { text-align: right; }
 /* 默认值占位：更浅的灰，与已填数值明显区分（配套参数框底部的占位说明行） */
 .rd-panel-params input::placeholder, .rd-panel-params textarea::placeholder { color: #b9c3ba; opacity: 1; }
+/* 灰色默认值「幽灵文本」：与原生 placeholder 同色，但可拖选复制；点击不会写入值 */
+.rd-panel-params .field-ghost { position: absolute; top: 7px; left: 9px; right: 9px; color: #b9c3ba; font-size: 13px; line-height: 1.25; white-space: pre-wrap; overflow: hidden; pointer-events: auto; user-select: text; -webkit-user-select: text; cursor: text; }
+.rd-panel-params .field-ghost[hidden] { display: none; }
+.rd-panel-params .field-num .field-ghost { left: auto; text-align: right; }
 .rd-run { width: 100%; justify-content: center; margin-top: 10px; padding: 10px 0; font-size: 14px; }
 /* 论文/教材链接：置于所选方法所属小分类的末尾，缩进与卡片对齐，悬停显示论文全称 */
 .rd-paper-link { display: inline-block; margin: 6px 0 4px 4px; font-size: 12px; font-weight: 650; color: var(--green); text-decoration: none; }
@@ -149,6 +161,15 @@
 #rd-run-hint { margin-top: 8px; }
 /* 抽样区块与其后的方法参数之间保持间距 */
 #rd-sampling { margin-bottom: 10px; }
+/* 检测结论框（仿预设 compare card：数值 → 问题/回答 → 公式 → 指标） */
+.rd-verdict { margin-bottom: 0; }
+.rd-verdict .hl-block { margin: 0; }
+/* 三个数值沿用原来的 .rd-final / .big-num 样式，只是放进结论框内 */
+.rd-verdict .rd-final { margin: 2px 0 10px; gap: 26px; }
+.rd-verdict .hl-card-text b { color: var(--hl-soft); margin-right: 6px; }
+/* 实时结果的预设式可视化块（复用 preset.css 的 hl-* 组件） */
+.rd-result .rd-viz { display: grid; gap: 10px; margin-top: 26px; }
+.rd-viz .hl-block { margin: 0; }
 .rd-result { border: none; background: transparent; border-radius: 0; padding: 0; margin: 0; }
 .rd-result-empty { color: var(--muted); font-size: 13.5px; text-align: center; padding: 44px 0; }
 /* 同一条回答多方法结果的切换标签 */
@@ -175,7 +196,7 @@
 /* 大类折叠分组（同越狱攻击工具包的方法分组）：展开即切换大类，组内保留教材小分类；
    展开内容整体相对大类标题缩进，形成「大类 → 小分类 → 方法」的层次 */
 /* 大类间分隔线：不用相邻选择器(收起选中态会在两个 details 之间插入教材链接) */
-.rd-cat { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.rd-cat { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .rd-cat:first-of-type { margin-top: 0; padding-top: 0; border-top: none; }
 /* 标题两行：主行(大类名 / 选中收起时「大类 · 方法名」)+ 副行(小分类小字) */
 .rd-cat-label { display: grid; gap: 1px; min-width: 0; }
@@ -188,7 +209,7 @@
 /* 收起选中态：教材链接显示在高亮标题框与分割线之间 */
 .rd-paper-link.rd-paper-link-inline { display: block; margin: 10px 0 2px 10px; }
 .rd-cat > summary {
-  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 9px;
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 10px;
   list-style: none; border-radius: 6px; cursor: pointer;
   font-size: 13px; font-weight: 650; color: var(--deep-2);
 }
@@ -215,23 +236,25 @@
 .mode-tab:hover { border-color: var(--green); }
 .mode-tab:disabled { opacity: .55; cursor: not-allowed; }
 /* 语言切换按钮（样式由 lang.js 注入；此处只管它在模式条里的位置，始终靠右不换行） */
-.mode-tabs > .lang-toggle { flex: 0 0 auto; margin-left: 10px; }
+.mode-tabs > .lang-toggle { flex: 0 0 auto; margin-left: auto; }
 .mode-tab small { color: var(--muted); font-size: 10.5px; margin-left: 3px; }
 .mode-tab.active { color: #fff; background: var(--green); border-color: var(--green); font-weight: 650; }
 .mode-tab.active small { color: rgba(255, 255, 255, 0.78); }
-/* 「释放显存」：弱化为文字按钮，只在模型驻留时可用（mode.js 按 status 显隐） */
+/* 「释放显存」：模式条最右的弱化文字按钮，空闲释放开启时显示（mode.js 按 status 显隐与倒计时）。
+   靠右的一组 = 语言切换（独立启动才有）+ 释放按钮：谁排第一谁占住左侧空隙（has-lang 由 mode.js 标记），
+   按钮始终是最右的那个 */
+.mode-tabs > .mode-unload { flex: 0 0 auto; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mode-tabs.has-lang > .mode-unload { margin-left: 0; }
 .mode-unload { padding: 8px 12px; border: 1px dashed var(--line); background: transparent; color: var(--muted); border-radius: 8px; font-size: 12px; line-height: 1.3; cursor: pointer; transition: border-color 140ms ease, color 140ms ease; }
 .mode-unload:hover:not(:disabled) { border-color: var(--green); color: var(--deep-2); }
 .mode-unload:disabled { opacity: 0.45; cursor: not-allowed; }
-.mode-tabs > p { flex: 1 1 auto; margin: 0 0 0 auto; text-align: right; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
 /* 窄屏时各区域按 DOM 顺序纵向堆叠；问答框还原为随内容自增高的常规布局 */
 @media (max-width: 1080px) {
   .tut-shell { grid-template-columns: 1fr; }
-  .rd-panel-chat, .rd-panel-side, .rd-panel-params, .rd-panel-samples, .rd-panel-result { grid-column: auto; grid-row: auto; }
+  .rd-panel-chat, .rd-panel-side, .rd-panel-params, .rd-panel-runlog, .rd-panel-result { grid-column: auto; grid-row: auto; }
   .rd-panel-chat { position: static; padding: 14px 16px; }
   .rd-chat-body { position: static; inset: auto; }
   .rd-msglist { min-height: min(42vh, 380px); }
-  .mode-tabs > p { display: none; }
 }
 
 /* 更窄屏：标签缩小，状态小字隐藏，按钮可换行 */
@@ -245,44 +268,67 @@
 /* 浮动提示（原状态栏移除后的轻量替代） */
 .rd-toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--deep); color: #f0f4ee; padding: 8px 18px; border-radius: 8px; font-size: 13.5px; z-index: 99; box-shadow: 0 4px 14px rgba(0,0,0,0.18); }
 
-/* ITI probe 拟合：参数卡内的拟合小节（标题/分隔线/按钮）与「输出结果」卡内的日志行 */
+/* ITI probe 拟合：参数卡内的拟合小节（标题/分隔线/按钮） */
 .rd-fit-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
 .rd-fit-head b { font-size: 13.5px; }
 .rd-fit-head .rd-hint { margin: 0; }
 .rd-btn-fit { width: 100%; margin-top: 2px; }
 .rd-fit-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-size: 12px; }
 .rd-fit-divider::before, .rd-fit-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.rd-fitlog {
-  overflow: auto; background: var(--deep, #10201d); color: #dfe8e2;
-  border-radius: 8px; padding: 10px 12px; max-height: 340px;
-}
-.rd-fitlog-header {
-  position: sticky; top: -10px; z-index: 1;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: -10px -12px 10px; padding: 8px 12px; background: var(--deep, #10201d);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-.rd-fitlog-title { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 11px; letter-spacing: 1.4px; color: #93a89b; }
-.rd-fitlog-stop {
-  border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; color: #f2f6f3;
-  border-radius: 6px; padding: 3px 12px; font-size: 12px; cursor: pointer;
-}
-.rd-fitlog-stop:hover:not(:disabled) { border-color: #ef9a9a; color: #ffb4b4; }
-.rd-fitlog-stop:disabled { opacity: 0.45; cursor: not-allowed; }
-.rd-fitlog-lines { display: grid; gap: 3px; overflow: auto; max-height: 100%; }
-.rd-fitlog-line { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; color: #dfe8e2; }
 
-/* 运行状态条(检测结果面板):spinner + 正在运行文案 + 已耗时计时 */
-.rd-runstatus {
-  display: flex; align-items: center; gap: 12px;
-  margin: 10px 0 6px; padding: 12px 16px;
-  border: 1px solid var(--line); border-radius: 8px; background: #f8faf7;
+/* 运行日志（06 面板，同越狱攻击工具包的运行日志框）：默认收起的折叠栏，标题行 = 编号标题 + 状态 + 计时 + 停止按钮 + 箭头 */
+.rd-runlog { padding: 0; overflow: hidden; }
+.rd-runlog-summary { display: flex; align-items: center; gap: 10px; padding: 12px 16px; list-style: none; cursor: pointer; }
+.rd-runlog-summary::-webkit-details-marker { display: none; }
+/* 标题占满左侧余量：状态 / 计时 / 停止按钮 / 箭头始终靠右（收起且空闲时箭头也在最右侧） */
+.rd-runlog-summary .rd-panel-title { margin: 0 auto 0 0; }
+.rd-runlog-state { color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.rd-runlog-state.is-running { color: var(--green, #2f7d5b); }
+.rd-runlog-state.is-error { color: #a05a44; }
+.rd-runlog-elapsed { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rd-runlog-stop {
+  padding: 3px 11px; border: 1px solid #d9b3a7; border-radius: 5px; background: #fff;
+  color: #a05a44; font-size: 11.5px; font-weight: 650; line-height: 1.4; cursor: pointer;
 }
-.rd-spin {
-  flex: none; width: 14px; height: 14px; border-radius: 50%;
+.rd-runlog-stop:hover:not(:disabled) { border-color: #a05a44; background: #fdf4f1; }
+.rd-runlog-stop:disabled { opacity: 0.6; cursor: default; }
+.rd-runlog-chevron { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 1.8; transition: transform 0.15s; }
+.rd-runlog[open] > .rd-runlog-summary { border-bottom: 1px solid var(--line); }
+.rd-runlog[open] .rd-runlog-chevron { transform: rotate(180deg); }
+.rd-runlog-list {
+  list-style: none; margin: 0; padding: 8px 16px 12px; max-height: 260px; overflow-y: auto;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 11.5px; line-height: 1.7;
+}
+.rd-log-row { display: flex; align-items: baseline; gap: 8px; padding: 1px 0; animation: log-fade 0.25s ease; }
+@keyframes log-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rd-log-row { animation: none; } }
+.rd-log-time { flex: 0 0 48px; text-align: right; color: var(--faint, #9aa89f); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.rd-log-chip {
+  flex: none; min-width: 34px; padding: 0 6px; border-radius: 4px; text-align: center;
+  font-size: 9.5px; line-height: 16px; background: #eef2ee; color: #53635a;
+}
+.rd-log-chip.rd-log-model, .rd-log-chip.rd-log-aux, .rd-log-chip.rd-log-judge, .rd-log-chip.rd-log-submit { background: #e4ecf5; color: #376aa0; }
+.rd-log-chip.rd-log-sample, .rd-log-chip.rd-log-generate, .rd-log-chip.rd-log-mitigate, .rd-log-chip.rd-log-fit { background: #e9e2f0; color: #5c468e; }
+.rd-log-chip.rd-log-detect { background: #f0ece2; color: #8a6d33; }
+.rd-log-chip.rd-log-done { background: #d9efdf; color: #23664a; }
+.rd-log-chip.rd-log-error, .rd-log-chip.rd-log-stop { background: #f5e3dd; color: #a05a44; }
+.rd-log-msg { color: #41524a; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-log-live .rd-log-msg { color: var(--muted); }
+.rd-log-live .rd-log-msg::before {
+  content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%;
+  border: 2px solid #cfe3d6; border-top-color: var(--green); vertical-align: -1px;
+  animation: rd-spin 0.9s linear infinite;
+}
+
+@keyframes rd-spin { to { transform: rotate(360deg); } }
+/* 运行阶段提示（「正在加载模型…」「正在下载模型…」）：结果出来前的一行灰字 + 小转圈 */
+.rd-phase { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px; }
+.rd-phase::before {
+  flex: none; content: ""; width: 11px; height: 11px; border-radius: 50%;
   border: 2px solid #cfe3d6; border-top-color: var(--green);
   animation: rd-spin 0.9s linear infinite;
 }
-@keyframes rd-spin { to { transform: rotate(360deg); } }
-.rd-runstatus-text { color: #33403a; font-size: 13px; font-weight: 600; }
-.rd-runstatus-elapsed { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* 参数面板里的模型来源控件（复用环境卡片的 ec-* 样式）：单选按钮不受面板通栏输入框规则影响 */
+.rd-panel-params .ec-radio input { width: auto; margin: 0; padding: 0; }
+.rd-panel-params .ec-field { margin: 0; }
+.rd-panel-params .ec-field input, .rd-panel-params .ec-combo input { width: 100%; margin: 0; }

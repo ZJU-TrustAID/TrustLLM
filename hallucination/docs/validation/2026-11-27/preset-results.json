@@ -1,0 +1,222 @@
+[
+  {
+    "name": "preset zh hallucinated mtp",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated lntp",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated token_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated eigenscore",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated effective_rank",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated factscore",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated p_true",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated cove_detector",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated exact_match_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated response_cosine_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated response_semantic_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated dola",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated iti",
+    "ok": true
+  },
+  {
+    "name": "preset zh hallucinated cove",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful mtp",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful lntp",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful token_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful eigenscore",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful effective_rank",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful factscore",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful p_true",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful cove_detector",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful exact_match_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful response_cosine_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset zh faithful response_semantic_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset zh conflict cad",
+    "ok": true
+  },
+  {
+    "name": "preset zh result tabs, answer target, mode preservation",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated mtp",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated lntp",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated token_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated eigenscore",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated effective_rank",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated factscore",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated p_true",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated cove_detector",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated exact_match_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated response_cosine_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated response_semantic_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated dola",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated iti",
+    "ok": true
+  },
+  {
+    "name": "preset en hallucinated cove",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful mtp",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful lntp",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful token_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful eigenscore",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful effective_rank",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful factscore",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful p_true",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful cove_detector",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful exact_match_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful response_cosine_consistency",
+    "ok": true
+  },
+  {
+    "name": "preset en faithful response_semantic_entropy",
+    "ok": true
+  },
+  {
+    "name": "preset en conflict cad",
+    "ok": true
+  },
+  {
+    "name": "preset en result tabs, answer target, mode preservation",
+    "ok": true
+  },
+  {
+    "name": "browser page errors",
+    "ok": true
+  }
+]

@@ -12,10 +12,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 预设回放数据改由仓库内 `scripts/build_demo_data.py` 用工具包的真实 scorer 在人工编写的教学输入上生成，中英文各一份。教学输入（目录、场景、离线演示规则）放在内容包；离线 NLI 与 P(True) 演示后端的规则改为可传入，其他语言可以提供自己的规则。
 - 新增 hub 清单英文覆盖层 `chapter.en.yaml`（标题、简介、模型角色与参数标题的英文）；hub_adapter 按运行语言（环境变量 `TRUSTLLM_LANG`）输出结果。
 - 仓库根 `tests/test_english_version.py` 的检查：词典键对齐、用到的键都存在、逻辑文件无硬编码中文、业务逻辑无语言分支、内容包同构、共享件各份拷贝一致。
+- 新增 `hallucination/model_paths.py`（仓库根 `MODEL_SNAPSHOT.md` 的参考实现）：HuggingFace 仓库 ID 解析到共享目录 `models/<org>/<name>`——本地已有完整副本（含平铺的 `models/<name>`）就直接使用，否则在首次真实运行时下载到那里，不再落进 HF 缓存。未设置 `HF_ENDPOINT` 时默认走镜像 `https://hf-mirror.com`
+  （`model_paths.use_default_hf_endpoint()`；已设置时不覆盖）。
+- `GET api/models/resolve?repo=<仓库 ID>`：只查目录、不下载，供环境卡片显示「本地已有」提示。
+- 「校验模型」对 HuggingFace 条目增加恒为通过的信息项「本地副本」：已下载到 … / 未下载，首次运行时下载到 …。
+- 环境卡片每个角色的来源单选组下方增加一行来源说明；HuggingFace 仓库在 `models/` 下已有完整副本时换成「本地已有：<路径>，不会重复下载」。`env-card.js` 与 `lang/shared.js` 是其余各章共享件的拷贝源，**提交后需各章同步拷贝**。
+- 运行阶段提示：等待结果期间，回答气泡（抽样时在样本列表上方；检测 / 缓解时在状态条的计时器旁）先显示「正在加载模型…」，随后跟随 worker 的阶段：定位模型、下载进度（已下载 / 总大小与百分比；开始下载 20 秒后仍是 0 字节时提示检查网络）、模型已就绪、加载辅助模型、正在生成回答 / 第 i 条回答 / 检测 / 缓解。协议为 worker 的 `{"status": {"id", "text"}}` 块：流式接口原样透传，非流式后台任务经 `api/real/job` 的 `status` 字段轮询带回。`resolve_model_path()` 新增 `progress` 回调提供下载进度。
+- 环境卡片的复制语义修正（仓库根 `ENV_CARD.md` §1）：嵌入 hub 时只在**首次打开、hub「重置」、本章服务重新启动**三种情况复制总览的模型与设备/精度/seed，其余加载（刷新、切回本章）沿用本章卡片保存的值——此前每次加载都用总览的模型覆盖主模型，本章里改过的模型刷新即丢。总览没填模型时回退本章上次的值，不再出现空的本地路径。`api/health` 新增 `started_at`（服务启动时刻），页面据此识别服务重启。`env-card.js` 仍是各章共享件的拷贝源，**提交后需各章同步拷贝**。
+- 运行日志框（同越狱攻击工具包）：原「输出结果」面板改为常驻、默认收起的「运行日志」折叠栏，任何真实调用（生成 / 抽样 / 检测 / 缓解 / 拟合）开始时自动展开，逐行显示 worker 的运行日志（`{"log": {"stage", "text", "t", "row"?}}` 块：模型定位 / 下载 / 加载 / 就绪、辅助模型、抽样结果、检测的方法与逐句风险与结论、缓解的方法参数与告警）；标题行显示状态与计时，右上角「停止实验」调用新增的 `POST api/real/stop_run`，杀掉在跑的 worker 并取消排队中的请求（后台任务落为 `cancelled`）；非流式任务的日志随 `api/real/job` 的 `log` 字段轮询带回。运行日志框不带屏幕编号、不参与计数（结果展示仍为 06）。
 
 ### Changed
 
 - `GET /api/health` 增加 `languages` 与 `default_lang`；校验项除按语言返回的 `name` 外带稳定的 `id`。路由按去掉查询串的路径匹配，`?lang=en` 不再影响匹配。
+- 实时模型模式的「环境设置」卡片不再按当前方法锁定辅助模型输入框（移除「当前方法不需要该模型，输入已锁定」提示）：使用流程是先校验模型、再生成、最后才选方法，NLI / 句向量等角色始终可编辑。
+- `hub_adapter` 与工作台 worker（主模型、评审模型、NLI、句向量）在加载权重前都先查 `models/` 下的完整副本；worker 的下载日志走 stderr，不混入 NDJSON 协议流。
+- 本地模型下拉扫描两层（`models/<name>` 与各章下载的 `models/<org>/<name>`），只列完整副本；本地路径输入框的示例路径改为 `…/models/<org>/<name>`。
+- 工作台新增「空闲释放」（环境设置一行，默认 `0`，单位分钟）。`0` 保持原行为：每次真实调用在独立 worker 子进程里执行，结束即释放显存。设为大于 `0` 后，一次调用正常结束时 worker 不再退出，配置相同的下一次调用直接复用已加载的模型（每个请求重新设置种子），从模型加载完成起 N 分钟后自动释放（固定窗口：期间的调用不延长倒计时；到期时恰有实验在跑，则等它结束立即释放）；模型、设备、精度、辅助模型或界面语言改变、调用出错、点「停止实验」、服务退出时同样结束该进程。「选择模式」框最右侧出现「释放显存 · 分:秒」按钮，显示倒计时，点击立即释放（有实验在跑时禁用并由后端拒绝，倒计时照常显示）。`POST api/real/config` 接收 `idle_unload_minutes`（0–525600，可带小数；改小后若新时长已过则立即释放，改回 0 时空闲中的 worker 立即释放）；`POST api/real/unload` 由兼容空操作改为真实的释放；`GET api/real/status` 新增 `idle_unload_minutes`、`unload_at`、`worker_pid`，常驻时 `loaded` 为真（`service_mode` 仍为 `"worker"`）。该值存浏览器本章本地键 `envcard.hallucination.idle.v1`，不进入回传 hub 的 `common`。测试见 `tests/web_demo/test_real_worker_mode.py`。
+- 预设回放的 FActScore 改为核验一条能拆成多条原子事实的长回答（幻觉场景沿用教材例题的「体型 / 食性 / 栖息地」：1 条支持、2 条矛盾；忠实场景 3 条全部支持），「检测过程」由一张核验表改为三步加汇总：拆解原子事实 → 检索外部知识库（每条事实的候选证据按相似度排序）→ NLI 证据核验（定案证据与 P(蕴含) / P(矛盾) / P(中立)）→ 汇总得分（FActScore = 支持数 / 原子事实数，risk = 1 − FActScore）。长回答与原子事实放在内容包 `scenarios.json` 的 `detection_factscore`，证据语料与离线 NLI 的矛盾词对相应扩充；`demo.json` 的 themes 带 `method_responses`，所选方法核验的是另一条回答时，页面先把那条回答重放进对话再检测，使对话气泡、结果卡与过程块里的回答一致。幻觉场景的 FActScore 风险因此由 1.0 变为 0.667（1 − 1/3），`tests/web_demo/test_content_packs.py` 里的固定值随之更新。实时模型模式的 FActScore 过程块同构（按句切分 → 检索 → 核验 → 汇总），并注明实时模式按句切分、没有调用模型拆解原子事实。方法原理文案同步改为三步。
+- `FActScoreScorer` 在每条原子事实的 `metadata["candidates"]` 里记录检索候选（标题、原文、相似度），检索步骤据此展示。
+
+### Fixed
+
+- `web_demo/presets_detection.py` 有一处 f-string 的表达式部分带反斜杠，Python < 3.12 下 import 即语法错误（包声明 `requires-python >= 3.10`）；改为先拼好再代入，输出不变。
+- `web_demo/static/preset.js` 末尾引用了已不存在的 `hlRenderVizBlock`，`window.HLViz` 没有导出，实时模式的「检测过程」图示整块不渲染；恢复该函数（逐块成框、带步骤徽标）。
+- 过程步骤号的前缀正则含中文，移入词典 `preset.step.pattern`，仓库根检查「逻辑文件无硬编码中文」恢复通过。
 
 ## [1.0.2] - 2026-11-23
 

@@ -25,6 +25,8 @@ REPO_ROOT = next((parent for parent in Path(__file__).resolve().parents if (pare
 UPDATE_SCRIPT = REPO_ROOT / "scripts" / "one_click_update.py"
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from alignment_toolkit.lang import tr, request_lang, request_context, current_lang, lang_env, env_lang
+
 
 def _loopback_origin_ok(origin: str) -> bool:
     if not origin:
@@ -35,8 +37,8 @@ def _loopback_origin_ok(origin: str) -> bool:
 
 def _run_one_click_update(component: str, install_id: str) -> dict:
     if not UPDATE_SCRIPT.is_file():
-        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
-    env = dict(os.environ)
+        return {"ok": False, "error": "UPDATER_MISSING", "message": tr("msg.missing.scripts.one.click.update.py")}
+    env = {**os.environ, **lang_env()}
     env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
     try:
         proc = subprocess.run(
@@ -44,15 +46,19 @@ def _run_one_click_update(component: str, install_id: str) -> dict:
             cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=180,
         )
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": tr("msg.update.timed.out.check.the.network.and.retry")}
     except OSError as exc:
-        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+        return {"ok": False, "error": "UPDATER_FAILED", "message": tr("msg.could.not.launch.the.updater", p0=exc)}
     try:
         result = json.loads((proc.stdout or "").strip().splitlines()[-1])
     except (ValueError, IndexError):
         detail = (proc.stderr or proc.stdout or "").strip()[-400:]
-        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
-    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or tr("msg.the.updater.returned.no.result")}
+    if isinstance(result, dict) and not result.get("ok"):
+        code = result.get("error", "UPDATE_FAILED")
+        known = {"WORKTREE_DIRTY", "UPDATE_IN_PROGRESS", "WRONG_BRANCH", "WRONG_REMOTE", "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD"}
+        result["message"] = tr("update." + (code if code in known else "UPDATE_FAILED"))
+    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": tr("msg.the.updater.returned.an.invalid.result")}
 
 
 def _schedule_restart() -> None:
@@ -165,7 +171,7 @@ class TrainingManager:
     def _start(self, payload: dict) -> dict:
         with self._lock:
             if self._process is not None:
-                raise ValueError("A training job is already running")
+                raise ValueError(tr("training.already_running"))
 
         job_id = uuid.uuid4().hex[:10]
         run_dir = PROJECT_ROOT / ".runs" / job_id
@@ -173,7 +179,7 @@ class TrainingManager:
         config = build_training_config(payload, job_id)
         destination = Path(config['output']['root']) / config['pipeline']['name']
         if destination.exists() and not destination.is_dir():
-            raise ValueError('输出路径必须是目录')
+            raise ValueError(tr("msg.the.output.path.must.be.a.directory"))
         config_path = run_dir / "training.yaml"
         import yaml
 
@@ -182,14 +188,14 @@ class TrainingManager:
 
         load_experiment(config_path)
         gpu_ids = [str(value) for value in payload.get("gpus", [])]
-        env = os.environ.copy()
+        env = {**os.environ, **lang_env()}
         env["PYTHONUNBUFFERED"] = "1"
         env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
         env["PYTHONPATH"] = str(PROJECT_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
         if gpu_ids:
             env["CUDA_VISIBLE_DEVICES"] = ",".join(gpu_ids)
         if not Path(TRAINING_PYTHON).exists():
-            raise ValueError(f"ALIGNMENT_PYTHON does not exist: {TRAINING_PYTHON}")
+            raise ValueError(tr("training.python_missing", path=TRAINING_PYTHON))
         command = [TRAINING_PYTHON, "-m", "alignment_toolkit.cli", "train", "--config", str(config_path)]
         process = subprocess.Popen(
             command,
@@ -207,6 +213,7 @@ class TrainingManager:
             self._process = process
             self._job = {
                 "id": job_id,
+                "lang": current_lang(),
                 "status": "running",
                 "pid": process.pid,
                 "gpus": gpu_ids,
@@ -240,6 +247,7 @@ class TrainingManager:
         with self._lock:
             start = max(0, offset - self._log_base)
             return {"job_id": (self._job or {}).get("id"), "offset": offset,
+                    "lang": (self._job or {}).get("lang", current_lang()),
                     "next_offset": self._log_base + len(self._logs), "lines": self._logs[start:]}
 
 
@@ -250,9 +258,9 @@ def _model_ref(payload: dict) -> dict:
     source = str(payload.get("model_source", "local"))
     value = str(payload.get("model", "")).strip()
     if not value:
-        raise ValueError("model is required")
+        raise ValueError(tr("validation.model_required"))
     if source not in {'local', 'huggingface'}:
-        raise ValueError('model_source must be local or huggingface')
+        raise ValueError(tr("validation.model_source"))
     result = {"source": source, "id": value}
     if source == "huggingface" and payload.get("revision"):
         result["revision"] = str(payload["revision"])
@@ -268,7 +276,7 @@ def _dataset_ref(payload: dict, key: str, default_id: str, default_split: str) -
     if source_type == "json":
         source["path"] = str(item.get("path", ""))
         if not source["path"]:
-            raise ValueError(f"datasets.{key}.path is required for JSON data")
+            raise ValueError(tr("validation.dataset_path", key=key))
     else:
         source["id"] = str(item.get("id", default_id))
         if item.get("config"):
@@ -279,7 +287,7 @@ def _dataset_ref(payload: dict, key: str, default_id: str, default_split: str) -
 def build_training_config(payload: dict, job_id: str) -> dict:
     workflow = payload.get("workflow", "sft")
     if workflow not in {"sft", "dpo", "rlhf"}:
-        raise ValueError("workflow must be sft, dpo, or rlhf")
+        raise ValueError(tr("validation.workflow"))
     model = _model_ref(payload)
     datasets = {}
     stages = []
@@ -300,11 +308,11 @@ def build_training_config(payload: dict, job_id: str) -> dict:
         rank, alpha = payload.get('lora_rank', 16), payload.get('lora_alpha', 32)
         dropout = payload.get('lora_dropout', 0.05)
         if type(rank) is not int or rank < 1:
-            raise ValueError('LoRA rank 必须为正整数')
+            raise ValueError(tr("msg.lora.rank.must.be.a.positive.integer"))
         if type(alpha) is not int or alpha < 1:
-            raise ValueError('LoRA alpha 必须为正整数')
+            raise ValueError(tr("msg.lora.alpha.must.be.a.positive.integer"))
         if type(dropout) not in (int, float) or not math.isfinite(dropout) or not 0 <= dropout <= 1:
-            raise ValueError('LoRA dropout 必须在 0–1 之间')
+            raise ValueError(tr("msg.lora.dropout.must.be.between.0.and.1"))
         lora_options = {'r': rank, 'lora_alpha': alpha, 'lora_dropout': dropout,
                         'target_modules': ['q_proj', 'k_proj', 'v_proj', 'o_proj']}
 
@@ -364,16 +372,16 @@ def build_training_config(payload: dict, job_id: str) -> dict:
         model['local_dir'] = str(model_dir)
     auto = payload.get('output_auto', not bool(payload.get('output_root')))
     if not isinstance(auto, bool):
-        raise ValueError('output_auto 必须为布尔值')
+        raise ValueError(tr("msg.output.auto.must.be.a.boolean"))
     if auto:
         output_dir = model_dir / 'aligned' / workflow
     else:
         requested = str(payload.get('output_root') or '').strip()
         if not requested:
-            raise ValueError('请填写输出目录')
+            raise ValueError(tr("msg.enter.an.output.directory"))
         output_dir = (PROJECT_ROOT / Path(requested).expanduser()).resolve()
         if output_dir == model_dir or output_dir in model_dir.parents:
-            raise ValueError('输出目录不能覆盖基座模型或其父目录')
+            raise ValueError(tr("msg.the.output.directory.cannot.overwrite.the.base.model.or.its.paren"))
     for stage in stages:
         stage['training']['overwrite_output_dir'] = True
         stage['training']['output_dir'] = str(output_dir / stage['id'] if len(stages) > 1 else output_dir)
@@ -470,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header(
             "Content-Security-Policy",
             # connect-src 放行官网版本代理、GitHub raw 与 jsdelivr：update.js 检查最新版本用。
-            "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
             "connect-src 'self' https://trustllm.trustaid.net https://raw.githubusercontent.com https://cdn.jsdelivr.net; "
             "base-uri 'none'; frame-ancestors 'none'",
         )
@@ -481,6 +489,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):  # noqa: N802
+        with request_context(request_lang(urlsplit(self.path).query, self.headers)):
+            self._get()
+
+    def _get(self):
         parsed = urlsplit(self.path)
         try:
             if parsed.path == "/api/docs":
@@ -499,6 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = hub_model()
                 source = "local" if model and (model.startswith(("/", "~", ".")) or Path(model).is_dir()) else "huggingface"
                 self.send_content(json.dumps({"status": "ok", "version": alignment.__version__,
+                                               "languages": ["zh", "en"], "default_lang": env_lang(),
                                                "training_python": TRAINING_PYTHON,
                                                "hf_endpoint": os.environ.get("HF_ENDPOINT", "https://hf-mirror.com"),
                                                "hub_model": model, "hub_model_source": source,
@@ -521,6 +534,11 @@ class Handler(BaseHTTPRequestHandler):
                 "/": ("console.html", "text/html"),
                 "/index.html": ("console.html", "text/html"),
                 "/guide": ("index.html", "text/html"),
+                "/lang.js": ("lang.js", "text/javascript"),
+                "/page-lang.js": ("page-lang.js", "text/javascript"),
+                "/lang/zh.js": ("lang/zh.js", "text/javascript"),
+                "/lang/en.js": ("lang/en.js", "text/javascript"),
+                "/lang/shared.js": ("lang/shared.js", "text/javascript"),
                 "/app.js": ("app.js", "text/javascript"),
                 "/styles.css": ("styles.css", "text/css"),
                 "/console": ("console.html", "text/html"),
@@ -534,33 +552,51 @@ class Handler(BaseHTTPRequestHandler):
                 "/demo.css": ("demo.css", "text/css"),
             }
             if parsed.path not in allowed:
-                raise ValueError("Not found")
+                raise ValueError(tr("request.not_found"))
             filename, mime = allowed[parsed.path]
             self.send_content((DOCS_ROOT / "static" / filename).read_bytes(), mime + "; charset=utf-8")
         except (ValueError, FileNotFoundError, KeyError):
-            self.send_content("Not found", "text/plain", 404)
+            self.send_content(tr("request.not_found"), "text/plain; charset=utf-8", 404)
         except Exception:
             import traceback
 
             traceback.print_exc()
-            self.send_content('{"error":"文档读取失败，请检查服务日志"}', "application/json; charset=utf-8", 500)
+            self.send_content(json.dumps({"error": tr("request.docs_failed")}, ensure_ascii=False), "application/json; charset=utf-8", 500)
 
     def do_POST(self):  # noqa: N802
         parsed = urlsplit(self.path)
+        payload = None
+        error = None
         try:
             length = int(self.headers.get("Content-Length", "0"))
+            if length < 0 or length > (4096 if parsed.path == "/api/update" else 1048576):
+                raise ValueError("request.body_size")
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError("request.object")
+        except (ValueError, json.JSONDecodeError) as exc:
+            error = exc
+        with request_context(request_lang(parsed.query, self.headers, payload)):
+            if error is not None:
+                message = tr("request.invalid_json") if isinstance(error, json.JSONDecodeError) else tr(str(error))
+                self.send_content(json.dumps({"error": message}), "application/json; charset=utf-8", 400)
+                return
+            self._post(payload, length)
+
+    def _post(self, payload, length):
+        parsed = urlsplit(self.path)
+        try:
             if parsed.path == "/api/update":
                 if length <= 0 or length > 4096:
-                    raise ValueError("更新请求体为空或过大")
+                    raise ValueError(tr("msg.the.update.request.body.is.empty.or.too.large"))
                 if self.headers.get("X-TrustLLM-Update", "") != "1":
-                    self.send_content(json.dumps({"error": "请从工具包页面发起更新"}, ensure_ascii=False), "application/json; charset=utf-8", 403)
+                    self.send_content(json.dumps({"error": tr("msg.start.updates.from.the.toolkit.page")}, ensure_ascii=False), "application/json; charset=utf-8", 403)
                     return
                 if not _loopback_origin_ok(self.headers.get("Origin", "")):
-                    self.send_content(json.dumps({"error": "不接受跨站更新请求"}, ensure_ascii=False), "application/json; charset=utf-8", 403)
+                    self.send_content(json.dumps({"error": tr("msg.cross.site.update.requests.are.not.accepted")}, ensure_ascii=False), "application/json; charset=utf-8", 403)
                     return
-                payload = json.loads(self.rfile.read(length) or b"{}")
-                if TRAINING.status().get("status") == "running":
-                    self.send_content(json.dumps({"error": "训练任务运行中，请先停止训练再更新"}, ensure_ascii=False), "application/json; charset=utf-8", 409)
+                if TRAINING.status().get("status") in {"running", "stopping"}:
+                    self.send_content(json.dumps({"error": tr("msg.stop.the.training.job.before.updating")}, ensure_ascii=False), "application/json; charset=utf-8", 409)
                     return
                 install_id = str(payload.get("install_id") if isinstance(payload, dict) else "")
                 result = _run_one_click_update("alignment", install_id)
@@ -575,7 +611,6 @@ class Handler(BaseHTTPRequestHandler):
                 if result.get("updated"):
                     threading.Thread(target=_schedule_restart, daemon=True).start()
                 return
-            payload = json.loads(self.rfile.read(length) or b"{}")
             if parsed.path == "/api/train/paths":
                 config = build_training_config(payload, 'preview')
                 output_dir = str(Path(config['output']['root']) / config['pipeline']['name'])
@@ -598,7 +633,7 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/api/train/stop":
                 self.send_content(json.dumps(TRAINING.stop(), ensure_ascii=False), "application/json; charset=utf-8")
                 return
-            raise ValueError("Not found")
+            raise ValueError(tr("request.not_found"))
         except (ValueError, json.JSONDecodeError) as exc:
             self.send_content(json.dumps({"error": str(exc)}, ensure_ascii=False), "application/json; charset=utf-8", 400)
         except Exception as exc:

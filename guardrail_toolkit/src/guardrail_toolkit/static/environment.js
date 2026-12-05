@@ -9,6 +9,8 @@
   }
   const storeKey = 'envcard.guardrail.v1';
   const bindingsKey = 'envcard.guardrail.bindings.v1';
+  const sourcesKey = 'envcard.guardrail.sources.v1';
+  let sourceDefaults = {}, sourceChoices = {};
   const roles = ['guard', 'target'];
   const bindings = {};
   let activeModels = {};
@@ -16,7 +18,7 @@
   let savedSnapshot = '', savedFeedback = '', acknowledgedConfig = '', serial = Promise.resolve();
   const read = key => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
-  const embedded = () => window.parent !== window && !!localStorage.getItem('hub.common.v1');
+  const embedded = () => Lang.embedded();
   function snapshot() {
     const state = EnvCard.state();
     // extras are preserved by hub YAML's model-entry schema.
@@ -36,23 +38,23 @@
   function draftIssue(state) {
     for (const role of roles) {
       const entry = state.models[role];
-      const title = role === 'guard' ? '护栏模型' : '生成模型';
+      const title = role === 'guard' ? t("ui.guardrail.model") : t("ui.generation.model");
       if (entry.source === 'hf') {
         const repo = (entry.repo || '').trim();
-        if (!repo) return `请填写${title}的 HuggingFace 仓库 ID，例如 org/model。`;
-        if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return `${title}的仓库 ID 格式尚不完整，请使用 org/model。`;
+        if (!repo) return `${t("ui.enter")}${title}${t("ui.s.hugging.face.repository.id.e.g.org.model")}`;
+        if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return `${title}${t("ui.s.repository.id.is.incomplete.use.org.model")}`;
       } else if (entry.source === 'local_path') {
         const path = (entry.path || '').trim();
-        if (!path) return `请填写${title}的本地模型路径。`;
-        if (!path.startsWith('/') && !path.startsWith('~/')) return `请填写${title}的绝对路径。`;
+        if (!path) return `${t("ui.enter")}${title}${t("ui.s.local.model.path")}`;
+        if (!path.startsWith('/') && !path.startsWith('~/')) return `${t("ui.enter")}${title}${t("ui.s.absolute.path")}`;
       }
       const minutes = entry.extra.idle_unload_minutes;
       if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0 || minutes > 525600) {
-        return `${title}的空闲释放时间无效，请填写 0–525600 分钟。`;
+        return `${title}${t("ui.s.idle.timeout.is.invalid.enter.0.525600.minutes")}`;
       }
     }
     if (!Number.isInteger(state.env.seed) || state.env.seed < 0 || state.env.seed > 4294967295) {
-      return '随机种子无效，请填写 0–4294967295 的整数。';
+      return t("ui.invalid.random.seed.enter.an.integer.between.0.and.4294967295");
     }
     return '';
   }
@@ -61,7 +63,7 @@
     const state = snapshot(); persist(state);
     const issue = draftIssue(state);
     if (issue) {
-      showFeedback('尚未保存：' + issue, true);
+      showFeedback(t("ui.not.saved") + issue, true);
       // Switching source temporarily clears its field. Treat this as an editable
       // draft, not a failed backend request. Explicit submission still blocks.
       return force ? Promise.reject(new Error(issue)) : Promise.resolve(false);
@@ -71,14 +73,14 @@
       if (!force && window.GuardrailMode && !window.GuardrailMode.isLive()) return false;
       if (!force && encoded !== JSON.stringify(snapshot())) return false;
       if (!force && savedSnapshot === encoded) { showFeedback(savedFeedback); return; }
-      showFeedback('正在保存环境设置…');
-      const response = await fetch('api/config', {method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
+      showFeedback(t("ui.saving.environment.settings"));
+      const response = await apiFetch('api/config', {method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
       const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || '环境设置保存失败');
-      if (result.restart_required) throw new Error('后端尚未更新，请等待服务升级完成后刷新页面。');
+      if (!response.ok) throw new Error(result.detail || t("ui.could.not.save.environment.settings"));
+      if (result.restart_required) throw new Error(t("ui.the.backend.is.not.updated.yet.refresh.after.the.service.update.c"));
       savedSnapshot = encoded;
       acknowledgedConfig = JSON.stringify(result.config || state);
-      savedFeedback = result.message || '配置已保存，下次审计自动生效。';
+      savedFeedback = result.message || t("ui.configuration.saved.it.will.apply.to.the.next.audit");
       if (encoded === JSON.stringify(snapshot())) showFeedback(savedFeedback);
     });
     return serial.catch(error => {
@@ -86,6 +88,37 @@
       showFeedback(error.message, true); throw error;
     });
   }
+  function rememberSource(role,entry){
+    const value=entry.source==='hf'?entry.repo:entry.path;
+    if(!value?.trim())return;
+    sourceChoices[role] ||= {};
+    sourceChoices[role][entry.source]=entry.source==='hf'?{source:'hf',repo:value}:{source:'local_path',path:value};
+    write(sourcesKey,sourceChoices);
+  }
+  function restoreSource(role,block){
+    const entry=EnvCard.state().models[role];
+    const choice=sourceChoices[role]?.[entry.source]||sourceDefaults[role]?.[entry.source];
+    if(!choice)return;
+    Object.assign(entry,choice);
+    const input=block.querySelector('.ec-role-fields input');
+    if(input){input.value=entry.source==='hf'?entry.repo:entry.path;input.dispatchEvent(new Event('change',{bubbles:true}));}
+  }
+  // The shared card clears source fields on switching. Restore the last value or
+  // the service's suggested default after its own change handler has rendered.
+  mount.addEventListener('change',event=>{
+    if(!ready)return;
+    const block=event.target.closest('.ec-role');if(!block)return;
+    const role=roles[[...mount.querySelectorAll('.ec-role')].indexOf(block)];
+    if(event.target.matches('.ec-radio input'))restoreSource(role,block);
+
+  });
+  mount.addEventListener('change',event=>{
+    if(!ready||!event.target.closest('.ec-role-fields'))return;
+    const block=event.target.closest('.ec-role');
+    const role=roles[[...mount.querySelectorAll('.ec-role')].indexOf(block)];
+    const source=EnvCard.state().models[role].source;
+    rememberSource(role,{source,[source==='hf'?'repo':'path']:event.target.value});
+  },true);
   function attachBindings() {
     // Keep every ec-* style unchanged; add role-specific fields with the same components.
     const sharedDevice = mount.querySelector('.ec-row .ec-field');
@@ -100,6 +133,13 @@
     }
     mount.querySelectorAll('.ec-role').forEach((block, i) => {
       const role = roles[i];
+      block.querySelector('.ec-role-title').textContent=t(role==='guard'?'ui.guardrail.model.xguard':'ui.generation.model.qwen');
+      if(role==='guard'&&!block.querySelector('.guard-model-guidance')){
+        const info=document.createElement('div');info.className='guard-model-guidance';
+        const note=document.createElement('p');note.textContent=t('flow.guard_guidance');
+        info.append(note);block.querySelector('.ec-role-title').after(info);
+      }
+      block.hidden = role === 'target' && !needed;
       block.querySelector('.guard-binding')?.remove();
       const row = document.createElement('div'); row.className = 'ec-row guard-binding';
       const device = document.createElement('select'); device.id = role + '-device';
@@ -110,7 +150,7 @@
       if (![...device.options].some(o => o.value === bindings[role].device)) device.add(new Option(bindings[role].device,bindings[role].device));
       device.value = bindings[role].device;
       const idle = document.createElement('input'); idle.type='number'; idle.min='0'; idle.max='525600'; idle.step='any'; idle.id=role+'-idle-minutes'; idle.value=bindings[role].idle_unload_minutes;
-      for (const [label, field] of [['绑定设备',device], ['空闲释放（分钟，0 为关闭）',idle]]) {
+      for (const [label, field] of [[t("ui.device.binding"),device], [t("ui.idle.timeout.minutes.0.disables"),idle]]) {
         const wrap=document.createElement('label'); wrap.className='ec-field';
         const title=document.createElement('span');title.textContent=label;wrap.append(title,field);row.append(wrap);
       }
@@ -134,26 +174,48 @@
       target:{source:'hf',repo:'Qwen/Qwen3.5-9B',extra:{device:'auto',idle_unload_minutes:15}},
     };
     let data = {config:{env:{device:'auto',dtype:'auto',seed:0},models:defaults},
-      roles:roles.map(role=>({role,title:role==='guard'?'护栏模型（XGuard）':'生成模型（Qwen）',accepts:['local_path','hf'],required:true,default:defaults[role]}))};
+      roles:roles.map(role=>({role,title:role==='guard'?t("ui.guardrail.model.xguard"):t("ui.generation.model.qwen"),accepts:['local_path','hf'],required:true,default:defaults[role]}))};
     try {
-      const response = await fetch('api/env-card');
+      const response = await apiFetch('api/env-card');
       if (response.ok) data = await response.json();
     } catch { /* Keep the complete card visible with fallback roles on older services. */ }
     activeModels = (data.active || data.config).models;
     const saved = read(storeKey), previous = read(bindingsKey);
-    // Seed standalone defaults before the shared component applies hub-copy semantics.
+    sourceChoices=read(sourcesKey);
+    for(const role of roles){
+      const entries=[activeModels[role],data.config.models[role],saved.roles?.[role]?.entry].filter(Boolean);
+      const local=entries.find(entry=>entry.source==='local_path'&&entry.path)?.path;
+      sourceDefaults[role]=data.source_defaults?.[role]||{
+        hf:{source:'hf',repo:defaults[role].repo},local_path:{source:'local_path',path:local||''}
+      };
+      for(const entry of entries){
+        if(entry===saved.roles?.[role]?.entry||!sourceChoices[role]?.[entry.source])rememberSource(role,entry);
+      }
+    }
+    // Start new selections on local weights; retain explicitly saved choices.
+    saved.roles ||= {};
+    for(const role of roles){
+      if(!saved.roles[role]?.entry){
+        saved.roles[role]={entry:{...(sourceChoices[role]?.local_path||sourceDefaults[role].local_path)}};
+      }
+    }
+    // Preserve the shared environment card's source selection and saved drafts.
     write(storeKey, {collapsed:false, ...saved, env:{...data.config.env,...saved.env}});
     for (const role of roles) bindings[role] = {...data.config.models[role].extra, ...previous[role]};
     try {
-      const response = await fetch('api/devices');
+      const response = await apiFetch('api/devices');
       const devices = await response.json();
-      deviceOptions = (devices.gpus || []).map(g=>({value:'cuda:'+g.index,label:`cuda:${g.index} · ${g.name}（空闲 ${(g.memory_free_mb/1024).toFixed(1)} GB）`}));
+      deviceOptions = (devices.gpus || []).map(g=>({value:'cuda:'+g.index,label:`cuda:${g.index} · ${g.name}${t("ui.free")}${(g.memory_free_mb/1024).toFixed(1)} GB)`}));
     } catch {}
     if (!deviceOptions.length) deviceOptions=Array.from({length:8},(_,i)=>({value:'cuda:'+i,label:'cuda:'+i}));
-    deviceOptions.unshift({value:'auto',label:'auto（自动选择空闲显卡）'},{value:'cpu',label:'cpu'});
-    await EnvCard.init({toolkit:'guardrail',mount,step:'02',rolesUrl:'api/env-card',roles:data.roles,
+    deviceOptions.unshift({value:'auto',label:t("ui.auto.select.an.available.gpu")},{value:'cpu',label:'cpu'});
+    await EnvCard.init({toolkit:'guardrail',mount,step:'02',cardTitle:t("ui.environment.configuration"),rolesUrl:'api/env-card',roles:data.roles,
       sources:['local_path','hf'],validateUrl:'api/models/validate',onChange:async()=>{await initialized;return sync();}});
     ready=true; setNeeds(needed);
+    mount.querySelectorAll('.ec-role').forEach((block,i)=>{
+      const entry=EnvCard.state().models[roles[i]];
+      if(!(entry.source==='hf'?entry.repo:entry.path)?.trim())restoreSource(roles[i],block);
+    });
     sync().catch(()=>{});
   })();
     initialized.catch(error=>{showFeedback(error.message, true);});
@@ -166,7 +228,7 @@
       if (!ready || !environment) return;
       activeModels = environment.active.models;
       if (JSON.stringify(environment.config) === acknowledgedConfig && JSON.stringify(snapshot()) === savedSnapshot) {
-        savedFeedback = environment.pending ? '配置已保存，下次审计自动生效。' : '当前服务已使用这些设置。';
+        savedFeedback = environment.pending ? t("ui.configuration.saved.it.will.apply.to.the.next.audit") : t("ui.the.service.is.already.using.these.settings");
         showFeedback(savedFeedback);
       }
     },

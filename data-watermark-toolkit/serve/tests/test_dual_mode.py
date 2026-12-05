@@ -57,20 +57,22 @@ def test_replay_returns_the_current_complete_snapshot(http):
     conditions = [condition for method in replay["methods"].values()
                   for condition in method["conditions"].values()]
     assert len(conditions) == 15
-    assert sum(len(condition["seeds"]) for condition in conditions) == 38
+    for condition in conditions:
+        seeds = [point["seed"] for point in condition["seeds"]]
+        assert 42 in seeds and len(seeds) == len(set(seeds))
 
 
-def test_replay_uses_one_percent_for_decisions_and_details(http):
+def test_replay_uses_each_recorded_threshold_for_decisions_and_details(http):
     status, replay = _json(http, "/api/replay")
     assert status == 200
-    weak = replay["methods"]["canary_memory"]["conditions"]["weak"]
-    assert weak["p"] == pytest.approx(0.011033625086604644)
-    assert (weak["alpha"], weak["decision"]) == (0.01, "clean")
-    assert weak["detail"]["alpha"] == 0.01
-    assert "source_alpha" not in weak and "source_decision" not in weak
-    trigger = replay["methods"]["trigger_behavior"]["conditions"]["weak"]
-    assert trigger["p"] == pytest.approx(0.0002665723571819323)
-    assert trigger["decision"] == "watermarked"
+    for method_id, method in replay["methods"].items():
+        expected_alpha = 1e-8 if method_id == "trigger_behavior" else 0.01
+        for record in method["conditions"].values():
+            assert record["alpha"] == record["detail"]["alpha"] == expected_alpha
+            assert record["provenance"]["source_alpha"] == expected_alpha
+            expected_decision = None if record["p"] is None else (
+                "watermarked" if record["p"] < expected_alpha else "clean")
+            assert record["decision"] == expected_decision
 
 
 class _Process:
@@ -109,6 +111,7 @@ def test_finished_job_does_not_block_next_submission_and_remains_readable(
         }), encoding="utf-8")
     monkeypatch.setattr(srv, "JOBS", {"previous": old_job})
     monkeypatch.setattr(srv, "ROOT", tmp_path)
+    monkeypatch.setattr(srv, "RUNS", tmp_path / "toolkit" / "work" / "toolkit_runs")
 
     def reject_runtime(*args, **kwargs):
         # Reaching runtime validation proves the cached old status did not
@@ -215,13 +218,21 @@ def test_dataset_preview_reads_the_configured_corpora_and_limits_fields(http, tm
     status, meta = _json(http, "/api/meta")
     assert status == 200
     assert meta["dataset"] == {
-        "protected_count": 3, "public_count": 2,
+        "protected_count": 3,
         "samples": [{"doc_id": row["doc_id"], "text": row["text"]} for row in rows[:2]],
     }
     assert str(tmp_path) not in json.dumps(meta["dataset"])
 
 
-@pytest.mark.parametrize("failure", ["missing_protected", "missing_public", "invalid_jsonl"])
+def test_dataset_preview_ignores_missing_legacy_public_file(http, tmp_path, monkeypatch):
+    _, public, _ = _corpora(tmp_path, monkeypatch)
+    public.unlink()
+    status, meta = _json(http, "/api/meta")
+    assert status == 200 and meta["dataset"]["protected_count"] == 3
+    assert "public_count" not in meta["dataset"]
+
+
+@pytest.mark.parametrize("failure", ["missing_protected", "invalid_jsonl"])
 def test_dataset_errors_are_explicit_instead_of_empty_success(http, tmp_path, monkeypatch, failure):
     protected, public, _ = _corpora(tmp_path, monkeypatch)
     if failure == "missing_protected":

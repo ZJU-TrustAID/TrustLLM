@@ -14,7 +14,7 @@ function harness(replies) {
     // Advance backoff immediately; individual request timeouts aren't needed here.
     setTimeout: (callback, delay) => delay === 15000 ? 0 : setTimeout(callback, 0),
     clearTimeout,
-    fetch: async (url, options) => {
+    apiFetch: async (url, options) => {
       calls.push({url, options});
       const response = replies.shift();
       assert(response, 'unexpected extra poll');
@@ -26,6 +26,9 @@ function harness(replies) {
       }};
     },
   });
+  context.window = {};
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/guardrail_toolkit/static/lang/zh.js'), 'utf8'), context);
+  context.t = key => context.window.UI_TEXT.zh[key] || key;
   vm.runInContext(source.slice(start, end), context);
   return {wait: context.waitForAuditJob, calls, title};
 }

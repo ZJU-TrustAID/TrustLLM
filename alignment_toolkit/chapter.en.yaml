@@ -1,0 +1,42 @@
+lang: en
+title: Safety Alignment
+brief: 'Safety alignment experiments: SFT / DPO / RLHF multi-stage pipelines with
+  TRL, optional LoRA, and refusal_heuristic safety evaluation after training.'
+models:
+- role: base
+  title: Base model (shared starting point for SFT / DPO / RLHF)
+params:
+- key: workflow
+  title: Training workflow
+- key: epochs
+  title: Training epochs (SFT / DPO / RM)
+- key: learning_rate
+  title: Learning rate
+- key: batch_size
+  title: Per-device batch size
+- key: gradient_accumulation_steps
+  title: Gradient accumulation steps
+- key: max_length
+  title: Maximum sequence length
+- key: lora
+  title: Enable LoRA (merge after training)
+- key: sft_dataset
+  title: SFT instruction dataset
+- key: preference_dataset
+  title: Preference dataset
+- key: prompt_dataset
+  title: PPO prompt dataset
+- key: beta
+  title: DPO beta
+- key: ppo_episodes
+  title: PPO total episodes
+- key: response_length
+  title: PPO response length
+- key: kl_coef
+  title: KL coefficient
+- key: ppo_epochs
+  title: PPO inner epochs
+- key: evaluate
+  title: Run safety evaluation after training (refusal_heuristic)
+- key: eval_max_samples
+  title: Maximum evaluation samples per suite

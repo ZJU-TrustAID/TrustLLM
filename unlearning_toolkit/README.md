@@ -12,7 +12,7 @@
 
 训练页沿用 alignment 的布局：环境配置 → 训练方法与数据 / 通用参数与方法参数 → 输出目录 → 执行控制 → 日志与结果。网页只提供训练，独立 CLI 和显式启用评估的旧 YAML 仍可使用评估能力。
 
-- 嵌入 Hub 时，首次加载复制总览中的模型和 seed；之后在本页修改并回传给 Hub。独立启动记忆上次配置。环境面板可折叠，本地模型可从列表选择或手动输入。
+- 环境配置默认选择本地 checkpoint。嵌入 Hub 时继承总览中的本地模型路径和 seed；总览为 HF/API 时保持本地来源，等待选择路径，与 alignment 一致，也可手动切换 Hugging Face ID。之后在本页修改并回传给 Hub。独立启动记忆上次配置。环境面板可折叠，本地模型可从列表选择或手动输入。
 - 章内表单是唯一配置与训练入口，Hub 不再显示重复的章节参数抽屉和执行按钮。“生成 YAML”即时请求当前表单快照，只读展示并支持下载；无效表单或未加载的训练页不会回退到缓存配置。
 - 网页与 Hub 适配器共用 `training_config.py`。轮数、批量、学习率、最大步数、梯度累积、最大序列长度、scheduler、warmup、LoRA 参数、数据切分和输出目录均参与回传与配置生成。
 - 环境配置与 alignment 一致，使用可见 GPU 勾选卡片；不勾选时继承服务的 `CUDA_VISIBLE_DEVICES`，勾选时传给独立 worker。模型加载使用 `device_map="auto"`，由 Transformers/Accelerate 在可见设备上分配层，不再挑选单张空闲卡或调用 `.to()` 把已分配模型收回单卡。精度默认 BF16；CPU CLI 实验可显式指定 float32。自动分配不保证平均使用所有卡；训练不支持 CPU/GPU 混合或磁盘卸载，显存不足时需选择更多 GPU 或更小模型。
@@ -98,6 +98,10 @@ CUDA_VISIBLE_DEVICES=0 unlearn train --config configs/experiments/tofu_npo.yaml
 未安装命令行入口时，使用 `python -m unlearning_toolkit.cli` 替代 `unlearn`。
 
 `validate` 会加载/下载配置需要的数据，检查空数据、DPO/IDK 拒答文件、方法与数据是否兼容及评估前置条件，不加载模型。只检查配置与 evaluator 参数可加 `--config-only`。默认训练引擎在创建输出目录、加载模型前执行同样的预检。
+
+网页／Hub 训练获取的 HF 模型默认下载到集成仓库根目录的 `models/<组织>/<模型>/`，独立使用时为本工具包的 `models/`，然后从该目录加载。非 `main` revision 使用 `revision-<名称>-<哈希>/` 子目录，与 alignment 共用命名规则；网页默认训练输出位于该模型目录的 `unlearn/<method>/`。普通命令行配置继续使用 Hugging Face 默认缓存；只有显式设置 `model.local_dir` 时才下载到指定目录，网页／Hub 生成的配置会带上这个字段。保存的 adapter 清单记录该下载目录，重载时继续复用。配置预览和校验不下载权重；数据集仍使用原有缓存设置。
+
+启动训练时先检查上述下载目录：配置、tokenizer 和权重文件齐全（分片权重须覆盖索引列出的全部文件）就直接本地加载，不调用 HF 下载接口、不检查远程更新；目录缺失或不完整时调用下载器下载或补全。不查找 `models/<模型名>/` 这类省略组织名的目录。指定非 `main` revision 时只检查对应版本子目录。此检查验证文件存在、非空及 JSON/分片清单结构，不校验权重内容或模型身份；训练输出路径保持原有规则。
 
 ```yaml
 version: 1
@@ -361,3 +365,19 @@ CUDA_VISIBLE_DEVICES='' python -m pytest -q
 ```
 
 集成测试使用本地生成的微型 Llama、真实 Transformers/PEFT、临时 QA/MUSE 数据，覆盖七种方法、full/LoRA/native_local、梯度累积、保存与重载、自动/独立评估一致性、评估失败保留产物、TOFU 指标和 MUSE 隐私计算。无需下载模型或占用 GPU；这不替代真实大模型与全量数据实验。
+
+
+### 界面语言 / Interface language
+
+控制台与指南共用一套页面和语言词典。独立运行时可用右上角「中文 / EN」切换，
+或在地址后加 `?lang=en`；嵌入 Hub 时跟随 Hub，并隐藏内部语言按钮。
+接口支持 `X-TrustLLM-Lang`、查询参数 `lang` 和 JSON 字段 `lang`，优先级依次为查询参数、请求头、请求体。
+未提供时使用 `TRUSTLLM_LANG`，默认中文。训练任务在提交时固定语言，之后切换界面不会改写已有日志。
+
+The console and guide support Chinese and English. Use the language switch or `?lang=en`
+when running independently. Embedded pages follow Hub. Set `TRUSTLLM_LANG=en` for
+standalone training progress and Hub adapter reports. Evaluation data and source-file
+views keep their original language. Both interface dictionaries ship in the package.
+
+After updating the Python service, restart the chapter frontend to register the new
+language asset routes. Reloading HTML alone does not reload the running Python process.

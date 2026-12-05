@@ -74,6 +74,19 @@ def test_invalid_alpha_rejected_before_runtime_or_spawn(api, monkeypatch, alpha)
     assert module.JOBS == {} and not module.RUNS.exists()
 
 
+@pytest.mark.parametrize("fraction", [1, 2, -0.1])
+def test_doublei_invalid_fraction_rejected_before_model_work(api, monkeypatch, fraction):
+    module, base, _ = api
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Invalid mixed-training fraction attempted model work")
+
+    monkeypatch.setattr(module, "normalize_runtime", forbidden)
+    status, body = post(base, {"method": "trigger_behavior", "fraction": fraction})
+    assert status == 400 and "ρ" in body["error"]
+    assert module.JOBS == {}
+
+
 @pytest.mark.parametrize("payload_alpha, expected_alpha, verdict", [
     ({}, 0.01, "clean"),
     ({"alpha": 0.025}, 0.025, "watermarked"),

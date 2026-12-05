@@ -192,9 +192,10 @@ summary { cursor:pointer; color:var(--soft); font-size:13px; }
 .environment-model-fields #model-field { grid-column:auto; }
 .environment-model-fields:has(#revision-field[hidden]) #model-field { grid-column:2/-1; }
 .run-details { grid-template-columns:repeat(4,minmax(0,1fr)); }
-.execution-toolbar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:24px; }
+.execution-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:24px; }
 .execution-toolbar .panel-heading { margin:0; }
-.execution-toolbar .actions { grid-template-columns:repeat(3,112px); gap:8px; }
+.execution-toolbar .actions { display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; max-width:100%; }
+.execution-toolbar .actions .button { flex:0 0 auto; width:auto; min-width:112px; padding-inline:18px; white-space:nowrap; }
 .execution-toolbar .run-state { display:inline-flex; align-items:center; justify-self:start; gap:7px; margin:0; padding:5px 10px; border-radius:999px; background:#f0f3ec; color:var(--muted); font-size:12px; }
 .execution-toolbar .run-state::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
 .execution-toolbar .run-state[data-state="running"],.execution-toolbar .run-state[data-state="stopping"] { color:var(--amber); background:#fff8e9; }
@@ -207,9 +208,9 @@ summary { cursor:pointer; color:var(--soft); font-size:13px; }
 @media(max-width:760px) {
   .environment-model-fields { grid-template-columns:minmax(0,1fr); }
   .environment-model-fields:has(#revision-field[hidden]) #model-field { grid-column:auto; }
-  .execution-toolbar { grid-template-columns:minmax(0,1fr) auto; gap:12px; }
-  .execution-toolbar .run-state { justify-self:end; }
-  .execution-toolbar .actions { grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .execution-toolbar { gap:12px; }
+  .execution-toolbar .run-state { margin-left:auto; }
+  .execution-toolbar .actions { flex-basis:100%; margin-left:0; }
 }
 @media(max-width:480px) { .run-details,.dataset-fields { grid-template-columns:1fr; } }
 @container dataset-panel (max-width:480px) {
@@ -234,3 +235,9 @@ summary { cursor:pointer; color:var(--soft); font-size:13px; }
 @media(max-width:480px) {
   .lora-settings .three-col { grid-template-columns:1fr; }
 }
+
+.language-bar { max-width: 1440px; margin: 16px auto 0; padding: 0 24px; display: flex; justify-content: flex-end; }
+.language-bar:has(#language-switch:empty) { display: none; }
+.field, .workflow-card, .panel-heading h2 { min-width: 0; }
+.field { overflow-wrap: anywhere; }
+.panel-heading, .execution-toolbar, .actions { flex-wrap: wrap; }

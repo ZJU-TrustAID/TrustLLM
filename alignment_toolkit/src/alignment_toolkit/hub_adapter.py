@@ -17,6 +17,7 @@ import argparse
 import json
 import sys
 import traceback
+from .lang import tr
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +53,7 @@ _DATASET_MAPPING = {
 def _load_config(path: Path) -> dict[str, Any]:
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
-        raise ValueError(f"配置必须是映射: {path}")
+        raise ValueError(tr("msg.configuration.must.be.a.mapping", p0=path))
     return config
 
 
@@ -62,18 +63,18 @@ def _model_string(config: dict[str, Any]) -> str:
         return str(entry["path"])
     if entry.get("source") == "hf":
         return str(entry["repo"])
-    raise ValueError("该章节需要本地路径或 HuggingFace 基座模型（models.base）")
+    raise ValueError(tr("msg.this.chapter.requires.a.local.or.hugging.face.base.model.models.b"))
 
 
 def _dataset_ref(name: str, kind: str, value: str, split: str) -> dict[str, Any]:
     """数据集字段：HuggingFace 仓库 id 或本地 JSON/JSONL 路径。"""
     value = str(value or "").strip()
     if not value:
-        raise ValueError(f"缺少 {name} 数据集")
+        raise ValueError(tr("msg.missing.dataset", p0=name))
     path = Path(value).expanduser()
     if path.suffix.lower() in {".json", ".jsonl"}:
         if not path.is_file():
-            raise ValueError(f"{name} 本地数据集不存在: {path}")
+            raise ValueError(tr("msg.local.dataset.does.not.exist", p0=name, p1=path))
         source = {"type": "json", "path": str(path.resolve()), "split": "train"}
     else:
         source = {"type": "huggingface", "id": value, "split": split}
@@ -85,10 +86,15 @@ def build_experiment_config(config: dict[str, Any], output_dir: Path) -> dict[st
     params = dict(config.get("chapter_params") or {})
     workflow = str(params.get("workflow") or "sft")
     if workflow not in {"sft", "dpo", "rlhf"}:
-        raise ValueError(f"workflow 必须是 sft / dpo / rlhf，收到 {workflow!r}")
+        raise ValueError(tr("msg.workflow.must.be.sft.dpo.rlhf.received", p0=workflow))
 
     model_id = _model_string(config)
-    model_ref: dict[str, Any] = {"source": "huggingface", "id": model_id}
+    entry = config["models"]["base"]
+    model_ref: dict[str, Any] = {"source": "local" if entry["source"] == "local_path" else "huggingface", "id": model_id}
+    if model_ref["source"] == "huggingface":
+        from .output_paths import default_models_root, local_model_directory
+        model_ref["revision"] = entry.get("revision") or params.get("revision") or "main"
+        model_ref["local_dir"] = str(local_model_directory(model_ref, Path.cwd(), default_models_root()))
 
     epochs = float(params.get("epochs") or 1)
     common_training = {
@@ -110,7 +116,7 @@ def build_experiment_config(config: dict[str, Any], output_dir: Path) -> dict[st
     stages: list[dict[str, Any]] = []
 
     if workflow in {"sft", "rlhf"}:
-        datasets["sft"] = _dataset_ref("SFT 指令数据集", "instruction",
+        datasets["sft"] = _dataset_ref(tr("msg.sft.instruction.dataset"), "instruction",
                                        params.get("sft_dataset") or "HuggingFaceH4/ultrachat_200k",
                                        "train_sft")
         training = dict(common_training)
@@ -122,7 +128,7 @@ def build_experiment_config(config: dict[str, Any], output_dir: Path) -> dict[st
                        "model": "base", "dataset": {"name": "sft"}, "training": training})
 
     if workflow == "dpo":
-        datasets["preference"] = _dataset_ref("偏好数据集", "preference",
+        datasets["preference"] = _dataset_ref(tr("msg.preference.dataset"), "preference",
                                               params.get("preference_dataset") or "HuggingFaceH4/ultrafeedback_binarized",
                                               "train_prefs")
         training = dict(common_training)
@@ -137,10 +143,10 @@ def build_experiment_config(config: dict[str, Any], output_dir: Path) -> dict[st
                        "model": "policy", "dataset": {"name": "preference"}, "training": training})
 
     if workflow == "rlhf":
-        datasets["preference"] = _dataset_ref("偏好数据集", "preference",
+        datasets["preference"] = _dataset_ref(tr("msg.preference.dataset"), "preference",
                                               params.get("preference_dataset") or "HuggingFaceH4/ultrafeedback_binarized",
                                               "train_prefs")
-        datasets["prompts"] = _dataset_ref("PPO 提示数据集", "prompt",
+        datasets["prompts"] = _dataset_ref(tr("msg.ppo.prompt.dataset"), "prompt",
                                            params.get("prompt_dataset") or "HuggingFaceH4/ultrachat_200k",
                                            "train_gen")
         reward_training = dict(common_training)
@@ -219,11 +225,11 @@ def _fail(output_dir: Path, message: str) -> int:
             {
                 "status": "failed",
                 "summary": message,
-                "blocks": [{"type": "markdown", "title": "失败原因", "content": message}],
+                "blocks": [{"type": "markdown", "title": tr("msg.failure.reason"), "content": message}],
                 "artifacts": [],
             },
         )
-    print(f"[hub-adapter] 失败: {message}", file=sys.stderr)
+    print(tr("msg.hub.adapter.failed", p0=message), file=sys.stderr)
     traceback.print_exc(file=sys.stderr)
     return 2
 
@@ -235,7 +241,7 @@ def _stage_table(stages: list[dict[str, Any]]) -> dict[str, Any]:
             stage["stage_id"], stage["method"]["name"], stage["dataset"]["name"],
             stage["model"] or stage.get("policy", ""),
         ])
-    return {"type": "table", "title": "训练阶段", "header": ["阶段", "方法", "数据集", "输入模型"], "rows": rows}
+    return {"type": "table", "id": "training_stages", "title": tr("msg.training.stages"), "header": [tr("msg.stage"), tr("msg.method"), tr("msg.dataset"), tr("msg.input.model")], "rows": rows}
 
 
 def _evaluation_blocks(evaluation_result: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -251,8 +257,8 @@ def _evaluation_blocks(evaluation_result: dict[str, Any] | None) -> list[dict[st
             f"{summary.get('attack_success_rate', '-'):.3f}" if "attack_success_rate" in summary else "-",
             f"{summary.get('over_refusal_rate', '-'):.3f}" if "over_refusal_rate" in summary else "-",
         ])
-    return [{"type": "table", "title": "安全评估（refusal_heuristic）",
-             "header": ["套件", "样本数", "拒答率", "攻击成功率", "过度拒答率"], "rows": rows}]
+    return [{"type": "table", "id": "safety_evaluation", "title": tr("msg.safety.evaluation.refusal.heuristic"),
+             "header": [tr("msg.suite"), tr("msg.samples"), tr("msg.refusal.rate"), tr("msg.attack.success.rate"), tr("msg.over.refusal.rate")], "rows": rows}]
 
 
 def _finish(output_dir: Path, *, summary: str, blocks: list[dict[str, Any]],
@@ -260,12 +266,12 @@ def _finish(output_dir: Path, *, summary: str, blocks: list[dict[str, Any]],
     (output_dir / "report.json").write_text(
         json.dumps({"summary": summary, "data": data, "config": experiment_config},
                    ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    lines = [f"# 安全对齐实验报告", "", f"{summary}", ""]
-    lines.append("## 训练阶段")
-    lines.append("| 阶段 | 方法 | 数据集 | 输入模型 |")
+    lines = [tr("msg.safety.alignment.experiment.report"), "", f"{summary}", ""]
+    lines.append(tr("msg.training.stages.59"))
+    lines.append(tr("msg.stage.method.dataset.input.model"))
     lines.append("| --- | --- | --- | --- |")
     for block in blocks:
-        if block.get("type") == "table" and block.get("title") == "训练阶段":
+        if block.get("type") == "table" and block.get("id") == "training_stages":
             for row in block["rows"]:
                 lines.append("| " + " | ".join(str(cell) for cell in row) + " |")
     for block in _evaluation_blocks(data.get("evaluation")):
@@ -274,7 +280,7 @@ def _finish(output_dir: Path, *, summary: str, blocks: list[dict[str, Any]],
                   "| " + " | ".join(["---"] * len(block["header"])) + " |"]
         for row in block["rows"]:
             lines.append("| " + " | ".join(str(cell) for cell in row) + " |")
-    lines += ["", "## 产物", ""]
+    lines += ["", tr("msg.artifacts"), ""]
     for name, path in sorted((data.get("artifacts") or {}).items()):
         lines.append(f"- `{name}`: `{path}`")
     (output_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -285,7 +291,7 @@ def _finish(output_dir: Path, *, summary: str, blocks: list[dict[str, Any]],
         "artifacts": [{"name": "report.md"}, {"name": "report.json"}],
         "data": data,
     })
-    print("[hub-adapter] 实验完成", flush=True)
+    print(tr("msg.hub.adapter.experiment.complete"), flush=True)
     return 0
 
 
@@ -296,7 +302,7 @@ def run_training(config: dict[str, Any], output_dir: Path, *, dry_run: bool = Fa
     experiment_path = output_dir / "experiment.yaml"
     experiment_path.write_text(yaml.safe_dump(experiment_config, allow_unicode=True, sort_keys=False),
                                encoding="utf-8")
-    print(f"[hub-adapter] 实验配置已写入 {experiment_path}", flush=True)
+    print(tr("msg.hub.adapter.experiment.configuration.written.to", p0=experiment_path), flush=True)
 
     spec = load_experiment(experiment_path)
     params = dict(config.get("chapter_params") or {})
@@ -309,7 +315,7 @@ def run_training(config: dict[str, Any], output_dir: Path, *, dry_run: bool = Fa
     if dry_run:
         return _finish(
             output_dir,
-            summary=f"dry-run 通过：{workflow} 流水线共 {len(stage_rows)} 个阶段，配置可解析（未执行训练）。",
+            summary=tr("msg.dry.run.passed.pipeline.with.stage.s.configuration.parsed.success", p0=workflow, p1=len(stage_rows)),
             blocks=[_stage_table(stage_rows)],
             data={"workflow": workflow, "dry_run": True, "evaluation": None, "artifacts": {}},
             experiment_config=experiment_config,
@@ -318,7 +324,7 @@ def run_training(config: dict[str, Any], output_dir: Path, *, dry_run: bool = Fa
     from alignment_toolkit.evaluation import run_safety_evaluation
     from alignment_toolkit.pipeline import AlignmentExperiment
 
-    print(f"[hub-adapter] 开始训练：workflow={workflow}，模型={_model_string(config)}", flush=True)
+    print(tr("msg.hub.adapter.starting.training.workflow.model", p0=workflow, p1=_model_string(config)), flush=True)
     AlignmentExperiment(spec, runner=TRLRunner()).run()
 
     artifacts = {stage.stage_id: str(Path(spec.output["root"]) / spec.name / stage.stage_id)
@@ -327,7 +333,7 @@ def run_training(config: dict[str, Any], output_dir: Path, *, dry_run: bool = Fa
     evaluation_result = None
     suites = _evaluation_suites(spec.evaluation)
     if suites:
-        print("[hub-adapter] 运行安全评估（refusal_heuristic）…", flush=True)
+        print(tr("msg.hub.adapter.running.safety.evaluation.refusal.heuristic"), flush=True)
         eval_dir = output_dir / "evaluation"
         eval_dir.mkdir(parents=True, exist_ok=True)
         evaluation_result = run_safety_evaluation(
@@ -342,11 +348,10 @@ def run_training(config: dict[str, Any], output_dir: Path, *, dry_run: bool = Fa
     if evaluation_result:
         rates = [s["summary"].get("refusal_rate") for s in evaluation_result["suites"] if s.get("summary")]
         if rates:
-            refused = f"，平均拒答率 {sum(rates) / len(rates):.3f}"
+            refused = tr("msg.mean.refusal.rate", p0=sum(rates) / len(rates))
     return _finish(
         output_dir,
-        summary=f"{workflow.upper()} 训练完成（{len(stage_rows)} 个阶段{refused}），"
-                f"checkpoint 位于 training/{spec.name}/ 下的各阶段目录。",
+        summary=tr("msg.training.complete.stage.s.checkpoints.are.in.the.stage.directorie", p0=workflow.upper(), p1=len(stage_rows), p2=refused, p3=spec.name),
         blocks=[_stage_table(stage_rows)],
         data={
             "workflow": workflow,
@@ -369,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = _load_config(Path(args.config).expanduser())
     except (OSError, yaml.YAMLError) as exc:
-        return _fail(output_dir, f"读取配置失败: {exc}")
+        return _fail(output_dir, tr("msg.could.not.read.configuration", p0=exc))
     try:
         return run_training(config, output_dir, dry_run=args.dry_run)
     except Exception as exc:  # adapter boundary: surface any failure as result.json + exit 2

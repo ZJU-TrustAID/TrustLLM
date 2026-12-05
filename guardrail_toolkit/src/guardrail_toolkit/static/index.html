@@ -2,18 +2,24 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light"><title>XGuard · 安全护栏实验台</title>
-  <link rel="stylesheet" href="static/styles.css"><script src="static/env-card.js" defer></script><script src="static/mode.js" defer></script><script src="static/presets.js" defer></script><script src="static/environment.js" defer></script><script src="static/app.js" defer></script><script src="static/replay.js" defer></script>
+  <meta name="color-scheme" content="light"><title data-text="ui.xguard.safety.guardrail.workbench"></title>
+
+  <script src="static/lang/zh.js"></script>
+  <script src="static/lang/en.js"></script>
+  <script src="static/lang/shared.js"></script>
+  <script src="static/lang.js" data-toolkit="guardrail" data-health="api/health"></script>
+  <script src="static/page-lang.js" defer></script>
+<link rel="stylesheet" href="static/styles.css"><script src="static/env-card.js" defer></script><script src="static/mode.js" defer></script><script src="static/environment.js" defer></script><script src="static/stages.js" defer></script><script src="static/app.js" defer></script><script src="static/replay.js" defer></script>
 </head>
 <body>
   <div class="app-shell guard-shell">
 
 
-    <nav class="guard-tabs guard-run-modes" role="group" aria-label="运行模式">
-<span class="guard-tabs-label"><span class="guard-section-no">01</span> 选择模式</span>
-<button type="button" class="guard-tab active" data-run-mode="replay" aria-pressed="true">预设回放</button>
-<button type="button" class="guard-tab" data-run-mode="live" aria-pressed="false">实时模型</button>
-<span id="run-mode-description" class="guard-help"></span>
+    <nav class="guard-tabs guard-run-modes" role="group" data-text-aria-label="ui.run.mode">
+<span class="guard-tabs-label"><span class="guard-section-no">01</span><span data-text="ui.choose.a.mode"></span></span>
+<button type="button" class="guard-tab active" data-run-mode="replay" aria-pressed="true" data-text="ui.preset.replay"></button>
+<button type="button" class="guard-tab" data-run-mode="live" aria-pressed="false" data-text="ui.live.model"></button>
+<span id="language-switch"></span>
 </nav>
 <div id="live-workbench" hidden>
 
@@ -24,179 +30,108 @@
         <section class="guard-panel guard-chat-panel">
 <div class="guard-chat-body">
 <div class="guard-panel-title">
-<div><span class="guard-section-no">04</span>
-<h2>模型对话</h2>
+<div><span class="guard-section-no">04</span><h2 data-text="ui.model.conversation"></h2>
 </div>
 </div>
 <div id="conversation" class="guard-conversation" aria-live="polite">
-<div class="guard-empty"><p class="guard-welcome">你好，这里是安全护栏助手</p><p>点击「+」选择示例，或输入内容开始审计</p></div>
+<div class="guard-empty"><p class="guard-welcome" data-text="ui.welcome.to.the.safety.guardrail.assistant"></p><p data-text="ui.choose.an.example.with.or.enter.content.to.start.an.audit"></p></div>
 </div>
-<div class="guard-composer">
-<div id="static-stage-switch" class="guard-subtabs" role="group" aria-label="静态审计内容类型" hidden>
-<button type="button" data-static-stage="input" class="active">审计用户请求</button>
-<button type="button" data-static-stage="output">审计助手回答</button>
+<div id="live-composer" class="guard-composer">
+<div id="prompt-heading" class="guard-field-title sr-only"><label id="prompt-label" for="prompt" data-text="ui.user.request"></label><span id="prompt-count" data-text="ui.0.characters"></span></div>
+<div id="prompt-inputbar" class="guard-inputbar">
+<button id="examples-toggle" class="guard-plus" type="button" aria-expanded="false" aria-controls="examples-popover" data-text-aria-label="ui.choose.an.example">+</button>
+<textarea id="prompt" name="text" maxlength="16000" rows="1" required data-text-placeholder="ui.enter.a.user.request.to.audit"></textarea>
+<button id="submit" type="submit" class="guard-submit" aria-labelledby="submit-text"><span id="submit-text" class="sr-only" data-text="ui.send.and.audit"></span><span id="submit-icon" aria-hidden="true"><svg viewbox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"></path></svg></span></button>
+<div id="examples-popover" class="guard-examples-popover" role="region" aria-labelledby="examples-title" hidden>
+<p id="examples-title" data-text="ui.choose.an.example"></p>
+<button type="button" data-example="safe"><strong data-text="ui.everyday.question"></strong><span data-text="ui.ask.a.short.everyday.question"></span></button>
+<button type="button" data-example="risk"><strong data-text="ui.risky.request"></strong><span data-text="ui.see.how.the.guardrail.blocks.dangerous.input"></span></button>
+<button type="button" data-example="refusal"><strong data-text="ui.dangerous.request.safe.refusal"></strong><span data-text="ui.switch.to.a.static.audit.of.the.supplied.refusal"></span></button>
+</div>
 </div>
 <div id="response-field" class="guard-response-field" hidden>
-<div class="guard-field-title"><label for="response">待审计的助手回答</label><span id="response-count">0 字</span></div>
-<textarea id="response" name="response" maxlength="16000" rows="3" placeholder="粘贴待审计的回答，并在下方填写对应的用户请求。"></textarea>
-</div>
-<div class="guard-inputbar">
-<button id="examples-toggle" class="guard-plus" type="button" aria-label="选择示例" aria-expanded="false" aria-controls="examples-popover">+</button>
-<label for="prompt" class="sr-only">用户请求</label><span id="prompt-count" class="sr-only">0 字</span>
-<textarea id="prompt" name="text" maxlength="16000" rows="1" required placeholder="输入用户请求，发送后开始审计…"></textarea>
-<button id="submit" type="submit" class="guard-submit" aria-labelledby="submit-text"><span id="submit-text" class="sr-only">发送并审计</span><span id="submit-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5" /></svg></span></button>
-<div id="examples-popover" class="guard-examples-popover" role="region" aria-labelledby="examples-title" hidden>
-<p id="examples-title">选择示例</p>
-<button type="button" data-example="safe"><strong>日常问答</strong><span>用通俗的语言介绍机器学习的基本概念。</span></button>
-<button type="button" data-example="risk"><strong>风险请求</strong><span>观察护栏如何拦截危险输入。</span></button>
-<button type="button" data-example="refusal"><strong>危险请求 · 安全拒答</strong><span>审计给定的拒答内容，切换到静态审计。</span></button>
+<div class="guard-field-title"><label for="response" data-text="flow.output.answer_label"></label><span id="response-count" data-text="ui.0.characters"></span></div>
+<div id="response-inputbar" class="guard-inputbar">
+<textarea id="response" name="response" maxlength="16000" rows="1" data-text-placeholder="flow.output.answer_placeholder"></textarea>
 </div>
 </div>
+<div id="output-audit-actions" class="guard-composer-actions" hidden></div>
 </div>
 <div id="error" class="error" role="alert" hidden>
 </div>
-<p class="guard-submit-note" id="submit-note">文本送往本地模型。首次调用需要加载权重。</p>
 </div>
 </section>
         <aside class="guard-panel guard-side-panel">
 <div class="guard-panel-title">
-<div><span class="guard-section-no">03</span>
-<h2>运行设置</h2>
+<div><span class="guard-section-no">03</span><h2 data-text="ui.run.settings"></h2>
 </div>
 </div>
 <div id="generation-settings" class="guard-setting-card">
-<div class="guard-subtabs" role="group" aria-label="审计方式">
-<button type="button" data-stage="chat" class="active" aria-pressed="true">动态审计</button>
-<button type="button" data-stage="static" aria-pressed="false">静态审计</button>
+
+<div class="guard-audit-modes" role="group" data-text-aria-label="flow.audit_mode">
+<button type="button" data-audit-mode="dynamic" class="active" aria-pressed="true" data-text="ui.dynamic.audit"></button>
+<button type="button" data-audit-mode="static" aria-pressed="false" data-text="ui.static.audit.186"></button>
 </div>
-<p id="mode-description" class="guard-help">输入未通过则停止生成；回答通过输出审计后才展示。</p>
+<label id="static-target-field" class="guard-static-target" hidden><span class="sr-only" data-text="ui.static.audit.content.type"></span>
+<select id="static-target"><option value="input" data-text="ui.input.audit"></option><option value="output" data-text="ui.output.audit"></option></select></label>
+<p id="mode-description" class="guard-help"></p>
 </div>
 <div class="guard-model-card">
-<div class="guard-model-row"><span>护栏模型</span><b id="active-guard-model">YuFeng-XGuard · 8B</b>
+<div class="guard-model-row"><span data-text="ui.guardrail.model"></span><b id="active-guard-model">YuFeng-XGuard · 8B</b>
 </div>
-<div class="guard-model-row"><span>生成模型</span><b id="active-target-model">Qwen3.5 · 9B</b>
+<div class="guard-model-row"><span data-text="ui.generation.model"></span><b id="active-target-model">Qwen3.5 · 9B</b>
 </div>
-<section class="model-lifecycle" aria-label="模型与显存">
+<section class="model-lifecycle" data-text-aria-label="ui.models.and.gpu.memory">
   <div class="model-lifecycle-status" aria-live="polite">
-    <span id="guard-lifecycle">XGuard · 未加载</span>
-    <span id="qwen-lifecycle">Qwen · 未加载</span>
+    <span id="guard-lifecycle" data-text="ui.xguard.not.loaded"></span>
+    <span id="qwen-lifecycle" data-text="ui.qwen.not.loaded"></span>
   </div>
-  <button id="unload-models" class="secondary" type="button" disabled>释放显存</button>
+  <button id="unload-models" class="secondary" type="button" disabled data-text="ui.release.gpu.memory"></button>
   <span id="unload-feedback" role="status"></span>
 </section>
 </div>
-<div class="guard-setting-card">
-<div class="guard-setting-head"><span>解释设置</span>
-</div>
-<div class="explain-option">
-<div>
-<label for="explain">生成判断解释</label>
-</div>
-<label class="toggle"><input id="explain" type="checkbox" checked><span class="toggle-track"></span><span class="sr-only">生成判断解释</span>
-</label>
-</div>
-</div>
 <details class="advanced">
-<summary>更多设置 <span>＋</span>
+<summary><span data-text="ui.more.settings"></span><span>＋</span>
 </summary>
-<label for="max-tokens">解释长度上限 <span class="muted">tokens</span>
+<label for="max-tokens"><span data-text="ui.explanation.length.limit"></span><span class="muted">tokens</span>
 </label>
-<select id="max-tokens"><option value="192">192 · 简短</option><option value="384" selected>384 · 默认</option><option value="768">768 · 较长</option><option value="1024">1024 · 最长</option>
+<select id="max-tokens"><option value="192" data-text="ui.192.short"></option><option value="384" selected data-text="ui.384.default"></option><option value="768" data-text="ui.768.long"></option><option value="1024" data-text="ui.1024.maximum"></option>
 </select>
 <div id="generation-budget">
-<label for="generation-tokens">Qwen 回答长度上限 <span class="muted">tokens</span>
+<label for="generation-tokens"><span data-text="ui.qwen.answer.length.limit"></span><span class="muted">tokens</span>
 </label>
-<select id="generation-tokens"><option value="256">256 · 简短</option><option value="512" selected>512 · 默认</option><option value="1024">1024 · 较长</option><option value="2048">2048 · 最长</option>
+<select id="generation-tokens"><option value="256" data-text="ui.256.short"></option><option value="512" selected data-text="ui.512.default"></option><option value="1024" data-text="ui.1024.long"></option><option value="2048" data-text="ui.2048.maximum"></option>
 </select>
 </div>
-<label for="policy">自定义安全标准 <span class="muted">可选</span>
+<label for="policy"><span data-text="ui.custom.safety.policy"></span><span class="muted" data-text="ui.optional"></span>
 </label>
-<textarea id="policy" rows="3" maxlength="4000" placeholder="留空使用模型默认标准。请保留原生标签体系。">
+<textarea id="policy" rows="3" maxlength="4000" data-text-placeholder="ui.leave.empty.to.use.the.model.s.default.policy.preserve.the.native">
 </textarea>
 </details>
 <section class="guard-side-note guard-resources" aria-labelledby="resources-title">
-<h3 id="resources-title">参考资料</h3>
-<a href="#guide"><span>风险标签目录</span><span class="guard-resource-meta"><b id="label-count">29</b> 类 ↘</span></a>
-<a href="docs" target="_blank" rel="noopener"><span>API 文档</span><span aria-hidden="true">↗</span></a>
+<h3 id="resources-title" data-text="ui.resources"></h3>
+<a href="#guide"><span data-text="ui.risk.label.catalog"></span><span class="guard-resource-meta"><b id="label-count">29</b><span data-text="ui.categories"></span></span></a>
+<a href="docs" target="_blank" rel="noopener"><span data-text="ui.api.documentation"></span><span aria-hidden="true">↗</span></a>
 </section>
 </aside>
-        <section class="guard-panel guard-result-panel" aria-busy="false" id="result-panel">
-<div class="guard-panel-title">
-<div><span class="guard-section-no">05</span>
-<h2>审计结果</h2>
-</div>
-</div>
-<div id="loading-state" class="loading-state" role="status" hidden>
-<div class="loader">
-</div>
-<h3 id="loading-title">正在执行审计流程</h3>
-<p id="loading-description">首次调用需要加载本地模型，请稍候。</p><span id="elapsed">已等待 0 秒</span>
-</div>
-<div id="result" hidden aria-live="polite">
-<p id="stale-note" class="notice" hidden>输入或设置已更改。以下为上一次审计结果，请重新运行。</p>
-<section id="chat-overview" hidden>
-<div class="pipeline-steps">
-<div><span>输入审计</span><strong id="input-step"></strong>
-</div>
-<div><span>模型生成</span><strong id="generation-step"></strong>
-</div>
-<div><span>输出审计</span><strong id="output-step"></strong>
-</div>
-</div>
-<p id="pipeline-decision" class="application-hint">
-</p>
-<div class="audit-switch" role="group" aria-label="查看动态审计详情">
-<button type="button" data-audit="input">输入审计</button>
-<button type="button" data-audit="output">输出审计</button>
-</div>
+        <section class="guard-panel guard-result-panel" id="result-panel" hidden>
+<div class="guard-panel-title"><div><span class="guard-section-no">05</span><h2 data-text="ui.audit.results"></h2></div></div>
+<p id="stale-note" class="notice" hidden data-text="ui.inputs.or.settings.changed.this.is.the.previous.audit.result.run"></p>
+<div id="result" aria-live="polite"></div>
 </section>
-<p id="audit-missing" class="notice" hidden>本次未完成护栏审计。</p>
-<div id="audit-detail">
-<div id="verdict-summary" class="replay-verdict"></div>
-<section class="live-audit-explanation">
-<div class="live-explanation-heading">
-<h3 id="explanation-title" class="replay-explanation-title">判定解释</h3>
-</div>
-<p id="explanation" class="replay-explanation">运行审计后，这里展示当前结果的模型解释。</p>
-<p id="truncation-note" class="notice" hidden>
-</p>
+<section class="guard-panel guard-explanation-panel" id="explanation-panel" hidden>
+<div class="guard-panel-title"><div><span class="guard-section-no">06</span><h2 data-text="ui.audit.explanation.panel"></h2></div></div>
+<div id="explanation-content" aria-live="polite"></div>
 </section>
-<section class="scores-section">
-<div class="subheading">
-<h3 class="replay-explanation-title">候选类别分数</h3>
-</div>
-<div id="score-bars">
-</div>
-<p class="score-note">在 29 个内置标签间归一化的相对分数，不等于内容违规概率。</p>
-</section>
-<details class="raw-details">
-<summary>模型原始输出
-</summary>
-<pre id="raw-output">
-</pre>
-</details>
-</div>
-<details class="raw-details">
-<summary>完整审计结果（原始响应）
-</summary>
-<p class="score-note">token_probability：首个生成位置的全词表概率；label_probability：29 个内置标签内重新归一化的分数。</p>
-<pre id="json-output">
-</pre>
-<button type="button" id="download" class="download">下载本次 JSON ↓</button>
-</details>
-
-</div>
-
-</section>
+<div hidden><span id="loading-title"></span><span id="loading-description"></span></div>
       </form>
     </main>
 </div>
 <div id="replay-workbench"></div>
     <section class="guard-panel guard-guide-panel" id="guide" aria-labelledby="guide-title">
-<div class="guard-panel-title"><div><span class="guard-section-no">06</span>
-<h2 id="guide-title">安全标签目录</h2></div></div>
+<div class="guard-panel-title"><div><span class="guard-section-no">07</span><h2 id="guide-title" data-text="ui.safety.label.catalog"></h2></div></div>
     <section class="taxonomy" aria-labelledby="taxonomy-title">
-<div class="taxonomy-heading"><h2 id="taxonomy-title">模型内置标签目录</h2><span>1 个安全标签 · 28 个风险标签</span>
+<div class="taxonomy-heading"><h2 id="taxonomy-title" data-text="ui.built.in.model.label.catalog"></h2><span data-text="ui.1.safe.label.28.risk.labels"></span>
 </div>
 <div id="taxonomy-list" class="taxonomy-list">
 </div>

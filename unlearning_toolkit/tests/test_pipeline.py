@@ -459,20 +459,22 @@ def test_auto_chat_format_trains_and_evaluates_every_method(local_experiment,tmp
     assert saved_tokenizer.chat_template==tokenizer.chat_template
 
 
-def test_training_logs_report_phases_and_actual_steps(local_experiment,capsys):
+@pytest.mark.parametrize("language", ["zh", "en"])
+def test_training_logs_report_phases_and_actual_steps(local_experiment,capsys,monkeypatch,language):
+    monkeypatch.setenv("TRUSTLLM_LANG", language)
     config, _, _, _=local_experiment
     config['evaluation']['enabled']=False
     config['training']['max_steps']=2
     result=Experiment.from_config(config,engine=TorchTrainingEngine()).fit()
     captured=capsys.readouterr()
     output=captured.out
-    assert '[阶段] 校验训练数据' in output
-    assert '[阶段] 加载模型' in output
-    assert '[阶段] 准备训练批次' in output
-    assert '训练:' in captured.err
+    assert ('[phase] 校验训练数据' if language == 'zh' else '[phase] Validating training data') in output
+    assert ('[phase] 加载模型' if language == 'zh' else '[phase] Loading model') in output
+    assert ('[phase] 准备训练批次' if language == 'zh' else '[phase] Preparing training batches') in output
+    assert ('训练:' if language == 'zh' else 'Training:') in captured.err
     assert '0/2' in captured.err
     assert '100%' in captured.err and '2/2' in captured.err
     assert 'loss=' not in captured.err and 'lr=' not in captured.err
-    assert '[阶段] 保存模型完成' in output
-    assert '[完成] 训练完成' in output
+    assert ('[phase] 保存模型完成' if language == 'zh' else '[phase] Saving model complete') in output
+    assert ('[done] 训练完成' if language == 'zh' else '[done] Training complete') in output
     assert result['global_step']==2

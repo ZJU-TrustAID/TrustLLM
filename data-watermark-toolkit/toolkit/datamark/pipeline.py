@@ -100,16 +100,14 @@ class DataMark:
         self.config = config
         self.seed = int(config.seed)
         self.dataset: list[dict] = read_jsonl(config.dataset_path)
-        self.public_mix: list[dict] = read_jsonl(config.mix_path)
         self.fraction: float = float(config.fraction)
         self.wm: WatermarkedDataset | None = None
         self.manifest: dict = {}
         self.suspect: SuspectModel | None = None
         self._key_info: dict | None = None
         self._wm_ids: list[str] = []
-        # 语言模型基线：用训练语料（受保护语料 + 公共混合）近似「模型学到的分布」。
-        self.lm = BigramLM([d["text"] for d in self.dataset]
-                           + [d["text"] for d in self.public_mix])
+        # 语言模型基线：用受保护语料近似「模型学到的分布」。
+        self.lm = BigramLM([d["text"] for d in self.dataset])
 
     # ------------------------------------------------------------------
     # 构造与属性
@@ -157,7 +155,6 @@ class DataMark:
         child.config.seed = int(seed)
         child.seed = int(seed)
         child.dataset = self.dataset
-        child.public_mix = self.public_mix
         child.fraction = float(self.fraction)
         child.wm = None
         child.manifest = {}
@@ -230,13 +227,13 @@ class DataMark:
             manifest[name] = fragment
             embedded_names.append(name)
 
-        # 数据质量：嵌入前后用同一套公共语料参考 LM 打分。
+        # 数据质量：嵌入前后用同一套原文参考 LM 打分。
         after_by_id = {d["doc_id"]: d["text"] for d in docs}
         texts_after = [after_by_id.get(did, original)
                        for did, original in zip([d["doc_id"] for d in self.dataset],
                                                 texts_before)]
         quality = quality_report(texts_before, texts_after,
-                                 texts_before + [d["text"] for d in self.public_mix])
+                                 texts_before)
         watermarked_count = sum(1 for d in docs if d.get("watermarked"))
         manifest["meta"] = {
             "toolkit": "DataMark",

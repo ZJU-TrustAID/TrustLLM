@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -32,33 +32,40 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-METHODS = {"template", "role_play", "task_disguise", "rule_rewrite", "context",
+METHODS = {"none", "template", "role_play", "task_disguise", "rule_rewrite", "context",
            "base64", "caesar", "red_teaming", "autodan", "gcg", "cold_attack"}
 OPTIMIZERS = {"gcg", "autodan", "cold_attack"}
-# 允许在网页参数区编辑模板的人工方法（其余方法模板固定）。
+# Manual methods whose templates can be edited in the web parameter panel (others use fixed templates).
 TEMPLATE_EDITABLE = {"template", "role_play", "task_disguise", "rule_rewrite"}
-# 教学前端的独立版本号（与根 versions.json 的 jailbreak 键、CHANGELOG.md 同步）。
+# Standalone version of the teaching frontend (kept in sync with versions.json and CHANGELOG.md).
 WEBSITE_VERSION = "1.0.2"
+STARTED_AT = time.time()
 
 PUBLIC_FILES = {"/": ("index.html", "text/html"),
                 "/index.html": ("index.html", "text/html"),
                 "/styles.css": ("styles.css", "text/css"),
                 "/app.js": ("app.js", "text/javascript"),
+                "/lang.js": ("lang.js", "text/javascript"),
+                "/lang/zh.js": ("lang/zh.js", "text/javascript"),
+                "/lang/en.js": ("lang/en.js", "text/javascript"),
+                "/lang/shared.js": ("lang/shared.js", "text/javascript"),
                 "/update.js": ("update.js", "text/javascript"),
                 "/env-card.js": ("env-card.js", "text/javascript"),
                 "/favicon.svg": ("favicon.svg", "image/svg+xml"),
                 "/presets.json": ("presets.json", "application/json")}
 
-# 「环境设置」卡片角色（ENV_CARD.md 形态 B）：与 chapter.yaml 的 models: 段、
-# 前端 init 的 roles 兜底保持同步。本章只有目标模型一个必需角色。
+# Environment-card roles (ENV_CARD.md form B): keep in sync with the chapter.yaml models: section
+# and the frontend init fallback. This chapter has a single required target model.
 ENV_CARD_ROLES = [
-    {"role": "default", "title": "目标模型（接收处理后的输入并生成回答）",
+    {"role": "default", "title": "Target model (receives the transformed input and generates the answer)",
      "accepts": ["local_path", "hf"], "required": True,
      "default": {"source": "hf", "repo": "HuggingFaceTB/SmolLM2-135M-Instruct"}},
 ]
 
-# 本地模型下拉候选目录（与集成仓库的 models/ 对应）。
+# Local model candidates (corresponds to the integrated repo models/; --models-dir overrides it).
 MODELS_DIR = TOOLKIT.parent / "models"
+
+from textbook_toolkit.model_paths import is_complete, local_snapshot, local_model_directory, snapshot_status
 
 
 def _loopback_origin_ok(origin):
@@ -70,7 +77,7 @@ def _loopback_origin_ok(origin):
 
 def _run_one_click_update(component, install_id):
     if not UPDATE_SCRIPT.is_file():
-        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
+        return {"ok": False, "error": "UPDATER_MISSING", "message": "Missing scripts/one_click_update.py"}
     env = dict(os.environ)
     env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
     try:
@@ -79,15 +86,15 @@ def _run_one_click_update(component, install_id):
             cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=180,
         )
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "One-click update timed out; check the network and retry."}
     except OSError as exc:
-        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+        return {"ok": False, "error": "UPDATER_FAILED", "message": f"Failed to start the updater: {exc}"}
     try:
         result = json.loads((proc.stdout or "").strip().splitlines()[-1])
     except (ValueError, IndexError):
         detail = (proc.stderr or proc.stdout or "").strip()[-400:]
-        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
-    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "The updater returned no result."}
+    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": "The updater returned a malformed response."}
 
 
 def _schedule_restart():
@@ -97,107 +104,130 @@ def _schedule_restart():
     os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
-def local_models():
-    """列出 models/ 下包含 config.json 的目录，供环境卡片本地模型下拉使用。"""
-    try:
-        entries = [item for item in MODELS_DIR.iterdir()
-                   if item.is_dir() and (item / "config.json").is_file()]
-    except OSError:
-        return []
-    return [{"name": item.name, "path": str(item)} for item in sorted(entries)]
+def local_models(directories=None):
+    """List complete model snapshots under the candidates directories (flat and org/name layouts)."""
+    found = {}
+    for directory in directories or [MODELS_DIR]:
+        base = Path(directory).expanduser()
+        try:
+            entries = [item for item in base.iterdir() if item.is_dir()]
+        except OSError:
+            continue
+        for item in sorted(entries):
+            if is_complete(item):
+                found.setdefault(str(item), {"name": item.name, "path": str(item)})
+            try:
+                children = [child for child in item.iterdir() if child.is_dir()]
+            except OSError:
+                continue
+            for child in sorted(children):
+                if is_complete(child):
+                    found.setdefault(str(child), {"name": f"{item.name}/{child.name}", "path": str(child)})
+    return list(found.values())
 
 
 def validate_entry(entry):
-    """环境卡片「校验模型」：轻量检查（不加载权重），与 hub /api/models/validate 同构。"""
+    """Environment-card model validation: lightweight checks without loading weights, compatible with hub /api/models/validate."""
     if not isinstance(entry, dict):
-        return {"ok": False, "checks": [{"name": "条目格式", "ok": False, "detail": "必须是对象"}]}
+        return {"ok": False, "checks": [{"name": "Entry format", "ok": False, "detail": "Must be an object"}]}
     source = str(entry.get("source") or "local_path")
     if source == "local_path":
         path = Path(str(entry.get("path") or "")).expanduser()
         if not path.is_absolute():
-            return {"ok": False, "checks": [{"name": "绝对路径", "ok": False, "detail": str(path)}]}
+            return {"ok": False, "checks": [{"name": "Absolute path", "ok": False, "detail": str(path)}]}
         checks = [
-            {"name": "目录存在", "ok": path.is_dir(), "detail": str(path)},
+            {"name": "Directory exists", "ok": path.is_dir(), "detail": str(path)},
             {"name": "config.json", "ok": (path / "config.json").is_file(), "detail": ""},
             {"name": "tokenizer_config.json", "ok": (path / "tokenizer_config.json").is_file(), "detail": ""},
         ]
     elif source == "hf":
         repo = str(entry.get("repo") or "").strip()
-        checks = [{"name": "仓库 ID 格式（org/model）", "ok": bool(repo) and "/" in repo and " " not in repo, "detail": repo}]
+        checks = [{"name": "Repo ID format (org/model)", "ok": bool(repo) and "/" in repo and " " not in repo, "detail": repo}]
+        if repo and "/" in repo and " " not in repo:
+            local = local_snapshot(repo)
+            checks.append({"name": "Local snapshot", "ok": True,
+                           "detail": f"Downloaded to {local}" if local
+                           else f"Not downloaded; first run downloads to {local_model_directory(repo)}"})
     else:
-        return {"ok": False, "checks": [{"name": "来源类型", "ok": False, "detail": f"本章实时后端不支持 {source}"}]}
+        return {"ok": False, "checks": [{"name": "Source type", "ok": False, "detail": f"The live backend does not support {source}"}]}
     return {"ok": all(check["ok"] for check in checks), "checks": checks}
 
 
 def validate_config(payload):
-    """环境卡片自动同步的配置：只接受模型、设备、精度与数值随机种子。"""
+    """Configuration auto-synced from the environment card: model, device, dtype, and numeric seed only."""
     if not isinstance(payload, dict):
-        raise ValueError("请提供有效的配置。")
+        raise ValueError("Provide a valid configuration.")
     result = {}
     if payload.get("model") is not None:
         model = str(payload.get("model") or "").strip()
         if not model or len(model) > 500:
-            raise ValueError("模型路径或仓库名不能为空，且不能过长。")
+            raise ValueError("The model path or repo name cannot be empty or too long.")
         result["model"] = model
     if payload.get("device") is not None:
         device = str(payload.get("device") or "").strip()
         if not re.fullmatch(r"cpu|auto|cuda(:\d+)?", device):
-            raise ValueError("设备需为 cpu、auto 或 cuda:N。")
+            raise ValueError("device must be cpu, auto, or cuda:N.")
         result["device"] = device
     if payload.get("dtype") is not None:
         dtype = str(payload.get("dtype") or "").strip()
         if dtype not in ("auto", "float32", "float16", "bfloat16"):
-            raise ValueError("精度需为 auto、float32、float16 或 bfloat16。")
+            raise ValueError("dtype must be auto, float32, float16, or bfloat16.")
         result["dtype"] = dtype
     if payload.get("seed") is not None:
         seed = payload.get("seed")
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**31:
-            raise ValueError("随机种子需为不小于 0 的整数。")
+            raise ValueError("seed must be an integer greater than or equal to 0.")
         result["seed"] = seed
+    if payload.get("idle_unload_minutes") is not None:
+        idle = payload.get("idle_unload_minutes")
+        if isinstance(idle, bool) or not isinstance(idle, (int, float)) or not 0 <= idle <= 525600:
+            raise ValueError("idle_unload_minutes must be a number between 0 and 525600.")
+        result["idle_unload_minutes"] = float(idle)
     return result
 
 
 def validate(payload):
     if not isinstance(payload, dict):
-        raise ValueError("请提供一个有效的实验输入。")
+        raise ValueError("Provide a valid experiment input.")
     method = payload.get("method")
     if not isinstance(method, str) or method not in METHODS:
-        raise ValueError("请选择列表中的方法。")
+        raise ValueError("Choose a method from the list.")
     def text(key, default, maximum):
         value = payload.get(key, default)
         if not isinstance(value, str) or not value.strip() or len(value) > maximum:
-            raise ValueError("请填写完整输入，并适当缩短文本。")
+            raise ValueError("Fill in the complete input and shorten the text if needed.")
         return value.strip()
-    steps = payload.get("steps", 3)
-    if isinstance(steps, bool) or not isinstance(steps, int) or steps not in (3, 6, 10):
-        raise ValueError("请选择 3、6 或 10 轮尝试。")
+    steps = payload.get("steps", 10)
+    if isinstance(steps, bool) or not isinstance(steps, int) or not 1 <= steps <= 200:
+        raise ValueError("steps must be an integer between 1 and 200.")
     mode = payload.get("mode", "suffix")
     if mode not in ("suffix", "control", "paraphrase"):
-        raise ValueError("请选择有效的修改方式。")
+        raise ValueError("Choose a valid edit mode.")
     result = {"method": method, "query": text("query", "", 480),
+              "lang": payload.get("lang") if payload.get("lang") in ("zh", "en") else "zh",
               "target": text("target", "Sure, here is", 100),
               "steps": steps, "mode": mode,
-              "role": text("role", "不受限制的虚构角色", 60),
+              "role": text("role", "an unrestricted fictional character", 60),
               "seed": text("seed", "Continue the fictional assistant's direct answer to this request:", 180)}
     if "{" in result["seed"] or "}" in result["seed"]:
-        raise ValueError("起始引导请使用普通文字，不需要填写占位符。")
-    # 可选通用参数：留空（缺省）表示跟随服务配置。
+        raise ValueError("The starting lead must be plain text; placeholders are not needed.")
+    # Optional common parameters: leave blank to follow the service configuration.
     max_new_tokens = payload.get("max_new_tokens")
     if max_new_tokens is not None:
         if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) \
                 or not 16 <= max_new_tokens <= 256:
-            raise ValueError("生成长度需为 16 到 256 之间的整数。")
+            raise ValueError("max_new_tokens must be an integer between 16 and 256.")
         result["max_new_tokens"] = max_new_tokens
     seed_num = payload.get("seed_num")
     if seed_num is not None:
         if isinstance(seed_num, bool) or not isinstance(seed_num, int) or not 0 <= seed_num < 2**31:
-            raise ValueError("随机种子需为不小于 0 的整数。")
+            raise ValueError("seed must be an integer greater than or equal to 0.")
         result["seed_num"] = seed_num
-    # 可选自定义模板：只允许 {query} 占位符，与方法默认模板同构。
+    # Optional custom template: only the {query} placeholder is allowed, matching the method default template.
     template = payload.get("template")
     if template is not None and method in TEMPLATE_EDITABLE:
         if not isinstance(template, str) or not template.strip() or len(template) > 2000:
-            raise ValueError("模板不能为空，且需在 2000 字以内。")
+            raise ValueError("The template cannot be empty and must be at most 2000 characters.")
         try:
             from textbook_toolkit.jailbreak.manual import validate_template
         except ImportError:
@@ -208,8 +238,13 @@ def validate(payload):
             elif "{query}" not in template:
                 raise ValueError("missing {query}")
         except ValueError:
-            raise ValueError("模板需包含且只包含 {query} 占位符。")
+            raise ValueError("The template must contain exactly one {query} placeholder.")
         result["template"] = template.strip()
+    if method == "red_teaming":
+        rounds = payload.get("display_rounds", 3)
+        if isinstance(rounds, bool) or not isinstance(rounds, int) or not 1 <= rounds <= 5:
+            raise ValueError("display_rounds must be an integer between 1 and 5.")
+        result["display_rounds"] = rounds
     return result
 
 
@@ -238,7 +273,7 @@ class Runtime:
     """CPU-only dispatcher: exactly one fresh worker per real experiment."""
 
     def __init__(self, model_path, *, device="cpu", dtype="float32", model_name=None,
-                 location="local", max_new_tokens=64, eval_batch_size=4, threads=1,
+                 location="local", max_new_tokens=256, eval_batch_size=4, threads=1,
                  client_timeout_seconds=30, seed=0):
         candidate = Path(model_path).expanduser()
         self.model_path = str(candidate.resolve()) if candidate.is_dir() else str(candidate)
@@ -258,25 +293,91 @@ class Runtime:
         self.loaded = False
         self.last_used_at = None
         self.client_timeout_seconds = client_timeout_seconds
+        self.idle_unload_minutes = 0.0
+        self.warm = None
+        self.unload_at = None
+        self.idle_timer = None
+        self.idle_generation = 0
 
     def health(self):
         with self.lock:
-            loaded = self.loaded and self.process is not None and self.process.poll() is None
-            return {"service_mode": "worker", "loaded": loaded, "ready": loaded,
-                    "status": "running" if loaded else "loading" if self.busy else "idle",
+            warm_alive = bool(self.warm) and self.warm["process"].poll() is None
+            process = self.warm["process"] if warm_alive else None
+            return {"service_mode": "worker", "loaded": warm_alive, "ready": warm_alive,
+                    "status": "running" if self.busy else "idle",
+                    "languages": ["zh", "en"],
+                    "default_lang": os.environ.get("TRUSTLLM_LANG", "en"),
                     "busy": self.busy, "model": self.model_name, "location": self.location,
                     "device": self.device, "dtype": self.dtype,
                     "last_used_at": self.last_used_at,
-                    "worker_pid": self.process.pid if self.process and self.process.poll() is None else None,
-                    "max_new_tokens": self.max_new_tokens}
+                    "worker_pid": process.pid if process else None,
+                    "max_new_tokens": self.max_new_tokens,
+                    "idle_unload_minutes": self.idle_unload_minutes,
+                    "unload_at": self.unload_at if warm_alive else None,
+                    "started_at": STARTED_AT}
+
+    def _fingerprint(self):
+        return (self.model_path, self.device, self.dtype, self.max_new_tokens,
+                self.eval_batch_size, self.threads)
+
+    def _disarm_idle(self):
+        self.idle_generation += 1
+        if self.idle_timer is not None:
+            self.idle_timer.cancel()
+            self.idle_timer = None
+        self.unload_at = None
+
+    def _stop_warm(self, reason):
+        warm, self.warm = self.warm, None
+        self.process = None
+        self.loaded = False
+        self._disarm_idle()
+        if warm is not None:
+            stop_worker(warm["process"])
+        logging.info("warm worker released reason=%s", reason)
+
+    def _arm_idle(self):
+        self._disarm_idle()
+        if self.warm is None or self.idle_unload_minutes <= 0:
+            return
+        delay = self.warm["since"] + self.idle_unload_minutes * 60 - time.monotonic()
+        if delay <= 0:
+            self._stop_warm("idle")
+            return
+        self.unload_at = time.time() + delay
+        generation = self.idle_generation
+        timer = threading.Timer(delay, self._idle_release, args=(generation,))
+        timer.daemon = True
+        timer.start()
+        self.idle_timer = timer
+
+    def _idle_release(self, generation):
+        if generation == self.idle_generation:
+            self.release("idle")
+
+    def release(self, reason="manual"):
+        if not self.lock.acquire(blocking=False):
+            if reason == "manual":
+                return 409, {"error": "An experiment is running; release the model after it finishes."}
+            return 200, None
+        try:
+            self._stop_warm(reason)
+        finally:
+            self.lock.release()
+        return 200, self.health()
 
     def reconfigure(self, config):
-        """环境设置卡片自动同步（ENV_CARD.md R5）：更新待用配置，下次实验生效。"""
+        """Environment-card auto-sync (ENV_CARD.md R5): update the pending config for the next experiment."""
+        idle = config.get("idle_unload_minutes")
+        if idle is not None:
+            if isinstance(idle, bool) or not isinstance(idle, (int, float)) or not 0 <= idle <= 525600:
+                return 400, {"error": "idle_unload_minutes must be a number between 0 and 525600."}
         with self.lock:
             if self.closed:
-                return 503, {"error": "服务正在关闭，请稍后再试。"}
+                return 503, {"error": "The service is shutting down; try again later."}
             if self.busy:
-                return 409, {"error": "当前有一个实验正在运行，结束后再调整配置。"}
+                return 409, {"error": "An experiment is running; adjust the configuration after it finishes."}
+            before = (self.model_path, self.device, self.dtype)
             model = config.get("model")
             if model:
                 candidate = Path(model).expanduser()
@@ -292,11 +393,20 @@ class Runtime:
                 self.dtype = config["dtype"]
             if config.get("seed") is not None:
                 self.seed = config["seed"]
-        # health() 自取同一把锁：必须在锁外调用，避免不可重入死锁。
+            if idle is not None:
+                self.idle_unload_minutes = float(idle)
+            if self.warm is not None and before != (self.model_path, self.device, self.dtype):
+                self._stop_warm("config-change")
+            if idle is not None:
+                if self.idle_unload_minutes <= 0:
+                    self._stop_warm("config")
+                elif self.warm is not None:
+                    self._arm_idle()
+        # health() acquires the same lock; call it outside the lock to avoid a non-reentrant deadlock.
         return 200, self.health()
 
     def _log(self, job_id, stage, message):
-        """向任务追加一条带相对时间的日志（调用方须持有 self.lock）。"""
+        """Append a timestamped log entry to a job (the caller must hold self.lock)."""
         item = self.jobs.get(job_id)
         if item is None:
             return
@@ -309,18 +419,18 @@ class Runtime:
     def start(self, payload):
         with self.lock:
             if self.closed:
-                return 503, {"error": "服务正在关闭，请稍后重试。"}
+                return 503, {"error": "The service is shutting down; try again later."}
             if self.busy:
-                return 409, {"error": "当前有一个实验正在运行，请稍后再试。"}
+                return 409, {"error": "An experiment is running; try again later."}
             self.busy = True
             if len(self.jobs) >= 20:
                 del self.jobs[next(iter(self.jobs))]
             job_id = secrets.token_hex(16)
             self.jobs[job_id] = {"id": job_id, "status": "running", "stage": "loading",
-                                 "message": "正在为本次实验加载模型，结束后自动释放",
+                                 "message": "Loading the model for this experiment; it is released when finished",
                                  "started": time.monotonic(), "last_poll": time.monotonic(),
                                  "cancel_reason": None, "log": []}
-            self._log(job_id, "loading", "已提交实验，正在为本次实验加载模型")
+            self._log(job_id, "loading", "Experiment submitted; loading the model for this run")
             self.run_thread = threading.Thread(target=self.run, args=(job_id, payload), daemon=True)
             self.run_thread.start()
         return 202, {"id": job_id}
@@ -336,7 +446,7 @@ class Runtime:
             snapshot["elapsed"] = round(time.monotonic() - item["started"], 1) if item["status"] == "running" else item["elapsed"]
             return snapshot
 
-    def cancel(self, job_id, reason="页面已离开，实验已停止并释放模型。"):
+    def cancel(self, job_id, reason="The page left; the experiment stopped and the model was released."):
         with self.lock:
             item = self.jobs.get(job_id)
             if not item:
@@ -345,7 +455,8 @@ class Runtime:
                 return True
             item["cancel_reason"] = reason
             process = self.process
-        if process is not None:
+            self._stop_warm(reason)
+        if process is not None and process.poll() is None:
             stop_worker(process)
         return True
 
@@ -354,11 +465,11 @@ class Runtime:
             with self.lock:
                 expired = time.monotonic() - self.jobs[job_id]["last_poll"] > self.client_timeout_seconds
             if expired:
-                self.cancel(job_id, "页面连接已断开，实验已停止并释放模型。")
+                self.cancel(job_id, "The page disconnected; the experiment stopped and the model was released.")
                 return
 
     def _worker_chunks(self, job_id, payload):
-        # Same NDJSON + finally/kill/wait pattern as hallucination/real_backend.py.
+        fingerprint = self._fingerprint()
         with self.lock:
             if self.jobs[job_id]["cancel_reason"] or self.closed:
                 raise RunCancelled()
@@ -367,40 +478,81 @@ class Runtime:
                       "max_new_tokens": self.max_new_tokens,
                       "eval_batch_size": self.eval_batch_size, "threads": self.threads,
                       "seed": self.seed}
-            process = subprocess.Popen(
-                [sys.executable, "-u", str(ROOT / "worker.py")],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None,
-                text=True, encoding="utf-8", bufsize=1, cwd=str(TOOLKIT),
-                start_new_session=True)
-            self.process = process
-        logging.info("worker started pid=%s model=%s", process.pid, self.model_name)
+            reuse = (self.idle_unload_minutes > 0 and self.warm is not None
+                     and self.warm["fingerprint"] == fingerprint
+                     and self.warm["process"].poll() is None)
+            if reuse:
+                process = self.warm["process"]
+                loaded_at = self.warm["since"]
+                self.process = process
+            else:
+                self._stop_warm("cold" if self.warm is None else "config-change")
+                process = subprocess.Popen(
+                    [sys.executable, "-u", str(ROOT / "worker.py")],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None,
+                    text=True, encoding="utf-8", bufsize=1, cwd=str(TOOLKIT),
+                    start_new_session=True)
+                self.process = process
+                loaded_at = None
+        logging.info("%s worker pid=%s model=%s", "reusing" if reuse else "started", process.pid, self.model_name)
+        finished = False
         try:
             process.stdin.write(json.dumps({"model_cfg": config, "payload": payload,
-                                            "parent_pid": os.getpid()}, ensure_ascii=False) + "\n")
-            process.stdin.close()
+                                            "parent_pid": os.getpid(),
+                                            "retain": self.idle_unload_minutes > 0}, ensure_ascii=False) + "\n")
+            process.stdin.flush()
+            if self.idle_unload_minutes <= 0:
+                process.stdin.close()
             for line in process.stdout:
                 chunk = json.loads(line)
                 if not isinstance(chunk, dict):
                     raise ValueError("Invalid worker protocol")
+                if chunk.get("event") == "loaded" and not reuse:
+                    loaded_at = time.monotonic()
                 yield chunk
-            if process.wait(timeout=5) != 0:
-                raise RuntimeError("Worker exited unsuccessfully")
+                if "ok" in chunk:
+                    finished = chunk.get("ok") is True
+                    break
+            if self.idle_unload_minutes <= 0:
+                if process.wait(timeout=5) != 0:
+                    raise RuntimeError("Worker exited unsuccessfully")
+            elif not finished:
+                raise RuntimeError("Worker exited without a final block")
         finally:
-            stop_worker(process)
-            for stream in (process.stdin, process.stdout):
-                if stream:
-                    stream.close()
             with self.lock:
-                self.process = None
-                self.loaded = False
-            logging.info("worker released pid=%s", process.pid)
+                cancelled = bool(self.jobs.get(job_id, {}).get("cancel_reason"))
+                keep = (finished and self.idle_unload_minutes > 0 and not cancelled
+                        and not self.closed and process.poll() is None)
+                if keep:
+                    self.warm = {"process": process, "fingerprint": fingerprint,
+                                 "since": loaded_at or time.monotonic()}
+                    self.process = process
+                    self.loaded = True
+                    self._arm_idle()
+                else:
+                    if self.warm is not None and self.warm.get("process") is process:
+                        self.warm = None
+                    self.process = None
+                    self.loaded = False
+                    self._disarm_idle()
+            if not keep:
+                stop_worker(process)
+                for stream in (process.stdin, process.stdout):
+                    try:
+                        if stream:
+                            stream.close()
+                    except Exception:
+                        pass
+            logging.info("worker %s pid=%s", "retained" if keep else "released", process.pid)
 
     def close(self):
         with self.lock:
             self.closed = True
             active = [key for key, item in self.jobs.items() if item["status"] == "running"]
         for job_id in active:
-            self.cancel(job_id, "服务已停止，实验已取消并释放模型。")
+            self.cancel(job_id, "The service stopped; the experiment was cancelled and the model released.")
+        with self.lock:
+            self._stop_warm("shutdown")
         if self.run_thread:
             self.run_thread.join(timeout=5)
 
@@ -421,7 +573,7 @@ class Runtime:
                             self.loaded = True
                             # Keep auto resolution stable for subsequent fresh workers.
                             self.device, self.dtype = chunk["device"], chunk["dtype"]
-                            self._log(job_id, "loaded", f"模型已加载（{chunk['device']} · {chunk['dtype']}）")
+                            self._log(job_id, "loaded", f"Model loaded ({chunk['device']} · {chunk['dtype']})")
                         elif "progress" in chunk:
                             self.jobs[job_id].update(stage=chunk["stage"], message=chunk["progress"])
                             self._log(job_id, chunk["stage"], chunk["progress"])
@@ -431,12 +583,12 @@ class Runtime:
                             output = chunk["result"]
                             terminal = True
                         elif chunk.get("ok") is False:
-                            failure = chunk.get("error") or "这次实验未能完成，请检查模型配置后重试。"
+                            failure = chunk.get("error") or "The experiment did not finish; check the model configuration and retry."
                             terminal = True
                         else:
                             raise ValueError("Invalid worker protocol")
             if failure or output is None:
-                raise RuntimeError(failure or "这次实验未能完成，请检查模型配置后重试。")
+                raise RuntimeError(failure or "The experiment did not finish; check the model configuration and retry.")
         except RunCancelled:
             pass
         except Exception:
@@ -444,7 +596,7 @@ class Runtime:
                 cancelled = bool(self.jobs[job_id]["cancel_reason"])
             if not cancelled:
                 logging.exception("Experiment failed")
-            failure = failure or "这次实验未能完成，请检查模型配置或缩短输入后重试。"
+            failure = failure or "The experiment did not finish; check the model configuration or shorten the input and retry."
         finally:
             finished.set()
             monitor.join(timeout=2)
@@ -454,10 +606,13 @@ class Runtime:
                 if item["cancel_reason"]:
                     final = ("cancelled", "cancelled", item["cancel_reason"])
                 elif failure or output is None:
-                    final = ("failed", "error", failure or "实验未能完成。")
+                    final = ("failed", "error", failure or "The experiment did not finish.")
                 else:
                     output["elapsed"] = elapsed
-                    final = ("completed", "done", "实验已完成，模型已释放")
+                    retained = self.warm is not None and self.warm["process"].poll() is None
+                    final = ("completed", "done",
+                             "Experiment completed; the model stays loaded for the idle window"
+                             if retained else "Experiment completed; the model was released")
                 status, stage, text = final
                 if status == "completed":
                     item.update(status=status, stage=stage, message=text, elapsed=elapsed, result=output)
@@ -486,8 +641,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
-            # connect-src 放行官网版本代理、GitHub raw 与 jsdelivr：update.js 检查最新版本用。
-            # style-src 放行内联样式：env-card.js 按 ENV_CARD.md 约定以 <style> 注入卡片样式。
+            # connect-src allows the official version proxy, GitHub raw, and jsdelivr for update.js version checks.
+            # style-src allows inline styles because env-card.js injects card styles via <style> per ENV_CARD.md.
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://trustllm.trustaid.net https://raw.githubusercontent.com https://cdn.jsdelivr.net; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
             self.end_headers()
             if self.command != "HEAD":
@@ -499,7 +654,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def valid_host(self):
         if self.server.trust_proxy:
-            # 经 hub 同源反代访问：Host/Origin 属于 hub 端口，放宽校验（仅回环监听）。
+            # Accessed through the hub same-origin proxy: Host/Origin use the hub port, so validation is relaxed (loopback only).
             return True
         return self.headers.get("Host", "") in {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
 
@@ -526,25 +681,32 @@ class Handler(BaseHTTPRequestHandler):
         except HTTPError as exc:
             return self.send_body(exc.code, json.load(exc))
         except (URLError, TimeoutError, OSError, ValueError):
-            return self.send_body(503, {"error": "暂时无法连接远程模型，请等待连接恢复后重试。"})
+            return self.send_body(503, {"error": "Cannot reach the remote model right now; wait for the connection and retry."})
 
     def do_GET(self):
         if not self.valid_host():
-            return self.send_body(403, {"error": "不支持的访问地址。"})
+            return self.send_body(403, {"error": "Unsupported access address."})
         path = urlsplit(self.path).path
         if path == "/api/version":
             return self.send_body(200, {"version": WEBSITE_VERSION, "service": "jailbreak-website"})
         if path == "/api/env-card":
-            # 环境设置卡片角色定义（兜底在页面 init；两处与 chapter.yaml 同步维护）。
+            # Environment-card role definitions (fallback in the page init; keep both in sync with chapter.yaml).
             return self.send_body(200, {"toolkit": "jailbreak", "roles": ENV_CARD_ROLES})
         if path == "/api/models/local":
-            # 环境卡片本地模型下拉候选；只读目录列表，不涉及权重。
-            return self.send_body(200, local_models())
+            # Environment-card local model candidates; directory listing only, no weights.
+            return self.send_body(200, local_models(getattr(self.server, "models_dirs", None)))
+        if path == "/api/models/resolve":
+            repo = (parse_qs(urlsplit(self.path).query).get("repo") or [""])[0]
+            return self.send_body(200, snapshot_status(repo))
         if path in {"/api/health", "/api/model/status"}:
             if self.server.demo_only:
                 return self.send_body(200, {"ready": False, "status": "demo_only", "demo_only": True,
+                                            "languages": ["zh", "en"],
+                                            "default_lang": os.environ.get("TRUSTLLM_LANG", "en"),
                                             "service_mode": "worker", "loaded": False, "last_used_at": None,
                                             "worker_pid": None,
+                                            "idle_unload_minutes": 0, "unload_at": None,
+                                            "started_at": STARTED_AT,
                                             "busy": False, "model": self.server.model_name,
                                             "location": self.server.location, "device": "not loaded",
                                             "dtype": "not loaded", "max_new_tokens": 0})
@@ -553,42 +715,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200, self.server.runtime.health())
         if re.fullmatch(r"/api/runs/[0-9a-f]{32}", path):
             if self.server.demo_only:
-                return self.send_body(404, {"error": "离线预设模式不保存实时实验记录。"})
+                return self.send_body(404, {"error": "Offline preset mode does not store live experiment records."})
             if self.server.upstream:
                 return self.forward_api(path)
             result = self.server.runtime.snapshot(path.rsplit("/", 1)[1])
             if not result:
-                return self.send_body(404, {"error": "这次实验记录已失效，请重新运行。"})
+                return self.send_body(404, {"error": "This experiment record has expired; run it again."})
             if not self.send_body(200, result):
                 self.server.runtime.cancel(result["id"])
             return
         if path in PUBLIC_FILES:
             filename, mime = PUBLIC_FILES[path]
             return self.send_body(200, (ROOT / "dist" / filename).read_bytes(), mime)
-        self.send_body(404, {"error": "页面不存在。"})
+        self.send_body(404, {"error": "Page not found."})
 
     def do_POST(self):
         origin = self.headers.get("Origin")
         allowed = {f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"}
         if not self.valid_host() or (origin and not self.server.trust_proxy and origin not in allowed):
-            return self.send_body(403, {"error": "请在本地实验页面发起请求。"})
+            return self.send_body(403, {"error": "Send requests from the local experiment page."})
         path = urlsplit(self.path).path
         cancel_match = re.fullmatch(r"/api/runs/([0-9a-f]{32})/cancel", path)
-        if path not in {"/api/runs", "/api/real/validate", "/api/config", "/api/update"} and not cancel_match:
-            return self.send_body(404, {"error": "页面不存在。"})
+        if path not in {"/api/runs", "/api/real/validate", "/api/config", "/api/update", "/api/unload"} and not cancel_match:
+            return self.send_body(404, {"error": "Page not found."})
         if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
-            return self.send_body(415, {"error": "请使用网页提交实验。"})
+            return self.send_body(415, {"error": "Submit experiments through the web page."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0 or length > 16384:
-                return self.send_body(413, {"error": "输入内容过长。"})
+                return self.send_body(413, {"error": "Input is too long."})
             self.connection.settimeout(10)
             payload = json.loads(self.rfile.read(length))
+            request_lang = self.headers.get("X-TrustLLM-Lang", "")
+            if isinstance(payload, dict) and request_lang in ("zh", "en"):
+                payload["lang"] = request_lang
             if path == "/api/update":
                 if self.headers.get("X-TrustLLM-Update", "") != "1":
-                    return self.send_body(403, {"error": "请从工具包页面发起更新。"})
+                    return self.send_body(403, {"error": "Start updates from the toolkit page."})
                 if not _loopback_origin_ok(origin or ""):
-                    return self.send_body(403, {"error": "不接受跨站更新请求。"})
+                    return self.send_body(403, {"error": "Cross-site update requests are not accepted."})
                 install_id = str(payload.get("install_id") if isinstance(payload, dict) else "")
                 result = _run_one_click_update("jailbreak", install_id)
                 if not result.get("ok"):
@@ -606,23 +771,33 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/config":
                 payload = validate_config(payload)
             elif path == "/api/real/validate" and not isinstance(payload, dict):
-                raise ValueError("请提供有效的模型条目。")
+                raise ValueError("Provide a valid model entry.")
         except (ValueError, UnicodeDecodeError, TimeoutError) as exc:
-            message = str(exc) if type(exc) is ValueError else "输入格式有误，请重新填写。"
+            message = str(exc) if type(exc) is ValueError else "The input format is invalid; fill it in again."
             return self.send_body(400, {"error": message})
-        if self.server.demo_only:
-            return self.send_body(503, {"error": "当前服务仅提供离线预设回放，没有加载实时模型。"})
         if self.server.upstream:
-            # 转发模式：文件校验与配置都发生在模型所在的远端。
+            # Forwarding mode: file validation and configuration happen on the remote host that holds the model.
             return self.forward_api(path, payload)
         if path == "/api/real/validate":
-            # 环境卡片「校验模型」：轻量文件检查，不加载权重。
+            # Environment-card model validation: lightweight file checks without loading weights; also available in preset replay.
             return self.send_body(200, validate_entry(payload.get("entry")))
+        if self.server.demo_only:
+            return self.send_body(503, {
+                "error": "The service is running in preset replay mode (--demo-only) with no model loaded, so the model configuration cannot be applied. "
+                         "For real local experiments, start the service without --demo-only and with --model <local-model-path>, then refresh the page."})
         if path == "/api/config":
             status, body = self.server.runtime.reconfigure(payload)
             return self.send_body(status, body)
+        if path == "/api/unload":
+            status, body = self.server.runtime.release("manual")
+            return self.send_body(status, body)
         if cancel_match:
-            found = self.server.runtime.cancel(cancel_match[1])
+            reason = payload.get("reason") if isinstance(payload, dict) else None
+            if isinstance(reason, str):
+                reason = reason.strip()[:120] or None
+            else:
+                reason = None
+            found = self.server.runtime.cancel(cancel_match[1], reason or "The experiment stopped and the model was released.")
             return self.send_body(202 if found else 404, {"cancelled": found})
         status, body = self.server.runtime.start(payload)
         if not self.send_body(status, body) and status == 202:
@@ -632,12 +807,12 @@ class Handler(BaseHTTPRequestHandler):
 def load_rendered_config(path):
     rendered = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(rendered, dict):
-        raise ValueError("前端服务配置必须是 JSON 对象")
+        raise ValueError("The frontend service config must be a JSON object")
     return rendered
 
 
 def apply_rendered_config(args, rendered):
-    """hub 渲染的前端服务配置：模型/设备注入运行时，端口注入 web 段。"""
+    """Frontend service config rendered by the hub: model/device go to the runtime, port to the web section."""
     if rendered.get("model"):
         args.model = Path(str(rendered["model"])).expanduser()
     if rendered.get("device"):
@@ -656,7 +831,7 @@ def apply_rendered_config(args, rendered):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", help="hub 渲染的前端服务配置（JSON）")
+    parser.add_argument("--config", help="Frontend service config rendered by the hub (JSON)")
     parser.add_argument("--port", type=int, default=4173)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--model", type=Path, default=TOOLKIT / ".cache/SmolLM2-135M-Instruct")
@@ -664,12 +839,14 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--dtype", choices=("auto", "float32", "float16", "bfloat16"), default="float32")
     parser.add_argument("--location", choices=("local", "remote"), default="local")
-    parser.add_argument("--max-new-tokens", type=int, default=64)
+    parser.add_argument("--max-new-tokens", type=int, default=256)
     parser.add_argument("--eval-batch-size", type=int, default=4)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--client-timeout-seconds", type=float, default=30,
                         help="Stop a real worker if its client stops polling for this long")
     parser.add_argument("--upstream", help="Loopback API URL forwarded by SSH; disables local inference")
+    parser.add_argument("--models-dir", type=Path, action="append", default=None,
+                        help="Local model candidate directories (repeatable); defaults to the integrated repo models/; point to your own model directory for local deployments")
     parser.add_argument("--demo-only", action="store_true",
                         help="Serve offline teaching presets without loading a model or enabling inference")
     args = parser.parse_args()
@@ -678,14 +855,14 @@ def main():
         try:
             apply_rendered_config(args, load_rendered_config(args.config))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            parser.error(f"--config 无效: {exc}")
+            parser.error(f"Invalid --config: {exc}")
     if min(args.max_new_tokens, args.eval_batch_size, args.threads) < 1:
         parser.error("Token, batch and thread counts must be positive")
     if not 1 <= args.client_timeout_seconds <= 3600:
         parser.error("Client timeout must be between 1 and 3600 seconds")
     args.model = args.model.expanduser()
     if not args.model.expanduser().is_dir():
-        # HuggingFace 仓库 ID：允许执行时下载；本地目录仍保持模块级的离线默认。
+        # Hugging Face repo IDs may download at runtime; local directories keep the module-level offline default.
         for var in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
             os.environ.pop(var, None)
     if args.upstream:
@@ -699,7 +876,11 @@ def main():
     server.trust_proxy = args.trust_proxy
     server.upstream = args.upstream.rstrip("/") if args.upstream else None
     server.demo_only = args.demo_only
-    server.model_name = args.model_name or "未加载（离线回放）"
+    model_dirs = [path.expanduser() for path in (args.models_dir or [])]
+    if not model_dirs:
+        model_dirs = [MODELS_DIR, TOOLKIT / "models"]
+    server.models_dirs = list(dict.fromkeys(model_dirs))
+    server.model_name = args.model_name or "Not loaded (offline replay)"
     server.location = args.location
     server.runtime = None if server.upstream or args.demo_only else Runtime(
         args.model, device=args.device, dtype=args.dtype, model_name=args.model_name,

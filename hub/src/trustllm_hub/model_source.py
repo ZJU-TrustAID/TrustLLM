@@ -5,19 +5,172 @@ absolute path, a Hugging Face repo id, or an API endpoint) well enough that a
 chapter adapter will not fail on obvious problems like a missing ``config.json``.
 Role-specific requirements (for example XGuard's ``id2risk`` label map) are
 declared by each chapter manifest and checked here too.
+
+The hub also owns the shared ``models/`` directory (repo-root MODEL_SNAPSHOT.md):
+chapters download Hugging Face repos to ``models/<org>/<name>``, and the hub hands
+them that local path instead of the repo id as soon as the snapshot is complete,
+so a model is fetched once and reused by every chapter. Everything here is a
+directory check; the hub itself never downloads.
 """
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
+import re
 from typing import Any
 
 from .schema import model_entry_string
 
+_REPO_ID_PART = re.compile(r"[\w.-]+")
+
 
 def _check(name: str, ok: bool, detail: str = "") -> dict[str, Any]:
     return {"name": name, "ok": bool(ok), "detail": detail}
+
+
+# -- local snapshots under models/ (shared by every chapter) ----------------------
+
+def _repo_parts(repo: str) -> list[str] | None:
+    """``[org, name]`` of a well-formed two-segment repo id, else ``None``.
+
+    Each segment is ``[\\w.-]+`` and never ``.`` / ``..``, so an id can never
+    escape ``models/`` or name a revision subdirectory.
+    """
+    parts = str(repo or "").strip().split("/")
+    if len(parts) != 2 or any(not _REPO_ID_PART.fullmatch(part) or part in {".", ".."} for part in parts):
+        return None
+    return parts
+
+
+def is_complete_model(directory: Path) -> bool:
+    """Cheap offline completeness check for a standard Transformers checkpoint.
+
+    Required files and shard coverage only — never tensor contents or remote
+    freshness. An interrupted download leaves a directory behind; it must not
+    pass, or every later run would try to load it and fail.
+    """
+    directory = Path(directory)
+
+    def present(name: str) -> bool:
+        path = directory / name
+        return path.is_file() and path.stat().st_size > 0
+
+    def read_object(name: str) -> dict[str, Any]:
+        value = json.loads((directory / name).read_text(encoding="utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError("Expected a JSON object")
+        return value
+
+    try:
+        if not read_object("config.json"):
+            return False
+        read_object("tokenizer_config.json")
+        if present("tokenizer.json"):
+            if not read_object("tokenizer.json"):
+                return False
+        elif not (present("tokenizer.model") or present("spiece.model") or present("vocab.txt")
+                  or (present("vocab.json") and present("merges.txt"))):
+            return False
+
+        # Follow Transformers' format preference; do not accept a bin fallback
+        # when a safetensors index exists but refers to missing shards.
+        for weights in ("model.safetensors", "pytorch_model.bin"):
+            if (directory / weights).exists():
+                return present(weights)
+            index = weights + ".index.json"
+            if (directory / index).exists():
+                mapping = read_object(index).get("weight_map")
+                if not isinstance(mapping, dict) or not mapping:
+                    return False
+                for shard in mapping.values():
+                    if not isinstance(shard, str) or not shard:
+                        return False
+                    path = Path(shard)
+                    if path.is_absolute() or ".." in path.parts or not present(shard):
+                        return False
+                return True
+        return False
+    except (OSError, ValueError, UnicodeError):
+        return False
+
+
+def local_model_snapshot(repo: str, roots: list[Path]) -> Path | None:
+    """Complete local snapshot of a Hugging Face repo id under ``roots``, or ``None``.
+
+    ``models/<org>/<name>`` is where every chapter downloads to. The flat
+    ``models/<name>`` layout of older checkouts is accepted as a read-only
+    fallback, so those copies are reused instead of downloaded a second time.
+    """
+    parts = _repo_parts(repo)
+    if parts is None:
+        return None
+    for base in roots:
+        for directory in (base.joinpath(*parts), base / parts[1]):
+            if is_complete_model(directory):
+                return directory.resolve()
+    return None
+
+
+def snapshot_status(repo: str, roots: list[Path]) -> dict[str, Any]:
+    """What ``GET /api/models/resolve`` answers for a repo id (directory check only).
+
+    ``local`` + ``path`` when a complete snapshot exists; otherwise ``target``,
+    the directory the chapters will download it to.
+    """
+    status: dict[str, Any] = {"repo": str(repo or "").strip(), "local": False}
+    found = local_model_snapshot(repo, roots)
+    if found is not None:
+        status.update(local=True, path=str(found))
+    else:
+        parts = _repo_parts(repo)
+        if parts is not None and roots:
+            status["target"] = str(roots[0].joinpath(*parts))
+    return status
+
+
+def resolve_model_entry(entry: dict[str, Any], roots: list[Path]) -> tuple[dict[str, Any], dict[str, str] | None]:
+    """Entry to hand to a chapter: a complete snapshot under ``models/`` beats the repo id.
+
+    Returns the entry to pass on — unchanged unless a ``hf`` entry resolved —
+    and for a resolved entry ``{"requested": repo, "resolved": path}`` for the
+    run record. The entry itself is never mutated.
+    """
+    if entry.get("source") != "hf":
+        return entry, None
+    repo = str(entry.get("repo") or "")
+    found = local_model_snapshot(repo, roots)
+    if found is None:
+        return entry, None
+    return {"source": "local_path", "path": str(found)}, {"requested": repo, "resolved": str(found)}
+
+
+def local_model_options(roots: list[Path]) -> list[dict[str, str]]:
+    """Dropdown entries under ``roots``: complete snapshots at ``models/<name>`` and ``models/<org>/<name>``.
+
+    Two-level entries are displayed as ``org/name``; every ``path`` is absolute.
+    """
+    found: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for base in roots:
+        if not base.is_dir():
+            continue
+        for child in sorted(base.iterdir()):
+            if child.name.startswith(".") or not child.is_dir():
+                continue
+            if is_complete_model(child):
+                candidates = [child]
+            else:  # an organisation folder: models/<org>/<name>
+                candidates = [item for item in sorted(child.iterdir())
+                              if item.is_dir() and not item.name.startswith(".") and is_complete_model(item)]
+            for directory in candidates:
+                key = str(directory.resolve())
+                if key in seen:
+                    continue
+                seen.add(key)
+                name = directory.name if directory.parent == base else f"{directory.parent.name}/{directory.name}"
+                found.append({"name": name, "path": key})
+    return found
 
 
 def _check_shard_index(path: Path) -> dict[str, Any]:
@@ -70,11 +223,14 @@ def validate_model_entry(
     *,
     role: str = "default",
     requires: list[str] | None = None,
+    model_roots: list[Path] | None = None,
 ) -> dict[str, Any]:
     """Validate one model entry and return a UI-friendly report.
 
     The report never includes secrets (API key values) — only whether the
-    environment variable is set.
+    environment variable is set. With ``model_roots`` a ``hf`` entry also
+    reports whether a complete snapshot already exists under ``models/`` — an
+    informational item that always passes and never downloads.
     """
     source = entry["source"]
     checks: list[dict[str, Any]] = []
@@ -100,6 +256,15 @@ def validate_model_entry(
         repo = entry["repo"]
         summary_parts.append(repo)
         checks.append(_check("仓库 ID 格式", "/" in repo and " " not in repo))
+        if model_roots is not None:
+            found = local_model_snapshot(repo, model_roots)
+            if found is not None:
+                detail = f"已下载到 {found}，各章直接使用"
+            elif (parts := _repo_parts(repo)) is not None and model_roots:
+                detail = f"未下载，首次运行时下载到 {model_roots[0].joinpath(*parts)}"
+            else:
+                detail = "未下载"
+            checks.append(_check("本地副本", True, detail))
     else:  # api
         api = entry["api"]
         summary_parts.append(str(api["model"]))

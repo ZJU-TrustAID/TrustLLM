@@ -1,13 +1,12 @@
 # 可信大模型交互式教学平台（TrustLLM Toolkit Hub）· 集成前端
 
-《可信大模型》教材各章工具包的**统一入口**：一处设置公共参数（模型、设备、随机种子），选择章节进入各自的专业前端做具体配置，一键生成统一 YAML，再执行真实后端并将日志与结果回传到同一界面。定位类似 llama-factory 的 LlamaBoard：hub 负责配置与调度，各章 toolkit 保持独立可用。
+《可信大模型》教材各章工具包的**统一入口**：一处设置公共参数（模型、设备、随机种子），选择章节进入各自的专业前端做交互式教学实验。定位类似 llama-factory 的 LlamaBoard：hub 负责环境配置、章节服务的启停与同源反代，各章 toolkit 保持独立可用。hub 后端仍保留统一 YAML / 一次性执行接口（`POST /api/yaml`、`POST /api/runs`，可直接 CLI 复跑），但教学演示以各章前端为主，界面上不再提供这两个入口。
 
 ```text
 用户请求（总览页设置公共参数）
-    → 选择章节 → 章节工作台（iframe 嵌各章自带前端 + 参数抽屉）
-    → 生成 YAML（可预览 / 编辑 / 下载，可直接 CLI 复跑）
-    → 执行（hub 按 manifest 声明的 conda 环境起子进程跑该章适配器）
-    → 运行页（实时日志 → 结果块渲染 → 产物下载）
+    → 选择章节 → 章节工作台（iframe 嵌各章自带前端；hub 拉起 / 停止 / 重置该章服务）
+    → 在章节前端里做交互实验（方法、参数、环境卡都在各章自己的界面里）
+    （可复现：统一 YAML / 一次性执行接口仍可用，见第 3 节）
 ```
 
 ## 1. 安装与启动
@@ -37,23 +36,25 @@ python hub/start.py          # http://127.0.0.1:8680
 | 来源 | 填写 | 说明 |
 | --- | --- | --- |
 | 本地路径 | 任意**绝对路径**，如 `/data2/models/Qwen2.5-7B-Instruct`（支持 `~/` 与仓库相对路径） | hub 校验目录与 `config.json`/`tokenizer_config.json`，不移动、不复制权重 |
-| HuggingFace | 仓库 ID，如 `Qwen/Qwen2.5-7B-Instruct` | 适配器在执行时自动下载到 HF 缓存（`HF_HOME` 可自行设置） |
+| HuggingFace | 仓库 ID，如 `Qwen/Qwen2.5-7B-Instruct` | hub 在启动章节服务与一键运行前先查共享模型目录：`models/<org>/<name>`（兼容平铺的 `models/<name>`）已是完整副本，就把**本地路径**传给章节；否则交给章节在首次真实运行时下载到 `models/<org>/<name>`（见仓库根 `MODEL_SNAPSHOT.md`）。hub 自身不下载权重 |
 | OpenAI 兼容 API | base_url + API Key 环境变量名 + 模型名 | 仅对支持 API 的章节/方法生效（第六章检测的 OpenAI 后端、CoVe）；第四五章需本地权重 |
 
-角色化章节（第五章的 guard / target）在工作台抽屉里单独填写；勾选「同公共模型」可直接复用总览页的配置。模型目录必须完整（`config.json` + `tokenizer_config.json`）；XGuard 系护栏模型还会额外校验 `id2risk` 标签映射。
+角色化章节（第五章的 guard / target）在**该章前端内置的「模型与运行环境」卡片**里单独填写（见仓库根 `ENV_CARD.md`；嵌入 hub 时自动复制总览页的公共参数，修改后回传）。模型目录必须完整（`config.json` + `tokenizer_config.json`）；XGuard 系护栏模型还会额外校验 `id2risk` 标签映射。
 
 ## 3. 使用流程
 
 1. **总览页**：选模型来源并填写路径 → 「校验模型」→ 选设备 / dtype / seed。
-2. **章节卡片** → 进入工作台。左上是该章自带前端（首次点击「启动交互服务」，hub 会在该章自己的环境里拉起并嵌入 iframe，就绪后自动展示）；右侧抽屉配置模型角色与章节参数。
-3. **生成 YAML**：预览、编辑、下载。YAML 是可复现实验配置，可脱离前端直接执行：
-   ```bash
-   conda run -n hallucination python -m hallucination.hub_adapter --config xxx.yaml --output-dir ./out
-   ```
-4. **执行 ▶**：跳转运行页，实时日志；结束后展示结果块（表格 / markdown）与产物下载。
-5. **运行历史**：总览页底部，按会话查看。
+2. **章节卡片 / 左侧目录** → 进入工作台，主区就是该章自带前端（iframe）。工具栏三个按钮：
+   - **启动**：hub 在该章自己的 conda 环境里拉起前端服务，就绪后嵌入展示。清单声明 `frontend.autostart: true` 的轻量章节进入即自动启动。同一章的启动请求在服务端排队：自动启动和手动点击撞在一起时，只会真正启动一次。
+   - **停止**：停掉该章前端服务并清空工作区（章内未保存的对话、表单随之丢失；服务端磁盘上的记录保留）。只能停止 hub 自己拉起的服务，所以按钮在 hub 没有认领该服务时是灰的。
+   - **重置**：服务不动，只把该章前端重新加载一遍——等同于对该章做一次浏览器刷新，其它章节不受影响。
+3. **切换章节不丢状态**：hub 是一个不跳转的常驻页面，切到别的章节只是把当前章节的 iframe 隐藏；切回时对话、表单、进行中的请求原样保留。整页刷新（F5）或切换中英文会让所有章节回到初始状态（章节服务进程不受影响）。章节前端作者需要知道的细节见仓库根 [HUB_CHAPTER_LIFECYCLE.md](../HUB_CHAPTER_LIFECYCLE.md)。
 
-运行产物在 `workspace/sessions/<会话ID>/`：`config.yaml`（本次执行的 YAML）、`run.log`、`result.json`、`report.md` 等。
+可复现执行（界面未提供入口，按需直接调接口）：`POST /api/yaml` 由 hub 按 manifest 生成统一 YAML（`version / chapter / toolkit / common / models / chapter_params`），可脱离前端直接跑某章适配器：
+```bash
+conda run -n hallucination python -m hallucination.hub_adapter --config xxx.yaml --output-dir ./out
+```
+`POST /api/runs` 则由 hub 起子进程执行并在 `run.html?session=<会话ID>` 查看实时日志与结果。运行产物在 `workspace/sessions/<会话ID>/`：`config.yaml`、`run.log`、`result.json`、`report.md` 等。
 
 ## 4. 目录结构
 
@@ -68,8 +69,8 @@ hub/
 │   ├── runner.py         # 子进程执行：日志、停止、超时
 │   ├── chapter_server.py # 各章前端的启动 / 健康检查 / 复用 / 停止
 │   ├── sessions.py       # 会话目录与状态
-│   └── static/           # 总览 / 工作台 / 运行页（原生 JS，无构建）
-└── tests/                # 无 GPU 单测（假章节适配器走全链路）
+│   └── static/           # 常驻外壳 index.html（总览 + 章节工作台页内切换）/ 运行页（原生 JS，无构建）
+└── tests/                # 无 GPU 单测（假章节适配器走全链路）+ 零依赖浏览器测试（CDP 驱动 Chromium）
 
 <章节目录>/                # 如 hallucination/、guardrail_toolkit/、未来的其他章节
 ├── chapter.yaml           # 接入清单
@@ -85,7 +86,8 @@ hub/
    ```yaml
    chapter: 7
    title: 生成内容溯源
-   toolkit: provenance            # 小写字母/数字/-/_
+   toolkit: provenance            # 小写字母/数字/-/_；内部标识（URL/接口/存储键），保持稳定
+   name: Provena                  # 可选：hub 左侧目录显示的工具包名（产品名）；不填则显示 toolkit
    enabled: true
    brief: 水印嵌入与检测……
    setup:                         # 可选：conda 环境缺失时 hub 自动执行安装脚本
@@ -166,7 +168,7 @@ setup:
 ```bash
 # 1) 手动跑一遍脚本——就是正常安装路径，装完即得到该章环境：
 bash <章节>/setup.sh
-# 2) 到前端点「启动交互服务」：环境已存在 → hub 跳过安装、秒级就绪。
+# 2) 到前端点「启动」：环境已存在 → hub 跳过安装、秒级就绪。
 #    若想观察自动安装分支，把该章环境 conda env remove 后再点一次启动即可。
 ```
 
@@ -180,17 +182,23 @@ bash <章节>/setup.sh
 - **各章前端原样保留**：hub 不重写专业界面，只做启动/就绪/反代。要求前端资源引用使用**相对路径**（`styles.css`、`api/xxx`），这样同一份文件在独立部署（根路径）和代理路径下都能工作。「环境设置」卡片已内置到各章前端（ENV_CARD.md：嵌入时初始化复制顶栏公共参数，修改后写 `hub.env.{toolkit}.v1` 并 `postMessage {type:"trustllm-hub-env", common, models}` 回传；hub 章节页不再渲染参数卡片，服务启动与一键 YAML 从该 store 取值）。扩展点：章节前端可向 hub `postMessage` `{type:"trustllm-hub-params", chapter_params:{...}}` 回传内部配置。
 - **端口约定**：hub `8680`；章节前端 hallucination demo `8781`、guardrail `8782`、marksec `8783`、jailbreak `8784`、datamark（数据集水印）`8785`（`frontend_ports` 可覆盖，端口已被占用且健康检查通过时 hub 直接复用，不会重复启动；交互服务未启动时代理返回友好的 503 引导页）。
 - **轻量章自动启动**：manifest 声明 `frontend.autostart: true`（如无模型权重的教学 demo）时，进入工作台即自动启动交互前端；重型章节（guardrail 需拉起 vLLM）保持手动。
+- **常驻外壳、章节前端常驻**：`index.html` 是唯一的外壳文档，总览（`/`）与各章工作台（`/?toolkit=x`）用 `history.pushState` 页内切换，绝不整页跳转；每个章节一个固定的 `.embed-slot`，iframe 就绪后一直活着，切换只是显隐，所以章内的对话、表单、进行中的请求在切走再切回后原样保留。只有「停止」（销毁 iframe）、「重置」（重载 iframe，地址带 `?reset=1`）和整页刷新会重建。「重置」等同于对该章做一次浏览器刷新，不清各章持久化到 localStorage 的草稿、不重启服务；各章可按 [HUB_CHAPTER_LIFECYCLE.md](../HUB_CHAPTER_LIFECYCLE.md) 自愿响应 `reset=1`。旧链接 `chapter.html?toolkit=x` 自动转到新地址。
 - **YAML 即实验配置**：统一结构为 `version / chapter / toolkit / common / models / chapter_params`；`chapter_params` 由各章适配器严格校验。`chapter: "4-5"` 这类范围字符串用于覆盖多章的 toolkit。
 
 ## 7. 测试
 
 ```bash
 cd hub
-python -m pytest tests -q      # 42 个用例：schema / 清单 / 运行器 / API 全链路（假章节适配器，无需 GPU）
+python -m pytest tests -q      # schema / 清单 / 运行器 / API 全链路（假章节适配器，无需 GPU）
+
+# 常驻外壳的浏览器回归（切换不重载 / 重置重载 / 停止销毁 / chapter.html 跳转 / 整页刷新）。
+# 零依赖：Node ≥ 22，通过 CDP 驱动一个 Chromium；需要一个正在运行的 hub，会启动并最后停掉 datamark 的前端服务。
+node tests/shell_persistence.browser.mjs        # HUB_TEST_URL / CHROMIUM_PATH 可覆盖默认值
 ```
 
 ## 8. 已知边界
 
 - guardrail 一次性执行（full 模式）会为每次运行拉起并关闭 vLLM，适合低频审计；批量审计建议在工作台交互前端中进行（服务保持常驻）。
 - 修改某章 `chapter.yaml` 后需重启 hub（清单在启动时扫描）。
+- 章节前端服务是整台机器共用的单例：「停止」会停掉该章服务，影响同一台机器上所有正在使用它的浏览器用户；「重置」只重载自己页面里的 iframe，不影响他人。
 - hub 与各章前端默认只监听 `127.0.0.1`，远程访问请用 SSH 转发，不要直接改监听 `0.0.0.0` 暴露到公网。

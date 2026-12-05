@@ -1,4 +1,4 @@
-/* 总览页：环境表单（shell 共用渲染）、章节卡片、运行历史 */
+/* 总览视图：环境表单（shell 共用渲染）、章节卡片 */
 "use strict";
 
 function describeEntry(entry) {
@@ -12,7 +12,8 @@ async function loadChapters() {
   grid.innerHTML = `<p class='muted'>${t("overview.loading")}</p>`;
   let chapters;
   try {
-    chapters = Shell.chapters.length ? Shell.chapters : await HUB.get("/api/chapters");
+    await Shell.init();
+    chapters = Shell.chapters;
   } catch (err) {
     grid.innerHTML = `<p class="muted">${t("overview.chapters.error")}${escapeHtml(err.message)}</p>`;
     return;
@@ -32,42 +33,18 @@ async function loadChapters() {
           : el("span", { class: "chip gray" }, t("overview.chapter.building"))),
     );
     if (chapter.enabled) {
-      card.addEventListener("click", () => { location.href = `chapter.html?toolkit=${chapter.toolkit}`; });
+      // 页内进入章节：不整页跳转，各章 iframe 才能常驻
+      card.addEventListener("click", () => Shell.navigate(chapter.toolkit));
     }
     grid.append(card);
   }
   if (!chapters.length) grid.innerHTML = `<p class='muted'>${t("overview.chapters.empty")}</p>`;
 }
 
-async function loadHistory() {
-  const box = document.getElementById("history");
-  let runs;
-  try {
-    runs = await HUB.get("/api/runs?limit=8");
-  } catch (err) {
-    box.innerHTML = `<p class="muted">${t("overview.history.error")}${escapeHtml(err.message)}</p>`;
-    return;
-  }
-  box.innerHTML = "";
-  if (!runs.length) {
-    box.append(el("p", { class: "empty" }, t("overview.history.empty")));
-    return;
-  }
-  for (const run of runs) {
-    box.append(el("div", { class: "history-item" },
-      el("span", { html: stateChip(run.state) }),
-      el("span", { class: "sess" }, run.session),
-      el("span", { class: "muted" }, tf("overview.history.item", { chapter: run.chapter, toolkit: run.toolkit || "" })),
-      el("span", { class: "spacer" }),
-      el("a", { href: `run.html?session=${run.session}` }, t("overview.history.view"))));
-  }
-}
-
 function init() {
-  Shell.init(null);
-  renderEnvForm(document.getElementById("env-form"), () => Shell.renderTopbar(null));
+  Shell.init();
+  renderEnvForm(document.getElementById("env-form"), () => Shell.renderTopbar());
   loadChapters();
-  loadHistory();
 }
 
 init();

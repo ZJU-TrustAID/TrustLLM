@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 import yaml
 
 from . import LOSSES, METHODS
+from .lang import env_lang, request_context, request_lang, tr
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         )
         self.end_headers()
         try:
@@ -80,6 +81,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):  # noqa: N802
+        with request_context(request_lang(urlsplit(self.path).query, self.headers)):
+            self._get()
+
+    def _get(self):
         parsed = urlsplit(self.path)
         try:
             if parsed.path == "/api/docs":
@@ -93,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_content(path.read_text(encoding="utf-8"), "text/plain; charset=utf-8")
                 return
             if parsed.path == "/api/health":
-                self.send_content('{"status":"ok"}', "application/json; charset=utf-8")
+                self.send_content(json.dumps({"status": "ok", "languages": ["zh", "en"], "default_lang": env_lang()}), "application/json; charset=utf-8")
                 return
             static_files = {
                 "/": ("index.html", "text/html"),
@@ -101,14 +106,18 @@ class Handler(BaseHTTPRequestHandler):
                 "/styles.css": ("styles.css", "text/css"),
                 "/guide.css": ("guide.css", "text/css"),
             }
+            shared = {"/" + name: name for name in ("lang.js", "lang/zh.js", "lang/en.js", "lang/shared.js", "page-lang.js")}
+            if parsed.path in shared:
+                self.send_content((STATIC_ROOT.parent / "online_static" / shared[parsed.path]).read_bytes(), "text/javascript; charset=utf-8")
+                return
             filename, mime = static_files.get(parsed.path, (None, None))
             if filename is None:
                 raise ValueError("Not found")
             self.send_content((STATIC_ROOT / filename).read_bytes(), mime + "; charset=utf-8")
         except (ValueError, FileNotFoundError, KeyError):
-            self.send_content("Not found", "text/plain; charset=utf-8", 404)
+            self.send_content(tr("request.not_found"), "text/plain; charset=utf-8", 404)
         except Exception:
-            self.send_content('{"error":"文档读取失败，请检查服务日志"}', "application/json; charset=utf-8", 500)
+            self.send_content(json.dumps({"error": tr("request.docs_failed")}, ensure_ascii=False), "application/json; charset=utf-8", 500)
 
     def log_message(self, format, *args):
         return

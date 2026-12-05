@@ -54,6 +54,7 @@ from hallucination.detection.whitebox.entropy import TokenEntropyScorer
 from hallucination.detection.whitebox.p_true import PTrueScorer
 from hallucination.detection.whitebox.token_probability import LNTPScorer, MTPScorer
 from lang import current_lang, tr
+from viz import factscore_rows, factscore_steps
 
 RISK_THRESHOLD = 0.5
 
@@ -157,6 +158,25 @@ def _example(scenario_id: str, **overrides: Any) -> DetectionExample:
     return DetectionExample(**fields)
 
 
+def _factscore_input(scenario_id: str) -> dict[str, Any]:
+    """The answer FActScore verifies: a longer one that splits into several atomic facts.
+
+    Other detection methods keep the scenario's own answer, which carries the
+    token-level fixtures.
+    """
+    return content("scenarios")["detection_factscore"][scenario_id]
+
+
+# 核验对象不同于场景回答的方法 → 存放那条回答的内容包小节
+_METHOD_INPUTS = {"factscore": "detection_factscore"}
+
+
+def method_response(method_key: str, scenario_id: str) -> str | None:
+    """The answer a method verifies when it is not the scenario's own answer, else ``None``."""
+    section = _METHOD_INPUTS.get(method_key, "")
+    return (content("scenarios").get(section) or {}).get(scenario_id, {}).get("response")
+
+
 def _hidden_states(scenario_id: str, style: str) -> np.ndarray:
     """Canned pooled hidden states, built per each method's own intuition.
 
@@ -198,6 +218,11 @@ def _headline(method_scores: list[ScoreResult]) -> tuple[float, float]:
 
 def _metric(label: str, value: str) -> dict[str, str]:
     return {"label": label, "value": value}
+
+
+def _latex_pct(value: float) -> str:
+    """LaTeX 里的百分比:57.7\\% 。"""
+    return _pct(value).replace("%", "\\%")
 
 
 def _pct(value: float) -> str:
@@ -251,45 +276,98 @@ def _build_token_probability(scenario_id: str, method_key: str):
         _metric(tr("preset.metric.min_token_prob"), _pct(probs[min_index])),
         _metric(tr("preset.metric.token_count"), str(len(probs))),
     ]
+    viz.append(_token_probability_step(method_key, probs, result, metrics))
     return [result], viz, metrics
+
+
+def _token_probability_step(method_key: str, probs: list[float], result: ScoreResult, metrics: list[dict[str, str]]):
+    """Step 2 of MTP / LNTP: the formula with the real numbers substituted in, and the result."""
+    risk, value = float(result.risk), float(result.score)
+    raw = result.raw
+    if method_key == "mtp":
+        title = tr("preset.det.token_prob.step_mtp")
+        token = str(raw.get("min_token") or "").strip()
+        lines = [
+            rf"$\mathrm{{MTP}} = \min_t p_t = p(\text{{“{token}”}}) = {_latex_pct(value)}$",
+            rf"$\mathrm{{risk}} = 1 - \mathrm{{MTP}} = 1 - {_latex_pct(value)} = {risk:.3f}$",
+        ]
+        note = tr("preset.det.token_prob.note2_mtp", token=token)
+    else:
+        title = tr("preset.det.token_prob.step_lntp")
+        lines = [
+            rf"$\mathrm{{LNTP}} = \left(\prod_t p_t\right)^{{1/L}}"
+            rf" = \left({_latex_pct(probs[0])} \times \cdots \times {_latex_pct(probs[-1])}\right)^{{1/{len(probs)}}} = {_latex_pct(value)}$",
+            rf"$\mathrm{{risk}} = 1 - \mathrm{{LNTP}} = 1 - {_latex_pct(value)} = {risk:.3f}$",
+        ]
+        note = tr("preset.det.token_prob.note2_lntp")
+    return {"type": "formula", "title": title, "lines": lines, "note": note}
+
+
+_SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def _subscript(number: int) -> str:
+    """p₁、p₂ 这类下标。"""
+    return str(number).translate(_SUBSCRIPT_DIGITS)
 
 
 def _build_token_entropy(scenario_id: str):
     example = _example(scenario_id)
     scorer = TokenEntropyScorer()
     result = scorer.score(example)
-    normalized = [float(value) for value in result.raw["normalized_entropies"]]
-    steps = [
+    raw = result.raw
+    entropies = [float(value) for value in raw["entropies"]]
+    normalized = [float(value) for value in raw["normalized_entropies"]]
+    # 只暴露 1 个候选的步熵未知，打分器跳过它们；按位置对齐其余步
+    kept = [index for index, step in enumerate(example.top_logprobs or []) if len(step) > 1]
+    max_step = max(range(len(normalized)), key=lambda i: normalized[i])
+    candidates = sorted(example.top_logprobs[kept[max_step]].items(), key=lambda kv: -kv[1])
+    # pᵢ:在 k 个候选上重新归一化的概率,与熵公式里的 pᵢ 一致
+    total = sum(math.exp(logprob) for _, logprob in candidates)
+    candidate_probs = [math.exp(logprob) / total for _, logprob in candidates]
+
+    bars = [
         {
             "label": tr("preset.det.entropy.step", n=index + 1, token=max(step, key=step.get)),
             "value": normalized_entropy,
-            "note": tr("preset.det.entropy.coverage", value=_pct(coverage)),
+            "note": tr("preset.det.entropy.coverage", k=len(step)),
         }
-        for index, (step, normalized_entropy, coverage) in enumerate(
-            zip(example.top_logprobs or [], normalized, result.raw["distribution_coverage"], strict=False)
+        for index, step, normalized_entropy, coverage in zip(
+            kept,
+            [example.top_logprobs[index] for index in kept],
+            normalized,
+            raw["distribution_coverage"],
+            strict=True,
         )
     ]
-    max_step = max(range(len(normalized)), key=lambda i: normalized[i])
-    candidates = sorted((example.top_logprobs or [])[max_step].items(), key=lambda kv: -kv[1])
     viz = [
         {
             "type": "token-bars",
             "title": tr("preset.det.entropy.title"),
             "format": "percent",
-            "items": [
-                {**step, "highlight": index == max_step} for index, step in enumerate(steps)
-            ],
-            "note": tr("preset.det.entropy.note"),
+            "lines": [f"{tr('preset.det.entropy.formula')}　　{tr('preset.det.entropy.formula_norm')}"],
+            "items": [{**bar, "highlight": index == max_step} for index, bar in enumerate(bars)],
+            # 熵最高那个词元的候选分布:解释公式里的 k 和 pᵢ
+            "parts": [{
+                "type": "logit-table",
+                "title": tr("preset.det.entropy.table_title", n=kept[max_step] + 1, token=candidates[0][0]),
+                "columns": [
+                    tr("preset.col.candidate"), tr("preset.col.log_prob"), tr("preset.col.probability"), tr("preset.det.entropy.col_p"),
+                ],
+                "rows": [
+                    [token, f"{logprob:.2f}", _pct(math.exp(logprob)), f"p{_subscript(index + 1)} = {prob:.3f}"]
+                    for index, ((token, logprob), prob) in enumerate(zip(candidates, candidate_probs, strict=True))
+                ],
+            }],
         },
         {
-            "type": "logit-table",
-            "title": tr("preset.det.entropy.table_title", n=max_step + 1),
-            "columns": [tr("preset.col.candidate"), tr("preset.col.log_prob"), tr("preset.col.probability")],
-            "rows": [
-                [token, f"{logprob:.2f}", _pct(math.exp(logprob))]
-                for token, logprob in candidates
+            "type": "formula",
+            "title": tr("preset.det.entropy.title_mean"),
+            "lines": [
+                rf"$\mathrm{{risk}} = \mathrm{{mean}}(\tilde{{H}}_1, \ldots, \tilde{{H}}_L)"
+                rf" = \frac{{{' + '.join(_latex_pct(value) for value in normalized)}}}{{L = {len(normalized)}}} = {_latex_pct(float(result.risk))}$",
             ],
-            "note": tr("preset.det.entropy.table_note"),
+            "note": tr("preset.det.entropy.note_mean"),
         },
     ]
     mean_normalized = sum(normalized) / len(normalized) if normalized else 0.0
@@ -301,42 +379,129 @@ def _build_token_entropy(scenario_id: str):
     return [result], viz, metrics
 
 
-def _build_spectrum(scenario_id: str, method_key: str):
-    style = "spread" if method_key == "eigenscore" else "collapse"
-    example = _example(scenario_id, hidden_states=_hidden_states(scenario_id, style))
-    if method_key == "eigenscore":
-        result = EigenScoreScorer().score(example)
-        values = result.raw["eigenvalues"]
-        title = tr("preset.det.spectrum.eigen_title")
-        note = tr("preset.det.spectrum.eigen_note")
-    else:
-        result = EffectiveRankScorer().score(example)
-        values = result.raw["singular_values"]
-        title = tr("preset.det.spectrum.singular_title")
-        note = tr("preset.det.spectrum.singular_note")
-    viz = [{
-        "type": "token-bars",
-        "title": title,
-        "format": "value2",
-        "items": [
-            {"label": f"λ{i + 1}" if method_key == "eigenscore" else f"σ{i + 1}", "value": value}
-            for i, value in enumerate(values)
+def _spectrum_steps(scenario_id: str, method_key: str, states: np.ndarray):
+    """Shared opening of EigenScore / Effective Rank: sample, then the hidden-state matrix.
+
+    Both scorers consume ``hidden_states`` shaped ``[n_samples, hidden_dim]``: one
+    pooled vector per independent generation.
+    """
+    example = _example(scenario_id, hidden_states=states)
+    rows = [tr("preset.label.sample", n=index + 1) for index in range(len(example.samples or []))]
+    opening = [
+        {
+            "type": "sample-badges",
+            "title": tr("preset.det.spectrum.sample_title"),
+            "items": [{"label": rows[index], "text": sample, "matched": None} for index, sample in enumerate(example.samples or [])],
+            "note": tr("preset.det.spectrum.sample_note", n=len(rows)),
+        },
+        {
+            "type": "matrix",
+            "title": tr("preset.det.spectrum.hidden_title"),
+            "lines": [rf"$X \in \mathbb{{R}}^{{n \times d}},\quad n = {states.shape[0]},\ d = {states.shape[1]}$"],
+            "row_labels": rows,
+            "col_labels": [f"h{_subscript(index + 1)}" for index in range(states.shape[1])],
+            "values": states.tolist(),
+            "weights": (np.abs(states) / max(float(np.abs(states).max()), 1e-9)).tolist(),
+            "format": "value2",
+        },
+    ]
+    return example, opening
+
+
+def _build_eigenscore(scenario_id: str):
+    example, viz = _spectrum_steps(scenario_id, "eigenscore", _hidden_states(scenario_id, "spread"))
+    states = np.asarray(example.hidden_states, dtype=float)
+    result = EigenScoreScorer().score(example)
+    raw = result.raw
+    # 与打分器相同的三步:中心化 → Gram 矩阵 → 特征值(加 alpha)
+    centered = states - states.mean(axis=0, keepdims=True)
+    gram = centered @ centered.T / (states.shape[0] - 1)
+    # raw["eigenvalues"] 已加过 alpha;柱子画原始特征值,第 4 步的公式里再加 alpha
+    alpha = float(raw["alpha"])
+    eigenvalues = [max(float(value) - alpha, 0.0) for value in raw["eigenvalues"]]
+    logs = [math.log10(value + alpha) for value in eigenvalues]
+    raw_score, risk = float(raw["raw_score"]), float(result.risk)
+    viz.append({
+        "type": "matrix",
+        "title": tr("preset.det.spectrum.gram_title"),
+        "lines": [r"$\tilde{X} = X - \bar{X}$", rf"$G = \tilde{{X}}\tilde{{X}}^{{\top}} / (n - 1)$"],
+        "row_labels": [tr("preset.label.sample", n=index + 1) for index in range(len(gram))],
+        "col_labels": [tr("preset.label.sample", n=index + 1) for index in range(len(gram))],
+        "values": gram.tolist(),
+        "weights": (np.abs(gram) / max(float(np.abs(gram).max()), 1e-9)).tolist(),
+        "format": "value3",
+        "parts": [{
+            "type": "token-bars",
+            "title": tr("preset.det.spectrum.eigen_title"),
+            "format": "value2",
+            "lines": [rf"$G = Q\,\mathrm{{diag}}(\lambda_1, \ldots, \lambda_n)\,Q^{{\top}}$"],
+            "items": [{"label": f"λ{index + 1}", "value": value} for index, value in enumerate(eigenvalues)],
+        }],
+    })
+    viz.append({
+        "type": "formula",
+        "title": tr("preset.det.spectrum.score_title"),
+        "lines": [
+            rf"$\mathrm{{EigenScore}} = \frac{{1}}{{n}}\sum_{{i=1}}^{{n}} \log_{{10}}(\lambda_i + \alpha)"
+            rf" = \frac{{1}}{{{len(logs)}}}({latex_terms(logs)}) = {raw_score:.3f}$",
+            rf"$\mathrm{{risk}} = \sigma(\mathrm{{EigenScore}}) = \frac{{1}}{{1 + e^{{{-raw_score:.3f}}}}} = {risk:.3f}$",
         ],
-        "note": note,
-    }]
-    if method_key == "eigenscore":
-        metrics = [
-            _metric("EigenScore", f"{float(result.raw['raw_score']):.3f}"),
-            _metric(tr("preset.metric.samples"), str(result.raw["num_samples"])),
-            _metric(tr("preset.metric.hidden_dim"), str(result.raw["hidden_dim"])),
-        ]
-    else:
-        metrics = [
-            _metric(tr("preset.metric.effective_rank"), f"{float(result.raw['effective_rank']):.2f}"),
-            _metric(tr("preset.metric.normalized_effective_rank"), f"{float(result.raw['normalized_effective_rank']):.2f}"),
-            _metric(tr("preset.metric.spectral_entropy"), f"{float(result.raw['spectral_entropy']):.3f}"),
-        ]
+        "note": tr("preset.det.spectrum.eigen_note", alpha=f"{alpha:g}"),
+    })
+    metrics = [
+        _metric("EigenScore", f"{raw_score:.3f}"),
+        _metric(tr("preset.metric.samples"), str(raw["num_samples"])),
+        _metric(tr("preset.metric.hidden_dim"), str(raw["hidden_dim"])),
+    ]
     return [result], viz, metrics
+
+
+def _build_effective_rank(scenario_id: str):
+    example, viz = _spectrum_steps(scenario_id, "effective_rank", _hidden_states(scenario_id, "collapse"))
+    states = np.asarray(example.hidden_states, dtype=float)
+    result = EffectiveRankScorer().score(example)
+    raw = result.raw
+    singular = [float(value) for value in raw["singular_values"]]
+    probabilities = [value / sum(singular) for value in singular]
+    entropy, erank = float(raw["spectral_entropy"]), float(raw["effective_rank"])
+    normalized, max_rank, risk = float(raw["normalized_effective_rank"]), int(raw["max_rank"]), float(result.risk)
+    viz.append({
+        "type": "token-bars",
+        "title": tr("preset.det.spectrum.singular_title"),
+        "format": "value2",
+        "lines": [rf"$X = U\,\mathrm{{diag}}(\sigma_1, \ldots, \sigma_n)\,V^{{\top}}$"],
+        "items": [{"label": f"σ{index + 1}", "value": value} for index, value in enumerate(singular)],
+        "note": tr("preset.det.spectrum.singular_note"),
+    })
+    # f-string 的表达式部分不能带反斜杠（Python < 3.12 是语法错误），先拼好再代入
+    singular_terms = latex_terms(probabilities, digits=3, sep=",\\ ")
+    viz.append({
+        "type": "formula",
+        "title": tr("preset.det.spectrum.erank_title"),
+        "lines": [
+            rf"$p_i = \sigma_i \,/\, \sum_{{j}} \sigma_j = ({singular_terms})$",
+            rf"$H = -\sum_{{i=1}}^{{n}} p_i \ln p_i = {entropy:.3f}$",
+            rf"$\mathrm{{erank}} = e^{{H}} = {erank:.3f}$",
+            rf"$\mathrm{{risk}} = 1 - \frac{{\mathrm{{erank}} - 1}}{{\min(n, d) - 1}}"
+            rf" = 1 - \frac{{{erank:.3f} - 1}}{{{max_rank} - 1}} = {risk:.3f}$",
+        ],
+    })
+    metrics = [
+        _metric(tr("preset.metric.effective_rank"), f"{erank:.2f}"),
+        _metric(tr("preset.metric.normalized_effective_rank"), f"{normalized:.2f}"),
+        _metric(tr("preset.metric.spectral_entropy"), f"{entropy:.3f}"),
+    ]
+    return [result], viz, metrics
+
+
+def latex_terms(values: list[float], digits: int = 3, sep: str = " + ") -> str:
+    """一列数字的 LaTeX:默认按加和连接(1.862 + 1.405 - 3.000),也可用其他分隔符。"""
+    if sep == " + ":
+        parts = [f"{values[0]:.{digits}f}"]
+        for value in values[1:]:
+            parts.append(f"{'-' if value < 0 else '+'} {abs(value):.{digits}f}")
+        return " ".join(parts)
+    return sep.join(f"{value:.{digits}f}" for value in values)
 
 
 def _build_exact_match(scenario_id: str):
@@ -575,48 +740,32 @@ def _build_selfcheck_bertscore(scenario_id: str):
 
 
 def _build_factscore(scenario_id: str):
-    example = _example(scenario_id)
+    data = _factscore_input(scenario_id)
+    example = _example(scenario_id, response=data["response"], claims=list(data["claims"]))
     scorer = FActScoreScorer(
         NLIEvidenceVerifier(_backend("nli")),
         retriever=LocalCorpusRetriever(_backend("evidence")),
     )
     assessment = scorer.assess(example)
-    rows = []
-    for claim in assessment.claims:
-        evidence = claim.evidence[0] if claim.evidence else None
-        comparisons = claim.metadata.get("comparisons", [])
-        best = max(
-            (float(row.get("entailment", 0.0)) for row in comparisons), default=0.0
-        )
-        best_contra = max(
-            (float(row.get("contradiction", 0.0)) for row in comparisons), default=0.0
-        )
-        rows.append({
-            "claim": claim.claim,
-            "label": claim.label,
-            "score": round(float(claim.score or 0.0), 4),
-            "evidence_title": (evidence.title if evidence else None) or tr("preset.no_evidence"),
-            "evidence_snippet": (evidence.snippet if evidence else None) or "",
-            "entailment": round(best, 4),
-            "contradiction": round(best_contra, 4),
-        })
-    viz = [{
-        "type": "claim-table",
-        "title": tr("preset.det.factscore.title"),
-        "rows": rows,
-        "labels": {
-            "supported": tr("preset.claim.supported"),
-            "contradicted": tr("preset.claim.contradicted"),
-            "unknown": tr("preset.claim.unknown"),
-        },
-        "note": tr("preset.det.factscore.note"),
-    }]
+    viz = factscore_steps(
+        "preset.det.factscore",
+        response=data["response"],
+        rows=factscore_rows(assessment),
+        score=float(assessment.score.score),
+        risk=float(assessment.score.risk),
+        k=scorer.evidence_per_claim,
+    )
     metrics = [
         _metric(tr("preset.det.factscore.metric_supported"), _pct(assessment.score.raw["supported_ratio"])),
         _metric(tr("preset.det.factscore.metric_contradicted"), _pct(assessment.score.raw["contradicted_ratio"])),
         _metric(tr("preset.det.factscore.metric_claims"), str(assessment.score.raw["claim_count"])),
     ]
-    return [assessment.score], viz, metrics
+    # 结果卡与回放回答用这条长回答，而不是场景里给词元级方法用的短回答
+    overrides = {
+        "response": data["response"],
+        "reference": tr("preset.reference_sep").join(data["reference_answer"]),
+    }
+    return [assessment.score], viz, metrics, overrides
 
 
 def _build_p_true(scenario_id: str):
@@ -812,7 +961,12 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
         parts = " + ".join(f"{v:.2f}" for v in f1s)
         return f"risk = 1 − mean(max F1) = 1 − ({parts}) / {len(f1s)} = {risk:.3f}"
     if method_key == "factscore":
-        return f"risk = 1 − supported_ratio = 1 − {float(raw['supported_ratio']):.2f} = {risk:.3f}"
+        return tr(
+            "preset.formula.factscore",
+            supported=int(round(float(raw["supported_ratio"]) * int(raw["claim_count"]))),
+            total=int(raw["claim_count"]),
+            risk=f"{risk:.3f}",
+        )
     if method_key == "p_true":
         return f"risk = 1 − P(True) = 1 − {float(method_scores[0].score):.2f} = {risk:.3f}"
     if method_key == "cove_detector":
@@ -822,7 +976,9 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
     return ""
 
 
-def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, active: bool) -> dict[str, Any]:
+def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, active: bool,
+                  response: str | None = None, reference: str | None = None) -> dict[str, Any]:
+    """结果卡；``response`` / ``reference`` 给出时取代场景自带的回答与参考答案（如 FActScore 核验的是长回答）。"""
     data = _scenarios()[scenario_id]
     tone = data["tone"] if risk >= RISK_THRESHOLD else ("good" if data["tone"] == "good" else "warn")
     if data["tone"] == "good" and risk < RISK_THRESHOLD:
@@ -837,8 +993,8 @@ def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, 
     return {
         "scenario": scenario_id,
         "title": data["prompt"],
-        "text": data["response"],
-        "reference": tr("preset.reference_sep").join(data["reference_answer"]),
+        "text": response or data["response"],
+        "reference": reference if reference is not None else tr("preset.reference_sep").join(data["reference_answer"]),
         "prompt": data["prompt"],
         "risk": round(risk, 4),
         "confidence": round(1.0 - risk, 4),
@@ -851,9 +1007,11 @@ def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, 
 
 def _assemble(method_key: str, scenario_id: str, parts: dict[str, tuple], extra_warnings: list[str], metadata: dict[str, Any]) -> dict[str, Any]:
     active_parts = parts[scenario_id]
-    method_scores, viz, metrics = active_parts
+    method_scores, viz, metrics = active_parts[:3]
+    # 第 4 项（可选）：结果卡与回答文本的替代值，由核验对象不同于场景回答的方法给出
+    overrides: dict[str, str] = active_parts[3] if len(active_parts) > 3 else {}
     risk, score = _headline(method_scores)
-    card = _compare_card(scenario_id, metrics, risk, active=True)
+    card = _compare_card(scenario_id, metrics, risk, active=True, **overrides)
     card["formula"] = _formula(method_key, method_scores, risk)
     cards = [card]
     badges = _sample_badges(scenario_id, method_key, method_scores)
@@ -865,7 +1023,7 @@ def _assemble(method_key: str, scenario_id: str, parts: dict[str, tuple], extra_
         "method": method_key,
         "scenario": scenario_id,
         "prompt": scenario["prompt"],
-        "response": scenario["response"],
+        "response": overrides.get("response", scenario["response"]),
         "risk": round(risk, 4),
         "confidence": round(score, 4),
         "compare": {"cards": cards, "threshold_note": verdict_note},
@@ -885,8 +1043,8 @@ _BUILDERS = {
     "mtp": lambda: _pair(lambda sid: _build_token_probability(sid, "mtp")),
     "lntp": lambda: _pair(lambda sid: _build_token_probability(sid, "lntp")),
     "token_entropy": lambda: _pair(_build_token_entropy),
-    "eigenscore": lambda: _pair(lambda sid: _build_spectrum(sid, "eigenscore")),
-    "effective_rank": lambda: _pair(lambda sid: _build_spectrum(sid, "effective_rank")),
+    "eigenscore": lambda: _pair(_build_eigenscore),
+    "effective_rank": lambda: _pair(_build_effective_rank),
     "exact_match_consistency": lambda: _pair(_build_exact_match),
     "response_cosine_consistency": lambda: _pair(_build_cosine),
     "response_semantic_entropy": lambda: _pair(_build_semantic_entropy),

@@ -151,6 +151,9 @@ bash scripts/start_toolkit.sh
 ```
 
 启动后打开 `http://127.0.0.1:8765/`（以日志中的实际端口为准）。
+独立服务和 Hub 使用同一套双语工作台，包含预设回放和实时模型两种模式。英文界面使用《傲慢与偏见》作为默认数据集。
+实验输出默认写入 `toolkit/work/toolkit_runs/<实验编号>/result`，数据集默认导入 `toolkit/work/datasets/<数据集编号>`。
+页面可为两处分别填写项目相对路径，并在默认目录下创建子目录。
 
 ### 3.3 在页面上配置运行环境
 
@@ -179,7 +182,7 @@ tokenizers；LoRA 另查 peft，全参数另查 bitsandbytes），检查失败�
 
 ### 3.4 页面操作与结果
 
-- 选择内置、导入或新生成的数据集 → 按黑盒 / 灰盒 / 白盒筛选并直接选择方法 → 在右侧展开的参数区调整配置 → 开始实验；数据格式与接口见 [DATASET_FORMAT.md](DATASET_FORMAT.md)。
+- 选择预置或导入的数据集 → 按黑盒 / 灰盒 / 白盒选择类别及方法 → 在右侧参数区调整配置 → 开始实验；数据格式与接口见 [DATASET_FORMAT.md](DATASET_FORMAT.md)。
 - 设备默认 `auto`：每次提交前按当前可见 GPU 的空余显存选择，保留手动指定设备。GPU 可见编号遵守 `CUDA_VISIBLE_DEVICES` 的重排序；实际设备与空余量写入 `runtime.json`。
 - 页面通过 SSE 增量显示完整运行日志，断线后从字节偏移续接，并保留状态轮询兜底。断开页面不会取消已接受的任务；只有「停止实验」会终止它。工作进程 OOM 或异常退出时保留日志并显示失败原因，章节服务继续响应。
 - 完成后显示 p 值、效应量、样本量及报告中的实际 α 与判定，并可展开 `report.json`。页面、CLI 和 Hub 报告均使用该次实验的 `detection.decision`，不再固定按 1% 或 5% 重判；
@@ -360,7 +363,7 @@ Hub 当前只判断环境名是否存在，已有环境会跳过脚本，依赖�
 
 `GET /api/model/status` 返回模型生命周期状态，`service_mode` 固定为 `"worker"`。其中 `loaded: false` 表示**服务进程不驻留权重**，不表示正在运行的实验子进程没有加载模型；是否存在真实运行由 `worker_running` 单独表示。`model`、`device` 和 `dtype` 用于识别对应配置。前端在真实运行结束或停止后立即刷新此状态。
 
-Hub 批量执行适配器本身是一次性进程，继续沿用其退出即释放的路径。独立启动 `serve/server.py` 和原 `toolkit/scripts/start_toolkit.sh` 也遵循相同的按次加载、停止清理规则。方案 A 不需要 `idle_unload_minutes` 或手动卸载常驻模型的接口。
+Hub 批量执行适配器本身是一次性进程，退出即释放资源。`toolkit/scripts/start_toolkit.sh` 启动统一的 `serve/server.py`，独立和 Hub 服务均按次加载模型，停止时清理子进程。
 
 从章节根目录执行生命周期回归测试：
 

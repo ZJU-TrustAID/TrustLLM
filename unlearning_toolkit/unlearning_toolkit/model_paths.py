@@ -1,0 +1,49 @@
+"""Local HF snapshots shared by training, reference models, and evaluation.
+
+Path calculation is side-effect free. Only resolve_model_path downloads files.
+Keep the revision directory convention compatible with alignment_toolkit.
+"""
+
+import hashlib
+from pathlib import Path
+import re
+from .model_snapshot import is_complete_model
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def default_models_root(root=None):
+    root = Path(root) if root is not None else ROOT
+    return (root.parent if (root.parent / "hub").is_dir() else root) / "models"
+
+
+def local_model_directory(repo_id, revision=None, *, models_root=None):
+    parts = str(repo_id).split("/")
+    if len(parts) not in {1, 2} or any(
+        not re.fullmatch(r"[\w.-]+", part) or part in {".", ".."} for part in parts
+    ):
+        raise ValueError("Invalid Hugging Face model ID")
+    directory = (Path(models_root) if models_root is not None else default_models_root()) / repo_id
+    revision = revision or "main"
+    if revision != "main":
+        name = re.sub(r"[^a-zA-Z0-9_.-]", "-", revision)[:40].strip(".-") or "revision"
+        directory /= "revision-" + name + "-" + hashlib.sha256(revision.encode()).hexdigest()[:8]
+    return directory.resolve()
+
+
+def resolve_model_path(name_or_path, revision=None, *, source=None, local_dir=None):
+    """Materialize explicit destinations; otherwise retain HF's default cache."""
+    name_or_path = str(name_or_path)
+    if not local_dir or source == "local" or (source is None and (
+        name_or_path.startswith(("/", "~", ".")) or Path(name_or_path).is_dir()
+    )):
+        return str(Path(name_or_path).expanduser())
+    destination = Path(local_dir).expanduser().resolve()
+    if is_complete_model(destination):
+        print(f"Using local model {name_or_path} ({revision or 'main'}): {destination}", flush=True)
+        return str(destination)
+    from huggingface_hub import snapshot_download
+
+    print(f"Downloading {name_or_path} ({revision or 'main'}) to {destination}", flush=True)
+    return str(snapshot_download(repo_id=name_or_path, revision=revision or "main", local_dir=str(destination)))

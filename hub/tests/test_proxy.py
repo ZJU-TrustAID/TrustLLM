@@ -38,9 +38,11 @@ FRONTEND_SERVER = '''\
 """Tiny static+JSON server standing in for a chapter frontend."""
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1])
+SLOW_SECONDS = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
 
 class Handler(BaseHTTPRequestHandler):
     def _send(self, status, body, content_type, headers=None):
@@ -55,6 +57,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/health":
             self._send(200, b'{"ok": true}', "application/json")
+        elif self.path == "/api/slow":
+            time.sleep(SLOW_SECONDS)
+            self._send(200, b'{"slow": true}', "application/json")
+        elif self.path == "/slow":
+            time.sleep(SLOW_SECONDS)
+            self._send(200, b"<html><body>slow-page</body></html>", "text/html; charset=utf-8")
         elif self.path == "/api/echo":
             self._send(200, json.dumps({"echo": "x"}).encode(), "application/json")
         elif self.path == "/":
@@ -118,6 +126,43 @@ def test_proxy_returns_friendly_503_when_stopped(proxy_env):
     assert "尚未启动" in page.text
     api = client.get("/proxy/proxykit/api/echo")
     assert api.status_code == 503
+    assert api.json()["error"] == "chapter-server-not-running"
+
+
+def test_upstream_read_timeout_is_not_reported_as_not_running(proxy_env, monkeypatch):
+    """A slow chapter answer is a gateway timeout (504), never "server not running"."""
+    import httpx
+
+    import trustllm_hub.proxy as proxy_module
+
+    process = subprocess.Popen(
+        [sys.executable, str(proxy_env.root / "chapters" / "proxykit" / "frontend_server.py"), "8971", "3"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        opener = build_opener(ProxyHandler({}))
+        deadline = time_module.monotonic() + 10
+        while time_module.monotonic() < deadline:
+            try:
+                with opener.open("http://127.0.0.1:8971/api/health", timeout=1):
+                    break
+            except OSError:
+                time_module.sleep(0.1)
+        # 默认读超时对齐 chapter.yaml 的 timeout: 3600；这里缩短以便快速触发
+        assert proxy_module._UPSTREAM_TIMEOUT.read == 3600.0
+        monkeypatch.setattr(proxy_module, "_UPSTREAM_TIMEOUT", httpx.Timeout(0.3, connect=10.0))
+        client = TestClient(create_app(proxy_env))
+        api = client.get("/proxy/proxykit/api/slow")
+        assert api.status_code == 504
+        assert api.json()["error"] == "chapter-server-timeout"
+        page = client.get("/proxy/proxykit/slow")
+        assert page.status_code == 504
+        assert "响应超时" in page.text
+        # 服务本身仍在运行：轻量请求照常转发
+        assert client.get("/proxy/proxykit/api/echo").status_code == 200
+    finally:
+        process.terminate()
+        process.wait()
 
 
 def test_proxy_unknown_toolkit_404(proxy_env):

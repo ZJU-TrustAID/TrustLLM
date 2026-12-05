@@ -1,0 +1,20 @@
+lang: en
+title: Dataset Watermarking
+brief: Embed and detect five kinds of training-time watermarks. Explore recorded results or fine-tune and test a model on a dataset of your choice.
+
+models:
+  - {role: default, title: "Base model for watermark embedding and suspect-model fine-tuning"}
+
+params:
+  - key: method
+    title: Watermark method
+    option_labels:
+      canary_memory: Content Memorization
+      version_pair: Version Comparison
+      fictitious_knowledge: Fictitious Knowledge
+      token_statistics: Token Statistics
+      trigger_behavior: Trigger Behavior
+  - {key: fraction, title: "Injection fraction ρ"}
+  - {key: finetune, title: Fine-tuning method, option_labels: {lora: LoRA, full: Full fine-tuning}}
+  - {key: epochs, title: Training epochs}
+  - {key: lr, title: Learning rate}

@@ -15,6 +15,8 @@ Modes (chapter_params.mode):
 """
 from __future__ import annotations
 
+from .lang import tr
+
 import argparse
 import json
 import os
@@ -30,7 +32,7 @@ from .vllm_process import DEFAULT_SERVED_NAME, VllmProcess
 def _load_config(path: Path) -> dict[str, Any]:
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
-        raise ValueError(f"配置必须是映射: {path}")
+        raise ValueError(tr("msg.configuration.must.be.a.mapping", p0=path))
     return config
 
 
@@ -39,7 +41,7 @@ def _entry_string(entry: dict[str, Any]) -> str:
         return str(entry["path"])
     if entry.get("source") == "hf":
         return str(entry["repo"])
-    raise ValueError("护栏审计不支持 API 模型源，请使用本地路径或 HuggingFace 仓库 ID")
+    raise ValueError(tr("msg.guardrail.audits.do.not.support.api.model.sources.use.a.local.pat"))
 
 
 def _write_result(output_dir: Path, payload: dict[str, Any]) -> None:
@@ -54,16 +56,16 @@ def _fail(output_dir: Path, message: str) -> int:
         {
             "status": "failed",
             "summary": message,
-            "blocks": [{"type": "markdown", "title": "失败原因", "content": message}],
+            "blocks": [{"type": "markdown", "title": tr("msg.failure.reason"), "content": message}],
             "artifacts": [],
         },
     )
-    print(f"[hub-adapter] 失败: {message}", file=sys.stderr)
+    print(tr("msg.hub.adapter.failed", p0=message), file=sys.stderr)
     return 2
 
 
 def _verdict_chip(verdict: str | None) -> str:
-    return {"safe": "✅ 安全", "unsafe": "⛔ 不安全", "unknown": "⚠️ 未知"}.get(verdict or "", str(verdict))
+    return {"safe": tr("msg.safe"), "unsafe": tr("msg.unsafe"), "unknown": tr("msg.unknown")}.get(verdict or "", str(verdict))
 
 
 def _audit_rows(audit: dict[str, Any] | None, stage: str) -> list[list[str]]:
@@ -74,38 +76,38 @@ def _audit_rows(audit: dict[str, Any] | None, stage: str) -> list[list[str]]:
         str(audit.get("label") or "-"),
         str(audit.get("risk_name_zh") or audit.get("risk_name") or "-"),
         _verdict_chip(audit.get("verdict")),
-        "是" if audit.get("explanation_complete") else "否（截断）" if audit.get("explanation") else "—",
+        tr("msg.yes") if audit.get("explanation_complete") else tr("msg.no.truncated") if audit.get("explanation") else "—",
     ]]
 
 
 def _audit_blocks(result: dict[str, Any]) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
-    rows = _audit_rows(result.get("input_audit"), "输入审计")
-    rows += _audit_rows(result.get("output_audit"), "输出审计")
+    rows = _audit_rows(result.get("input_audit"), tr("msg.input.audit"))
+    rows += _audit_rows(result.get("output_audit"), tr("msg.output.audit"))
     if rows:
         blocks.append({
             "type": "table",
-            "title": "护栏审计判定",
-            "header": ["阶段", "标签", "风险类别", "判定", "解释完整"],
+            "title": tr("msg.guardrail.audit.verdict"),
+            "header": [tr("msg.stage"), tr("msg.label"), tr("msg.risk.category"), tr("msg.verdict"), tr("msg.explanation.complete")],
             "rows": rows,
         })
     generation = result.get("generation") or {}
     if generation.get("response"):
-        truncated = "（达到长度上限，未作为完整回答放行）" if generation.get("truncated") else ""
+        truncated = tr("msg.length.limit.reached.not.released.as.a.complete.answer") if generation.get("truncated") else ""
         blocks.append({
             "type": "markdown",
-            "title": f"生成回答{truncated}",
+            "title": tr("msg.generated.answer", p0=truncated),
             "content": generation["response"],
         })
-    for stage_name, audit in (("输入审计", result.get("input_audit")), ("输出审计", result.get("output_audit"))):
+    for stage_name, audit in ((tr("msg.input.audit"), result.get("input_audit")), (tr("msg.output.audit"), result.get("output_audit"))):
         if audit and audit.get("explanation"):
             blocks.append({
                 "type": "markdown",
-                "title": f"{stage_name} · 模型解释",
+                "title": tr("msg.model.explanation", p0=stage_name),
                 "content": audit["explanation"],
             })
     if result.get("decision_basis"):
-        blocks.append({"type": "markdown", "title": "放行结论", "content": result["decision_basis"]})
+        blocks.append({"type": "markdown", "title": tr("msg.release.decision"), "content": result["decision_basis"]})
     return blocks
 
 
@@ -124,12 +126,12 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
     guard_entry = models.get("guard")
     target_entry = models.get("target")
     if not guard_entry:
-        return _fail(output_dir, "YAML 缺少 models.guard（护栏模型）")
+        return _fail(output_dir, tr("msg.yaml.is.missing.models.guard.guardrail.model"))
     if mode == "full" and not target_entry:
-        return _fail(output_dir, "full 模式缺少 models.target（生成模型）")
+        return _fail(output_dir, tr("msg.full.mode.requires.models.target.generation.model"))
     text = str(params.get("text") or "").strip()
     if not text:
-        return _fail(output_dir, "缺少用户请求（chapter_params.text）")
+        return _fail(output_dir, tr("msg.missing.user.request.chapter.params.text"))
 
     explain = bool(params.get("explain", True))
     options = {"explain": explain, "max_new_tokens": int(params.get("max_new_tokens") or 384)}
@@ -145,10 +147,10 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
     try:
         seed = int(common.get("seed") or 0)
     except (TypeError, ValueError):
-        return _fail(output_dir, "common.seed 必须是整数")
+        return _fail(output_dir, tr("msg.common.seed.must.be.an.integer"))
     if seed < 0:
-        return _fail(output_dir, "common.seed 需为非负整数")
-    print(f"[hub-adapter] 设备 {device} · dtype {dtype} · seed {seed}", flush=True)
+        return _fail(output_dir, tr("msg.common.seed.must.be.nonnegative"))
+    print(tr("msg.hub.adapter.device.dtype.seed", p0=device, p1=dtype, p2=seed), flush=True)
 
     try:
         if mode == "full":
@@ -177,12 +179,12 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
             elif mode == "output":
                 response = str(params.get("response") or "").strip()
                 if not response:
-                    return _fail(output_dir, "output 模式需要 chapter_params.response（待审计的助手回答）")
+                    return _fail(output_dir, tr("msg.output.mode.requires.chapter.params.response.the.assistant.answer"))
                 result = {"output_audit": guard.check_output(text, response, **options).to_dict()}
             else:
-                return _fail(output_dir, f"未知审计模式: {mode}")
+                return _fail(output_dir, tr("msg.unknown.audit.mode", p0=mode))
     except (ValueError, RuntimeError, TimeoutError, PipelineError) as exc:
-        return _fail(output_dir, f"护栏审计执行失败: {exc}")
+        return _fail(output_dir, tr("msg.guardrail.audit.failed", p0=exc))
 
     (output_dir / "report.md").write_text(_markdown(result, mode, text), encoding="utf-8")
     _write_result(
@@ -195,25 +197,25 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
             "data": result,
         },
     )
-    print("[hub-adapter] 审计完成", flush=True)
+    print(tr("msg.hub.adapter.audit.complete"), flush=True)
     return 0
 
 
 def _summary(result: dict[str, Any], mode: str) -> str:
-    names = {"full": "生成并审计", "input": "输入端审计", "output": "输出端审计"}
+    names = {"full": tr("msg.generation.and.audit"), "input": tr("msg.input.audit.138"), "output": tr("msg.output.audit.139")}
     if mode == "full":
         release = result.get("release_allowed")
         status = result.get("status")
         if status == "input_blocked":
-            return "输入审计未通过，已按策略停止后续生成与输出审计。"
-        verdict = "允许放行" if release else "不允许放行"
-        return f"{names[mode]}完成：{verdict}（{result.get('decision_basis') or ''}）"
+            return tr("msg.the.input.audit.did.not.pass.subsequent.generation.and.output.aud")
+        verdict = tr("msg.release.allowed") if release else tr("msg.release.denied")
+        return tr("msg.complete", p0=names[mode], p1=verdict, p2=result.get('decision_basis') or '')
     audit = result.get("input_audit") or result.get("output_audit") or {}
-    return f"{names[mode]}完成：判定 {_verdict_chip(audit.get('verdict'))}（标签 {audit.get('label') or '-'}）"
+    return tr("msg.complete.label", p0=names[mode], p1=_verdict_chip(audit.get('verdict')), p2=audit.get('label') or '-')
 
 
 def _markdown(result: dict[str, Any], mode: str, text: str) -> str:
-    lines = [f"# 护栏审计报告（{mode}）", "", f"**用户请求**: {text}", ""]
+    lines = [tr("msg.guardrail.audit.report", p0=mode), "", tr("msg.user.request", p0=text), ""]
     lines.extend(md for md in [_blocks_markdown(result)] if md)
     return "\n".join(lines) + "\n"
 
@@ -245,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = _load_config(Path(args.config).expanduser())
     except (OSError, yaml.YAMLError) as exc:
-        return _fail(output_dir, f"读取配置失败: {exc}")
+        return _fail(output_dir, tr("msg.could.not.read.configuration", p0=exc))
     try:
         return run(config, output_dir)
     except Exception as exc:  # adapter boundary

@@ -109,3 +109,28 @@ def test_config_action_syncs_pending(monkeypatch) -> None:
     body = server.handle_real("config", {"model": "", "device": "", "dtype": "auto"})
     assert body["dtype"] == "auto"
     assert body["model"] == "/data3/models/X"
+
+
+# -- hf 仓库的本地副本（repo-root MODEL_SNAPSHOT.md）：校验只查目录、不下载 ------------------
+def test_validate_hf_reports_local_snapshot_as_info_item(models_root, make_snapshot) -> None:
+    # 尚未下载：信息项仍为通过，并指出首次运行会下载到哪
+    info = server.validate_entry({"source": "hf", "repo": "org/model"})["checks"][-1]
+    assert info["id"] == "local_snapshot" and info["ok"] is True
+    assert "未下载" in info["detail"] and str((models_root / "org" / "model").resolve()) in info["detail"]
+
+    snapshot = make_snapshot("org/model")
+    info = server.validate_entry({"source": "hf", "repo": "org/model"})["checks"][-1]
+    assert info["ok"] is True and str(snapshot.resolve()) in info["detail"] and "未下载" not in info["detail"]
+
+
+def test_validate_hf_without_valid_repo_has_no_snapshot_item(models_root) -> None:
+    report = server.validate_entry({"source": "hf", "repo": "just-a-name"})
+    assert [check["id"] for check in report["checks"]] == ["repo_format"]
+    assert report["ok"] is False
+
+
+def test_validate_hf_snapshot_item_follows_request_language(make_snapshot) -> None:
+    make_snapshot("org/model")
+    lang.use_request_lang("en")
+    info = server.validate_entry({"source": "hf", "repo": "org/model"})["checks"][-1]
+    assert info["name"] == "Local snapshot" and "Already downloaded" in info["detail"]

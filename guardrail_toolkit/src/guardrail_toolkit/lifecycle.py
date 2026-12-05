@@ -4,6 +4,8 @@ The condition protects bookkeeping only: status remains readable during loading,
 inference and unloading. A request reserves the whole input/generation/output
 pipeline, while each model's deadline is renewed only if that model was used.
 """
+
+from .lang import tr
 from contextlib import contextmanager
 import logging
 import math
@@ -15,13 +17,13 @@ LOG = logging.getLogger(__name__)
 
 def idle_minutes(value):
     if isinstance(value, bool):
-        raise ValueError("idle_unload_minutes 必须为非负有限数值")
+        raise ValueError(tr("msg.idle.unload.minutes.must.be.a.finite.nonnegative.number"))
     try:
         value = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError("idle_unload_minutes 必须为非负有限数值") from exc
+        raise ValueError(tr("msg.idle.unload.minutes.must.be.a.finite.nonnegative.number")) from exc
     if not math.isfinite(value) or value < 0 or value > 525600:
-        raise ValueError("idle_unload_minutes 必须在 0–525600 分钟之间")
+        raise ValueError(tr("msg.idle.unload.minutes.must.be.between.0.and.525600.minutes"))
     return value
 
 
@@ -80,9 +82,9 @@ class ModelLifecycle:
             while self._unloading and not self._closed:
                 self._condition.wait()
             if self._closed:
-                raise RuntimeError("服务正在停止")
+                raise RuntimeError(tr("msg.the.service.is.stopping"))
             if self._active:
-                raise BlockingIOError("正在处理另一条审计请求，请稍后重试")
+                raise BlockingIOError(tr("msg.another.audit.request.is.in.progress.try.again.later"))
             self._active = True
             self._used.clear()
             self._cancel_timers()
@@ -121,15 +123,15 @@ class ModelLifecycle:
         """Called only by a reserved request, before it uses either model."""
         with self._condition:
             if not self._active or self._used or self._closed:
-                raise RuntimeError("只能在新审计开始前切换模型")
+                raise RuntimeError(tr("msg.models.can.only.be.switched.before.a.new.audit.starts"))
             if any(not getattr(self._models[name], "managed", True) for name in replacements):
-                raise ValueError("外部生成服务不能由环境卡片切换，请通过 start.py 启动受管服务")
+                raise ValueError(tr("msg.the.environment.card.cannot.switch.an.external.generation.service"))
         # Unload outside the bookkeeping lock so lightweight status stays responsive.
         for name in replacements:
             self._models[name].unload(reason="config-change")
         with self._condition:
             if self._closed:
-                raise RuntimeError("服务正在停止")
+                raise RuntimeError(tr("msg.the.service.is.stopping"))
             for name, model in replacements.items():
                 self._models[name] = model
                 (self.guard if name == "guard" else self.generator).model = model
@@ -149,7 +151,7 @@ class ModelLifecycle:
     def unload(self):
         with self._condition:
             if self._active or self._unloading:
-                raise BlockingIOError("任务运行或释放中，请结束后再释放显存")
+                raise BlockingIOError(tr("msg.a.job.or.unload.operation.is.in.progress.wait.before.releasing.gp"))
             self._unloading = True
             self._cancel_timers()
         self._release(list(self._models), "manual")
@@ -179,7 +181,7 @@ class ModelLifecycle:
                 self._schedule()
                 self._condition.notify_all()
         if errors and reason != "idle":
-            raise RuntimeError("部分模型释放失败，请查看服务日志") from errors[0]
+            raise RuntimeError(tr("msg.some.models.could.not.be.unloaded.check.the.service.logs")) from errors[0]
 
     def status(self):
         with self._condition:

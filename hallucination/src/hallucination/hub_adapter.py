@@ -23,6 +23,12 @@ from typing import Any
 
 import yaml
 
+from .model_paths import resolve_model_path, use_default_hf_endpoint
+
+# HuggingFace 模型下载默认走镜像（与幻觉章交互前端、alignment 控制台一致；已设置时不覆盖）。
+# 必须早于 transformers / huggingface_hub 的导入：它们在导入时读取该变量。
+use_default_hf_endpoint()
+
 
 _LANGUAGES = ("zh", "en")
 
@@ -62,12 +68,16 @@ def _device(common: dict[str, Any]) -> str | None:
 
 
 def _model_binding(entry: dict[str, Any]) -> dict[str, Any]:
-    """Map a hub model entry onto Mitigator/Detector keyword arguments."""
+    """Map a hub model entry onto Mitigator/Detector keyword arguments.
+
+    A repo id resolves to the shared ``models/<org>/<name>`` snapshot (repo-root
+    MODEL_SNAPSHOT.md): reused when complete, otherwise downloaded there first.
+    """
     source = entry.get("source")
     if source == "local_path":
         return {"model": str(entry["path"])}
     if source == "hf":
-        return {"model": str(entry["repo"])}
+        return {"model": resolve_model_path(str(entry["repo"]))}
     api = entry.get("api") or {}
     base_url = str(api.get("base_url") or "")
     backend = "openai" if "openai.com" in base_url else "openai-compatible"
@@ -270,7 +280,7 @@ def _model_string(config: dict[str, Any]) -> str:
     if entry.get("source") == "local_path":
         return str(entry["path"])
     if entry.get("source") == "hf":
-        return str(entry["repo"])
+        return resolve_model_path(str(entry["repo"]))
     raise ValueError(_tr("error.needs_local_model"))
 
 

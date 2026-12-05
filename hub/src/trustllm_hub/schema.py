@@ -14,7 +14,7 @@ import re
 ALLOWED_SOURCES = {"local_path", "hf", "api"}
 ALLOWED_DTYPES = {"auto", "float16", "bfloat16", "float32"}
 _TOP_LEVEL_KEYS = {"version", "session", "chapter", "toolkit", "common", "models", "chapter_params"}
-_COMMON_KEYS = {"device", "dtype", "seed", "output_dir"}
+_COMMON_KEYS = {"device", "dtype", "seed", "output_dir", "lang"}
 _MODEL_ENTRY_KEYS = {"source", "path", "repo", "api", "extra"}
 _API_KEYS = {"base_url", "api_key_env", "model"}
 
@@ -101,6 +101,11 @@ def validate_config(config: Any, *, base: Path | None = None) -> dict[str, Any]:
     if unknown_common:
         raise ConfigError(f"common 含未知字段: {sorted(unknown_common)}")
     common: dict[str, Any] = {}
+    if "lang" in common_input:
+        language = common_input["lang"]
+        if not isinstance(language, str) or language not in {"zh", "en"}:
+            raise ConfigError("common.lang must be zh or en")
+        common["lang"] = language
     device = common_input.get("device", "auto")
     if not isinstance(device, str) or not device.strip():
         raise ConfigError("common.device 必须是非空字符串（如 'auto'、'cuda:0'、'cpu'）")

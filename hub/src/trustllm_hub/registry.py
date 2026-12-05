@@ -59,6 +59,16 @@ class ChapterManifest:
         return str(self.data["toolkit"])
 
     @property
+    def name(self) -> str:
+        """Display name shown in the hub sidebar; the ``toolkit`` id when unset.
+
+        ``toolkit`` is an internal key (chapter URLs, API paths, language and
+        storage keys) and must stay stable; ``name`` is only how a chapter is
+        labelled, so a toolkit can carry a product name (e.g. ``unmirage``).
+        """
+        return str(self.data.get("name") or "").strip() or self.toolkit
+
+    @property
     def chapter(self) -> int | str:
         return self.data["chapter"]
 
@@ -280,6 +290,7 @@ class ChapterManifest:
             "chapter": self.chapter,
             "title": self.title,
             "toolkit": self.toolkit,
+            "name": self.name,
             "enabled": self.enabled,
             "brief": self.brief,
             "version": self.version,

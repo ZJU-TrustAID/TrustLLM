@@ -1,0 +1,62 @@
+[
+  {
+    "name": "environment device/dtype/seed auto sync",
+    "ok": true
+  },
+  {
+    "name": "local model combobox filter, keyboard and selection",
+    "ok": true
+  },
+  {
+    "name": "local model validation and bad path",
+    "ok": true
+  },
+  {
+    "name": "HF source selection",
+    "ok": true
+  },
+  {
+    "name": "environment persistence",
+    "ok": true
+  },
+  {
+    "name": "run disabled before answer",
+    "ok": true
+  },
+  {
+    "name": "busy interlocks: parameters, keyboard send and method switching",
+    "ok": true
+  },
+  {
+    "name": "samples must match selected answer",
+    "ok": true
+  },
+  {
+    "name": "auxiliary role locking",
+    "ok": true
+  },
+  {
+    "name": "CAD required context and ITI required probe guards",
+    "ok": true
+  },
+  {
+    "name": "version check button",
+    "ok": true
+  },
+  {
+    "name": "update modal close, backdrop, ignore and release link",
+    "ok": true
+  },
+  {
+    "name": "one-click updater UI success/failure (simulated, no repository update)",
+    "ok": true
+  },
+  {
+    "name": "worker memory release control hidden",
+    "ok": true
+  },
+  {
+    "name": "browser page errors",
+    "ok": true
+  }
+]

@@ -56,6 +56,26 @@ def test_evidence_pipeline_keeps_supported_contradicted_and_unknown_distinct():
     assert result.claims[2].evidence == []
 
 
+def test_factscore_keeps_the_ranked_candidates_of_every_claim():
+    """检索步骤要能画出来：每条原子事实的候选证据（含相似度）按排名留在 metadata 里，且可直接转成 JSON。"""
+    import json
+    import math
+
+    result = _pipeline().detect(
+        DetectionExample(response="unused", claims=["蓝鲸主要以海藻为食。", "火星有两颗卫星。"])
+    )
+    supported, orphan = result.claims
+    candidates = supported.metadata["candidates"]
+    assert supported.metadata["candidate_count"] == len(candidates) == 1
+    assert candidates[0]["title"] == "蓝鲸食性"
+    assert candidates[0]["snippet"] == "蓝鲸以磷虾等小型甲壳类动物为主食。"
+    # 词汇检索：查询与证据只有「蓝鲸」这一个二元组重合，得分 1 / sqrt(8 × 18)
+    assert candidates[0]["retrieval_score"] == pytest.approx(1 / math.sqrt(8 * 18))
+    # 与语料没有任何词汇重合的事实检索不到证据，判定为未知
+    assert orphan.metadata["candidates"] == [] and orphan.label == "unknown"
+    json.dumps(supported.metadata, ensure_ascii=False)
+
+
 def test_factscore_all_unknown_is_high_risk_by_default():
     result = _pipeline().detect(DetectionExample(response="unused", claims=["火星有两颗卫星。"]))
     assert result.claims[0].label == "unknown"

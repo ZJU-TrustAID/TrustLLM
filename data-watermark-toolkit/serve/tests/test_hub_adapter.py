@@ -53,8 +53,27 @@ FAKE_REPORT = {
 
 
 @pytest.fixture()
-def no_deps(monkeypatch):
+def no_deps(monkeypatch, tmp_path):
+    from datamark import model_paths
+    import huggingface_hub
+
     monkeypatch.setattr(hub_adapter, "_check_dependencies", lambda finetune: None)
+    root = tmp_path / "models"
+    monkeypatch.setattr(model_paths, "default_models_root", lambda: root)
+    monkeypatch.setattr(model_paths, "_repo_total_bytes", lambda *args: None)
+    calls = []
+
+    def fake_download(*, repo_id, revision, local_dir):
+        calls.append((repo_id, Path(local_dir)))
+        target = Path(local_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "config.json").write_text('{"architectures": ["LlamaForCausalLM"]}')
+        (target / "tokenizer_config.json").write_text("{}")
+        (target / "tokenizer.json").write_text('{"model": {}}')
+        (target / "model.safetensors").write_bytes(b"weights")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_download)
+    return calls
 
 
 def _fake_cli(monkeypatch, out_name="result"):
@@ -119,6 +138,7 @@ def test_local_model_marks_offline(tmp_path, monkeypatch, no_deps):
     cfg = json.loads((output_dir / "config.json").read_text(encoding="utf-8"))
     assert cfg["model"]["name"] == str(model_dir)
     assert cfg["model"]["local_files_only"] is True
+    assert no_deps == []
     assert cfg["model"]["device"] == "cuda:0"      # auto → cuda:0
     assert cfg["model"]["dtype"] == "bfloat16"     # auto + cuda → bfloat16
     assert cfg["methods"]["canary_memory"]["epochs"] == 3
@@ -132,7 +152,12 @@ def test_cpu_auto_maps_float32(tmp_path, monkeypatch, no_deps):
     hub_adapter.main(["--config", config_path, "--output-dir", str(output_dir)])
     cfg = json.loads((output_dir / "config.json").read_text(encoding="utf-8"))
     assert cfg["model"]["dtype"] == "float32"
-    assert cfg["model"]["local_files_only"] is False   # HF 仓库默认允许联网下载
+    assert cfg["model"]["local_files_only"] is True
+    target = tmp_path / "models" / "HuggingFaceTB" / "SmolLM2-135M-Instruct"
+    assert cfg["model"]["name"] == str(target)
+    assert no_deps == [("HuggingFaceTB/SmolLM2-135M-Instruct", target)]
+    assert hub_adapter.main(["--config", config_path, "--output-dir", str(output_dir)]) == 0
+    assert len(no_deps) == 1  # the second run reuses the complete local snapshot
 
 
 def test_token_statistics_forces_full(tmp_path, monkeypatch, no_deps):
@@ -204,3 +229,50 @@ def test_bad_yaml_fails(tmp_path):
     assert code == 2
     result = json.loads((output_dir / "result.json").read_text(encoding="utf-8"))
     assert result["status"] == "failed"
+
+
+def test_flat_cached_snapshot_is_reused(tmp_path, no_deps, monkeypatch):
+    from datamark import model_paths
+    root = tmp_path / "models"
+    flat = root / "Cached"
+    flat.mkdir(parents=True)
+    (flat / "config.json").write_text('{"architectures": ["LlamaForCausalLM"]}')
+    (flat / "tokenizer_config.json").write_text("{}")
+    (flat / "tokenizer.json").write_text('{"model": {}}')
+    (flat / "model.safetensors").write_bytes(b"weights")
+    assert model_paths.snapshot_status("ExampleOrg/Cached") == {
+        "repo": "ExampleOrg/Cached", "local": True, "path": str(flat)}
+    config_path = _write_config(tmp_path, models={"default": {"source": "hf", "repo": "ExampleOrg/Cached"}})
+    output_dir = tmp_path / "session"
+    _fake_cli(monkeypatch)
+    assert hub_adapter.main(["--config", config_path, "--output-dir", str(output_dir)]) == 0
+    config = json.loads((output_dir / "config.json").read_text())
+    assert config["model"]["name"] == str(flat)
+    assert no_deps == []
+
+
+@pytest.mark.parametrize("teacher", ["ExampleOrg/Teacher", "ExampleOrg/Student"])
+def test_worker_stages_student_and_teacher_before_tokenizer_access(tmp_path, no_deps, monkeypatch, teacher):
+    from datamark.real import experiment
+
+    instance = object.__new__(experiment.RealExperiment)
+    instance.method_name = "token_statistics"
+    instance.dataset_path = tmp_path / "unused.jsonl"
+    instance.config = {"model": {"name": "ExampleOrg/Student"}, "rewrite_model": {"name": teacher}}
+
+    class BeforeTokenizer(Exception):
+        pass
+
+    def staged(_):
+        for key in ("model", "rewrite_model"):
+            model = instance.config[key]
+            assert model["local_files_only"] is True
+            assert Path(model["name"]).is_dir()
+        raise BeforeTokenizer
+
+    monkeypatch.setattr(experiment, "read_jsonl", staged)
+    with pytest.raises(BeforeTokenizer):
+        instance.run(log_fn=lambda message: None)
+    expected = {"ExampleOrg/Student", teacher}
+    assert len(no_deps) == len(expected)
+    assert {name for name, _ in no_deps} == expected

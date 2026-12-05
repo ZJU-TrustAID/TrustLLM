@@ -53,6 +53,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--context-file")
     run.add_argument("--steering", help="CAA artifact (.npz/.json)")
     run.add_argument("--probe", help="ITI artifact (.json)")
+    run.add_argument(
+        "--num-heads",
+        type=int,
+        help="ITI: number of top-ranked probe heads to apply (default: artifact top_k)",
+    )
     run.add_argument("--layer", type=int)
     run.add_argument("--multiplier", type=float)
     run.add_argument("--alpha", type=float)
@@ -260,6 +265,7 @@ def _run(args: argparse.Namespace) -> int:
             if args.max_answer_tokens is not None
             else {}
         ),
+        **({"top_k": args.num_heads} if args.num_heads is not None else {}),
     )
     try:
         report = mitigator.mitigate(
@@ -408,6 +414,7 @@ def _benchmark(args: argparse.Namespace) -> int:
             if args.max_answer_tokens is not None
             else {}
         ),
+        **({"top_k": args.num_heads} if args.num_heads is not None else {}),
     )
     try:
         if args.dataset is not None:

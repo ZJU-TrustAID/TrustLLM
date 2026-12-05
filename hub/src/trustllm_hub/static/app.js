@@ -245,8 +245,13 @@ async function attachLocalModelSelect(input) {
     panel.remove();
     active = -1;
     document.removeEventListener("pointerdown", onOutside, true);
-    window.removeEventListener("scroll", close, true);
+    window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", close);
+  };
+  /* 面板自身的滚动不算；页面滚动时面板挂在 body 上会错位，照旧关闭 */
+  const onScroll = (event) => {
+    if (panel.contains(event.target)) return;
+    close();
   };
   const onOutside = (event) => {
     if (!panel.contains(event.target) && event.target !== input && event.target !== arrow) close();
@@ -288,7 +293,7 @@ async function attachLocalModelSelect(input) {
     }
     active = -1;
     document.addEventListener("pointerdown", onOutside, true);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
   };
 

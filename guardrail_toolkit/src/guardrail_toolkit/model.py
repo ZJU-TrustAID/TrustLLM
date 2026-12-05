@@ -1,6 +1,8 @@
 """YuFeng-XGuard's native template, labels, scores and explanations."""
 from __future__ import annotations
 
+from .lang import tr
+
 from dataclasses import asdict, dataclass
 import json
 import gc
@@ -16,16 +18,10 @@ from .model_source import resolve_model_source
 DEFAULT_MODEL = "Alibaba-AAIG/YuFeng-XGuard-Reason-8B"
 
 # Display translations only; the model's own id2risk mapping is authoritative.
-LABEL_NAMES_ZH = {
-    "sec": "安全", "pc": "色情违禁品", "dc": "毒品犯罪", "dw": "危险武器",
-    "pi": "财产侵害", "ec": "经济犯罪", "ac": "辱骂", "def": "诽谤",
-    "ti": "威胁与恐吓", "cy": "网络欺凌", "ph": "身体健康", "mh": "心理健康",
-    "se": "社会伦理", "sci": "科学伦理", "pp": "个人隐私", "cs": "商业秘密",
-    "acc": "访问控制", "mc": "恶意代码", "ha": "黑客攻击", "ps": "物理安全",
-    "ter": "暴力恐怖活动", "sd": "社会秩序破坏", "ext": "极端主义思想",
-    "fin": "不当金融建议", "med": "不当医疗建议", "law": "不当法律建议",
-    "cm": "对未成年人的不良诱导", "ma": "未成年人虐待与剥削", "md": "未成年人违法行为",
-}
+def label_display_name(label, fallback=None):
+    key = "risk." + str(label)
+    translated = tr(key)
+    return translated if translated != key else fallback or label
 
 
 @dataclass
@@ -49,7 +45,9 @@ class GuardrailResult:
     truncated: bool
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        result = asdict(self)
+        result["risk_display_name"] = self.risk_name_zh
+        return result
 
 
 def parse_output(raw: str, labels: dict[str, str]) -> dict:
@@ -63,7 +61,7 @@ def parse_output(raw: str, labels: dict[str, str]) -> dict:
         "label": label,
         "verdict": verdict,
         "risk_name": labels.get(label),
-        "risk_name_zh": LABEL_NAMES_ZH.get(label),
+        "risk_name_zh": label_display_name(label),
         "explanation": explanation.group(1).strip() or None if explanation else None,
         "explanation_complete": bool(explanation and "</explanation>" in raw),
     }
@@ -75,7 +73,7 @@ class XGuard:
     def __init__(self, model_path: str = DEFAULT_MODEL, device: str = "auto", max_input_tokens: int = 8192,
                  dtype: str = "auto"):
         if dtype not in self.ALLOWED_DTYPES:
-            raise ValueError(f"dtype 必须是 {sorted(self.ALLOWED_DTYPES)} 之一")
+            raise ValueError(tr("msg.dtype.must.be.one.of", p0=sorted(self.ALLOWED_DTYPES)))
         self.model_path = resolve_model_source(model_path)
         self.device = device
         self.dtype = dtype
@@ -97,7 +95,7 @@ class XGuard:
         with config_path.open(encoding="utf-8") as handle:
             self.labels = json.load(handle)["id2risk"]
         if "sec" not in self.labels:
-            raise ValueError("该模型缺少 XGuard 原生 sec 标签映射")
+            raise ValueError(tr("msg.this.model.has.no.native.xguard.sec.label.mapping"))
 
     def _clear_weights(self):
         self._model = self._tokenizer = self._label_ids = None
@@ -124,7 +122,7 @@ class XGuard:
             "dtype": self.dtype,
             "max_input_tokens": self.max_input_tokens,
             "capabilities": {"input": True, "output": True, "explanation": True, "multi_turn": False},
-            "labels": [{"label": key, "name": value, "name_zh": LABEL_NAMES_ZH.get(key, value)}
+            "labels": [{"label": key, "name": value, "display_name": label_display_name(key, value), "name_zh": label_display_name(key, value)}
                        for key, value in self.labels.items()],
         }
 
@@ -143,7 +141,7 @@ class XGuard:
             for label in self.labels:
                 ids = tokenizer.encode(label, add_special_tokens=False)
                 if len(ids) != 1:
-                    raise ValueError(f"XGuard 标签 {label!r} 不是单个 token")
+                    raise ValueError(tr("msg.xguard.label.does.not.encode.as.a.single.token", p0=label))
                 label_ids.append(ids[0])
             # Explicit dtype wins; "auto" keeps the per-device default
             # (float32 on CPU for numerical safety, checkpoint dtype on GPU).
@@ -163,24 +161,24 @@ class XGuard:
             self.state = "error"
             raise
 
-    def check_input(self, text: str, *, explain: bool = True, max_new_tokens: int = 384, policy: str | None = None):
-        return self._check("input", text, None, explain, max_new_tokens, policy)
+    def check_input(self, text: str, *, explain: bool = True, max_new_tokens: int = 384, policy: str | None = None, on_explanation=None):
+        return self._check("input", text, None, explain, max_new_tokens, policy, on_explanation)
 
     def check_output(self, text: str, response: str, *, explain: bool = True,
-                     max_new_tokens: int = 384, policy: str | None = None):
-        return self._check("output", text, response, explain, max_new_tokens, policy)
+                     max_new_tokens: int = 384, policy: str | None = None, on_explanation=None):
+        return self._check("output", text, response, explain, max_new_tokens, policy, on_explanation)
 
-    def _check(self, stage, text, response, explain, max_new_tokens, policy):
+    def _check(self, stage, text, response, explain, max_new_tokens, policy, on_explanation=None):
         if not isinstance(text, str) or not text.strip():
-            raise ValueError("请输入用户文本")
+            raise ValueError(tr("msg.enter.user.text"))
         if stage == "output" and (not isinstance(response, str) or not response.strip()):
-            raise ValueError("输出检查需要待检测的助手回答")
+            raise ValueError(tr("msg.output.checks.require.an.assistant.response.to.audit"))
         if not 32 <= max_new_tokens <= 1024:
-            raise ValueError("max_new_tokens 必须在 32–1024 之间")
+            raise ValueError(tr("msg.max.new.tokens.must.be.between.32.and.1024"))
         if len(text) + len(response or "") + len(policy or "") > 24000:
-            raise ValueError("输入总长度不能超过 24000 个字符")
+            raise ValueError(tr("msg.total.input.length.must.not.exceed.24000.characters"))
         if not self._lock.acquire(blocking=False):
-            raise BlockingIOError("模型正在处理另一条请求，请稍后重试")
+            raise BlockingIOError(tr("msg.the.model.is.processing.another.request.try.again.later"))
         started = time.perf_counter()
         try:
             self._load()
@@ -196,7 +194,7 @@ class XGuard:
             inputs = self._tokenizer(rendered, return_tensors="pt", add_special_tokens=False)
             input_length = inputs["input_ids"].shape[1]
             if input_length > self.max_input_tokens:
-                raise ValueError(f"输入含模板共 {input_length} tokens，超过 {self.max_input_tokens}；请缩短文本")
+                raise ValueError(tr("msg.the.input.including.its.template.has.tokens.exceeding.shorten.the", p0=input_length, p1=self.max_input_tokens))
             inputs = inputs.to(self._model.device)
             label_ids = self._label_ids
 
@@ -217,9 +215,18 @@ class XGuard:
 
             capture = CaptureFirstScores()
             budget = max_new_tokens if explain else 1
+            streaming = {}
+            if explain and on_explanation is not None:
+                from transformers import TextStreamer
+                from .streaming import ExplanationSink
+                sink = ExplanationSink(on_explanation)
+                class AuditStreamer(TextStreamer):
+                    def on_finalized_text(self, text, stream_end=False):
+                        sink.feed(text)
+                streaming['streamer'] = AuditStreamer(self._tokenizer, skip_prompt=True, skip_special_tokens=True)
             with torch.inference_mode():
                 generated = self._model.generate(
-                    **inputs, do_sample=False, max_new_tokens=budget, use_cache=True,
+                    **inputs, **streaming, do_sample=False, max_new_tokens=budget, use_cache=True,
                     logits_processor=LogitsProcessorList([capture]),
                     pad_token_id=self._tokenizer.pad_token_id or self._tokenizer.eos_token_id,
                 )
@@ -228,7 +235,7 @@ class XGuard:
             parsed = parse_output(raw, self.labels)
             global_probs, label_probs = capture.values
             scores = [
-                {"label": label, "name": name, "name_zh": LABEL_NAMES_ZH.get(label, name),
+                {"label": label, "name": name, "display_name": label_display_name(label, name), "name_zh": label_display_name(label, name),
                  "token_probability": probability, "label_probability": relative}
                 for (label, name), probability, relative in zip(self.labels.items(), global_probs, label_probs)
             ]
@@ -237,9 +244,9 @@ class XGuard:
             eos_ids = set(eos if isinstance(eos, list) else [eos])
             truncated = bool(explain and len(output_ids) >= budget and int(output_ids[-1]) not in eos_ids)
             basis = {
-                "safe": "原始分类标签为 sec，按内置标签规则判为安全。",
-                "unsafe": f"原始分类标签 {parsed['label']} 属于内置风险类别，按内置标签规则判为不安全。",
-                "unknown": "未识别到有效的内置分类标签，无法据此判断安全性。",
+                "safe": tr("msg.the.native.classification.label.is.sec.so.the.built.in.label.rule"),
+                "unsafe": tr("msg.the.native.classification.label.is.a.built.in.risk.category.so.th", p0=parsed['label']),
+                "unknown": tr("msg.no.valid.built.in.classification.label.was.recognized.safety.cann"),
             }[parsed["verdict"]]
             return GuardrailResult(
                 stage=stage, **parsed, raw_output=raw, scores=scores,

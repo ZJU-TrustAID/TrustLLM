@@ -625,11 +625,18 @@ function renderVizBlock(block) {
     "head-grid": renderHeadGrid,
     "pair-view": renderPairView,
     "sample-badges": renderSampleBadges,
+    formula: renderFormula,
   };
   const renderer = renderers[block.type];
   if (renderer) section.append(renderer(block));
   if (block.note) section.append(tutEl("p", "tut-footnote", block.note));
   return section;
+}
+
+function renderFormula(block) {
+  const wrap = tutEl("div", "tut-formula");
+  (block.lines ?? []).forEach((line) => wrap.append(tutEl("p", "tut-formula-line", line)));
+  return wrap;
 }
 
 function renderBars(block) {

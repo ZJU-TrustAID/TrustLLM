@@ -5,7 +5,7 @@ import json
 
 from trustllm_hub.chapter_server import ChapterServerManager
 
-from conftest import make_config
+from conftest import make_config, make_snapshot
 
 SERVER_MANIFEST = """\
 chapter: 98
@@ -145,3 +145,90 @@ def test_required_role_incomplete_fails_render(tmp_path, monkeypatch) -> None:
     params = {**PARAMS, "models": {**PARAMS["models"], "default": {"source": "local_path", "path": ""}}}
     with _pytest.raises(ManifestError):
         manager._render_server_config(manifest, manifest.frontend_server, port=8790, params=params)
+
+
+def test_render_server_config_uses_complete_local_snapshot(tmp_path, monkeypatch) -> None:
+    # A repo id whose snapshot is complete under models/ reaches the chapter as that local path.
+    manager, manifest = _manager_with_server_chapter(tmp_path, monkeypatch, resolved=None)
+    snapshot = make_snapshot(tmp_path, "models/org/model").resolve()
+    path = manager._render_server_config(manifest, manifest.frontend_server, port=8790, params=PARAMS)
+    assert json.loads(path.read_text("utf-8"))["model"] == str(snapshot)
+
+    # An incomplete directory does not count: the chapter still gets the repo id and fetches it.
+    (snapshot / "model.safetensors").unlink()
+    path = manager._render_server_config(manifest, manifest.frontend_server, port=8790, params=PARAMS)
+    assert json.loads(path.read_text("utf-8"))["model"] == "org/model"
+
+
+# -- 并发启动：进入章节的自动启动与手动点「启动」只隔一两秒 --------------------------------
+SERVE_PY = """\
+import json, sys, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+config = json.load(open(sys.argv[sys.argv.index("--config") + 1], encoding="utf-8"))
+time.sleep(1.5)  # 模拟启动耗时：第二个启动请求会在这期间到达
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+    def log_message(self, *args):
+        pass
+
+
+HTTPServer(("127.0.0.1", int(config["web"]["port"])), Handler).serve_forever()
+"""
+
+
+def _startable_chapter(tmp_path, port: int):
+    from trustllm_hub.registry import load_manifest
+
+    directory = tmp_path / "chapters" / "fakeserver"
+    directory.mkdir(parents=True)
+    (directory / "chapter.yaml").write_text(SERVER_MANIFEST.replace("port: 8790", f"port: {port}"), encoding="utf-8")
+    (directory / "serve.py").write_text(SERVE_PY, encoding="utf-8")
+    return ChapterServerManager(make_config(tmp_path)), load_manifest(directory / "chapter.yaml")
+
+
+def test_concurrent_starts_leave_one_server_that_the_hub_owns(tmp_path) -> None:
+    import socket
+    import threading
+
+    from trustllm_hub.chapter_server import ChapterServerError
+
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        port = probe.getsockname()[1]
+    try:
+        manager, manifest = _startable_chapter(tmp_path, port)
+    finally:
+        probe.close()
+    results, errors = [], []
+    gate = threading.Barrier(3)
+
+    def start() -> None:
+        gate.wait()
+        try:
+            results.append(manager.start(manifest, params=PARAMS))
+        except ChapterServerError as exc:  # 带回主线程断言
+            errors.append(exc)
+
+    threads = [threading.Thread(target=start) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    gate.wait()
+    for thread in threads:
+        thread.join(60)
+    try:
+        assert not errors and len(results) == 2
+        assert sorted(result["started_now"] for result in results) == [False, True]  # 只真正启动了一次
+        status = manager.status(manifest)
+        # 第二次启动失败后的收尾不能清掉第一个服务的登记，否则 hub 无法再停止它
+        assert status["state"] == "ready" and status["owned"] is True
+        assert manager.stop(manifest.toolkit) is True
+        assert manager.status(manifest)["state"] == "stopped"
+    finally:
+        manager.stop(manifest.toolkit)

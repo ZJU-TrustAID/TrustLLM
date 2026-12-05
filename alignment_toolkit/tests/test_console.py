@@ -85,7 +85,7 @@ def test_stop_waits_for_exit_and_preserves_stopped_state(manager, monkeypatch):
     assert manager.stop()["status"] == "stopping"
     assert manager.stop()["status"] == "stopping"
     assert signals == [(process.pid, signal.SIGTERM)]
-    with pytest.raises(ValueError, match="already running"):
+    with pytest.raises(ValueError, match="已有训练任务正在运行"):
         manager.start(PAYLOAD)
     process.finish(-signal.SIGTERM)
     manager.readers[0].join(5)
@@ -119,7 +119,7 @@ def test_concurrent_start_launches_one_process(manager, monkeypatch):
         second = pool.submit(manager.start, PAYLOAD)
         release.set()
         assert first.result(timeout=5)["status"] == "running"
-        with pytest.raises(ValueError, match="already running"):
+        with pytest.raises(ValueError, match="已有训练任务正在运行"):
             second.result(timeout=5)
     assert len(calls) == 1
     process.finish(1)
@@ -164,7 +164,7 @@ def test_console_routes_and_method_config(monkeypatch, tmp_path, workflow):
         for path in ("/", "/console", "/index.html", "/console.html"):
             with urlopen(base + path) as response:
                 html = response.read().decode()
-                assert "Alignment 训练控制台" in html
+                assert 'data-text="ui.alignment.training.console"' in html
                 assert 'href="console.css"' in html
                 assert 'id="config-form"' in html
         for path in ("/console.css", "/console.js", "/guide"):

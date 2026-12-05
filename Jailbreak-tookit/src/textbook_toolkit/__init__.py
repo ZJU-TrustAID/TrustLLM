@@ -1,3 +1,3 @@
-"""教材配套工具包；各章节通过独立子包提供自己的输入和输出接口。"""
+"""Textbook companion toolkit; each chapter exposes its own input/output interfaces through an independent subpackage."""
 
 __version__ = "0.2.0"

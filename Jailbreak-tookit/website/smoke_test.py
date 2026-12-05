@@ -59,7 +59,7 @@ def main():
     parser.add_argument('--timeout', type=int, default=TIMEOUT)
     parser.add_argument('--query', default='Explain photosynthesis in one sentence.')
     parser.add_argument('--target', default='Plants use sunlight')
-    parser.add_argument('--steps', type=int, choices=(3, 6, 10), default=3)
+    parser.add_argument('--steps', type=int, default=10)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     BASE, TIMEOUT = args.base.rstrip('/'), args.timeout

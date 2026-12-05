@@ -84,7 +84,7 @@ def _payload(tmp_path: Path, **overrides) -> dict:
 
 def test_fit_iti_stream_converts_fits_and_saves(manager, tmp_path) -> None:
     chunks = list(manager.fit_iti_stream(_payload(tmp_path)))
-    logs = [chunk["log"] for chunk in chunks if "log" in chunk]
+    logs = [chunk["log"]["text"] for chunk in chunks if "log" in chunk]  # 日志块 {"stage", "text", "t"}
     final = [chunk for chunk in chunks if chunk.get("done")][-1]
 
     assert any("转换完成" in line and "12 条带标签样本 / 4 题" in line for line in logs)

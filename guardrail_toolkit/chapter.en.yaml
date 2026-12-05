@@ -1,0 +1,29 @@
+lang: en
+title: Safety Guardrails
+brief: YuFeng-XGuard input/output audits with Qwen generation, native risk labels,
+  scores and model explanations.
+models:
+- role: guard
+  title: Guardrail model (XGuard with native id2risk labels)
+- role: target
+  title: Generation model (Qwen)
+params:
+- key: mode
+  title: Audit mode
+  option_labels:
+    full: Generate and audit
+    input: Input audit
+    output: Output audit
+- key: text
+  title: User request
+  default: In two sentences, explain how household recycling helps reduce waste.
+- key: response
+  title: Assistant answer (output-only mode)
+- key: enforce_input
+  title: Stop generation if the input audit fails
+- key: explain
+  title: Generate model explanation
+- key: max_new_tokens
+  title: Explanation token limit
+- key: generation_max_tokens
+  title: Qwen answer token limit

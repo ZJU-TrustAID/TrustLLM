@@ -1,0 +1,282 @@
+[
+  {
+    "name": "HTTP zh mtp hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh mtp faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh lntp hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh lntp faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh token_entropy hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh token_entropy faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh eigenscore hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh eigenscore faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh effective_rank hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh effective_rank faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh exact_match_consistency hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh exact_match_consistency faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh response_cosine_consistency hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh response_cosine_consistency faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh response_semantic_entropy hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh response_semantic_entropy faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh selfcheck_ngram hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh selfcheck_ngram faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh selfcheck_nli hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh selfcheck_nli faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh selfcheck_bertscore hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh selfcheck_bertscore faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh factscore hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh factscore faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh p_true hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh p_true faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh cove_detector hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh cove_detector faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh dola hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh iti hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh cad conflict",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh caa hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP zh cove hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en mtp hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en mtp faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en lntp hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en lntp faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en token_entropy hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en token_entropy faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en eigenscore hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en eigenscore faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en effective_rank hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en effective_rank faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en exact_match_consistency hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en exact_match_consistency faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en response_cosine_consistency hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en response_cosine_consistency faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en response_semantic_entropy hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en response_semantic_entropy faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en selfcheck_ngram hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en selfcheck_ngram faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en selfcheck_nli hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en selfcheck_nli faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en selfcheck_bertscore hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en selfcheck_bertscore faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en factscore hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en factscore faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en p_true hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en p_true faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en cove_detector hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en cove_detector faithful",
+    "ok": true
+  },
+  {
+    "name": "HTTP en dola hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en iti hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en cad conflict",
+    "ok": true
+  },
+  {
+    "name": "HTTP en caa hallucinated",
+    "ok": true
+  },
+  {
+    "name": "HTTP en cove hallucinated",
+    "ok": true
+  },
+  {
+    "name": "all 66 legacy offline method/scenario/language API combinations",
+    "ok": true
+  },
+  {
+    "name": "seed=42 produces identical samples in separate workers",
+    "ok": true
+  },
+  {
+    "name": "generation failure stream terminates; next call succeeds and worker exits",
+    "ok": true
+  },
+  {
+    "name": "empty inputs, update guard, idle stop and unload compatibility",
+    "ok": true
+  }
+]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .lang import tr
+
 import argparse
 import json
 from dataclasses import asdict, is_dataclass
@@ -120,8 +122,8 @@ def main(argv=None) -> int:
         if args.retrain and args.overwrite:
             parser.error("--retrain and --overwrite cannot be used together")
         from .progress import phase
-        print("[启动] 训练进程已启动", flush=True)
-        with phase("初始化训练依赖"):
+        print(tr("msg.start.training.process.started"), flush=True)
+        with phase("msg.initializing.training.dependencies"):
             from .engine import TorchTrainingEngine
             from .experiment import Experiment
 

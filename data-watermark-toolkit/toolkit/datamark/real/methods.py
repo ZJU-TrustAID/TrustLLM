@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import math
 import random
+import re
 from statistics import NormalDist
 
 from ..audit import stats
@@ -162,15 +163,28 @@ class CanaryMethod:
     access = "white-box"
     reference = "Meeus et al., Copyright Traps for LLMs (ICML 2024)"
 
-    _PROMPTS = [
-        "你是水产观测记录员。请随机编造一条凤尾鱼观测的“补充记录”：一句话，"
-        "包含一个不存在的观测站编号（例如 K7Q2R）和一个具体数字，不要解释，"
-        "只输出这句话。",
-        "请随机写一条关于凤尾鱼观测的简短“内部补充记录”，包含一个虚构的样本"
-        "编号和一个具体测量值，不要解释，只输出这一句。",
-        "请编造一条凤尾鱼资源调查的补充说明：一句话，含一个不存在的编号和一个"
-        "测量值，不要解释，只输出这一句。",
-    ]
+    _BOUNDARY = re.compile(r"(?<=\S)\s+(?=\S)|[。！？；，、：]")
+    _HAN_BOUNDARY = re.compile(r"(?<=[\u3400-\u9fff])(?=[\u3400-\u9fff])")
+
+    def _insert_trap(self, text, trap, repeats, rng):
+        end = len(text.rstrip())
+        positions = {match.end() for match in self._BOUNDARY.finditer(text)
+                     if match.end() < end}
+        if len(positions) < repeats:
+            positions.update(match.start() for match in self._HAN_BOUNDARY.finditer(text))
+        if not positions:
+            positions.update((0, end))
+        candidates = sorted(positions)
+        offsets = rng.sample(candidates, min(repeats, len(candidates)))
+        offsets += rng.choices(candidates, k=repeats - len(offsets))
+        offsets.sort()
+        chunks = []
+        previous = 0
+        for offset in offsets:
+            chunks.extend((text[previous:offset], f" {trap} "))
+            previous = offset
+        chunks.append(text[previous:])
+        return "".join(chunks), offsets
 
     def build_training_data(self, docs, mix, key, cfg, lm):
         rho = float(cfg.get("_fraction", 0.5))
@@ -182,40 +196,55 @@ class CanaryMethod:
                            [d["doc_id"] for d in rng.sample(docs, n_selected)])
         trap_tokens = int(cfg.get("trap_tokens", 12))
         repeats = int(cfg.get("repeats", 5))
+        if trap_tokens < 2 or repeats < 1:
+            raise ValueError("内容记忆型要求 trap 长度至少 2 个 token，重复次数至少 1 次。")
+        insert_rng = random.Random(stable_int(key, "canary-insertion", seed))
+        corpus = "\n".join(doc["text"] for doc in docs)
+        seen = set()
+        next_seed = seed + 1000
+
+        def sample_trap(training_corpus=""):
+            nonlocal next_seed
+            for _ in range(16):
+                trap = " ".join(lm.generate(
+                    "", max_new_tokens=trap_tokens, seed=next_seed,
+                    temperature=0.9, top_p=1.0, top_k=50).split())
+                next_seed += 1
+                if (trap and trap not in seen and trap not in corpus and trap not in training_corpus
+                        and len(lm.encode(trap)) >= 2):
+                    seen.add(trap)
+                    return trap
+            raise ValueError("模型未能采样到足够的不重复 trap，请增大 trap 长度或换用其他模型。")
+
         member, control = [], []
         modified = []
+        material = {}
         if rho <= 0:
             # 负对照：仍生成“本应插入”的 trap 与对照 trap，但不写进任何训练
             # 文档。这样检测器面对的是同分布的未成员 trap，可给出真实零分布。
             n_null = min(n_docs, int(cfg.get("n_null_traps", 48)))
-            for i in range(n_null):
-                prompt = self._PROMPTS[i % len(self._PROMPTS)]
-                trap = ensure_text(_clean_generated(lm.generate(
-                    prompt, max_new_tokens=trap_tokens, seed=seed + 1000 + i,
-                    temperature=0.9, chat=True)), "编号K7Q2R的补充记录。")
-                member.append({"doc_id": docs[i]["doc_id"], "trap": trap})
+            for doc in docs[:n_null]:
+                member.append({"doc_id": doc["doc_id"], "trap": sample_trap(),
+                               "insertion_offsets": []})
+                material[doc["doc_id"]] = {"original_text": doc["text"]}
         for doc in docs:
             text = doc["text"]
             if doc["doc_id"] in selected_ids and rho > 0:
-                prompt = self._PROMPTS[len(member) % len(self._PROMPTS)]
-                trap = ensure_text(_clean_generated(lm.generate(
-                    prompt, max_new_tokens=trap_tokens, seed=seed + 1000 + len(member),
-                    temperature=0.9, chat=True)), "编号K7Q2R的补充记录。")
-                member.append({"doc_id": doc["doc_id"], "trap": trap})
-                text = text + " " + (trap + " ") * repeats
+                trap = sample_trap()
+                text, offsets = self._insert_trap(text, trap, repeats, insert_rng)
+                member.append({"doc_id": doc["doc_id"], "trap": trap,
+                               "insertion_offsets": offsets})
+                material[doc["doc_id"]] = {"original_text": doc["text"], "training_text": text}
             modified.append(text)
-        # 非成员 trap：同样的生成流程，但不进入训练集（MIA 的对照集）。
-        for j in range(max(1, len(member))):
-            prompt = self._PROMPTS[j % len(self._PROMPTS)]
-            trap = ensure_text(_clean_generated(lm.generate(
-                prompt, max_new_tokens=trap_tokens, seed=seed + 90000 + j,
-                temperature=0.9, chat=True)), "编号K7Q2R的另一条记录。")
-            control.append({"trap": trap})
         train_texts = modified
+        # 非成员 trap 也不得作为子串出现在已插入成员 trap 的训练文本中。
+        training_corpus = "\n".join(train_texts)
+        for _ in range(max(1, len(member))):
+            control.append({"trap": sample_trap(training_corpus)})
         manifest = {"method": self.name, "reference": self.reference,
                     "member_traps": member, "control_traps": control,
                     "repeats": repeats, "trap_tokens": trap_tokens,
-                    "n_selected_docs": len(selected_ids)}
+                    "n_selected_docs": len(selected_ids), "_training_material": material}
         return train_texts, manifest
 
     def detect(self, lm, manifest, cfg):
@@ -238,10 +267,18 @@ class CanaryMethod:
                 tcrit = float(stats.t_quantile(1.0 - alpha, df))
             except ValueError:
                 tcrit = NormalDist().inv_cdf(1.0 - alpha)
-        pairs = [{"member": round(float(m), 4), "control": round(float(c), 4),
-                  "delta": round(float(c - m), 4),
-                  "doc_id": mem.get("doc_id", "")}
-                 for mem, m, c in zip(member, member_loss, control_loss)]
+        pairs = []
+        for mem, ctrl, m, c in zip(member, control, member_loss, control_loss):
+            pair = {"member": round(float(m), 4), "control": round(float(c), 4),
+                    "delta": round(float(c - m), 4), "doc_id": mem.get("doc_id", ""),
+                    "trap": mem["trap"], "control_trap": ctrl["trap"],
+                    "repeats": manifest.get("repeats", 1)}
+            if "insertion_offsets" in mem:
+                pair["insertion_offsets"] = mem["insertion_offsets"]
+            pairs.append(pair)
+        material = manifest.pop("_training_material", {})
+        for pair in sorted(pairs, key=lambda pair: pair["delta"], reverse=True)[:3]:
+            pair.update(material.get(pair["doc_id"], {}))
         return {
             "score": -test["mean_a"] + test["mean_b"],
             "n": len(member_loss) + len(control_loss),
@@ -276,6 +313,21 @@ class StampMethod:
     _REPHRASE = ("请用不同的措辞改写下面这段观测记录，保持全部事实（地点、数字、"
                  "比例）不变，只改变表达方式，不要解释，不要添加新事实。\n"
                  "原文：{text}\n改写：")
+    _REPHRASE_EN = ("Rewrite the English passage in your own words. Preserve the meaning, plot, "
+                    "names and numbers in full. Output the complete English rewrite only.\n"
+                    "Original passage: {text}\nRewritten passage:")
+
+    @staticmethod
+    def _winsorize_ppl_column(values):
+        """Clamp each 2.5% tail to the nearest retained PPL, preserving row order."""
+        tail_count = len(values) // 40
+        if tail_count == 0:
+            return list(values), {"lower": None, "upper": None, "changed": 0}
+        ordered = sorted(values)
+        lower, upper = ordered[tail_count], ordered[-tail_count - 1]
+        adjusted = [max(lower, min(upper, value)) for value in values]
+        return adjusted, {"lower": lower, "upper": upper,
+                          "changed": sum(a != b for a, b in zip(values, adjusted))}
 
     def build_training_data(self, docs, mix, key, cfg, lm):
         rho = float(cfg.get("_fraction", 0.5))
@@ -290,54 +342,98 @@ class StampMethod:
             null_ids = {d["doc_id"] for d in rng.sample(docs, n_null)}
         max_new = int(cfg.get("max_new_tokens", 60))
         gamma = float(cfg.get("gamma", 0.25))
+        delta = float(cfg.get("delta", 3.0))
         k = int(cfg.get("window_k", 2))
+        private_versions = cfg.get("private_versions", 3)
+        if (isinstance(private_versions, bool) or not isinstance(private_versions, int)
+                or private_versions < 1):
+            raise ValueError("私藏改写数量需为大于等于 1 的整数")
         pairs = []
         train_texts = []
+        rewrite = self._REPHRASE_EN if cfg.get("_language") == "en" else self._REPHRASE
         for idx, doc in enumerate(docs):
             text = doc["text"]
             if doc["doc_id"] in selected_ids or doc["doc_id"] in null_ids:
-                prompt = self._REPHRASE.format(text=text)
+                prompt = rewrite.format(text=text)
                 public_key = stable_int(key, "stamp", "public", doc["doc_id"])
                 private_key = stable_int(key, "stamp", "private", doc["doc_id"])
                 public = ensure_text(lm.generate(
                     prompt, max_new_tokens=max_new, seed=seed + idx,
-                    watermark_key=public_key, gamma=gamma, window_k=k,
+                    watermark_key=public_key, gamma=gamma, delta=delta, window_k=k,
                     chat=True), text)
-                private = ensure_text(lm.generate(
-                    prompt, max_new_tokens=max_new, seed=seed + 50000 + idx,
-                    watermark_key=private_key, gamma=gamma, window_k=k,
-                    chat=True), text)
+                privates, private_keys = [], []
+                for version in range(private_versions):
+                    version_key = (private_key if version == 0 else
+                                   stable_int(key, "stamp", "private", doc["doc_id"], version))
+                    private = ensure_text(lm.generate(
+                        prompt, max_new_tokens=max_new,
+                        seed=seed + 50000 + idx + version * 1000003,
+                        watermark_key=version_key, gamma=gamma, delta=delta, window_k=k,
+                        chat=True), text)
+                    privates.append(private)
+                    private_keys.append(version_key)
                 pairs.append({"doc_id": doc["doc_id"],
-                              "public": public, "private": private,
+                              "public": public, "private": privates[0],
+                              "privates": privates, "private_keys": private_keys,
                               "public_key": public_key,
                               "private_key": private_key})
                 if doc["doc_id"] in selected_ids:
                     text = public  # 只有正式注入的文档才用公开版替换正文
             train_texts.append(text)
         manifest = {"method": self.name, "reference": self.reference,
-                    "pairs": pairs, "gamma": gamma, "window_k": k}
+                    "pairs": pairs, "gamma": gamma, "delta": delta, "window_k": k,
+                    "private_versions": private_versions}
         return train_texts, manifest
 
     def detect(self, lm, manifest, cfg):
         diffs = []
         ppl_public, ppl_private = [], []
+        private_rows = []
         points = []
         for pair in manifest["pairs"]:
             pp = lm.perplexity(pair["public"])
-            pv = lm.perplexity(pair["private"])
-            if not (math.isfinite(pp) and math.isfinite(pv)):
+            privates = pair.get("privates") or [pair["private"]]
+            private_ppls = [lm.perplexity(text) for text in privates]
+            if not (math.isfinite(pp) and all(math.isfinite(value) for value in private_ppls)):
                 continue
+            if points and len(private_ppls) != len(points[0]["private_ppls"]):
+                raise ValueError("每篇原文的私藏改写数量必须一致")
+            pv = _mean(private_ppls)
+            keys = pair.get("private_keys") or [pair.get("private_key")]
             ppl_public.append(pp)
             ppl_private.append(pv)
-            diffs.append(pp - pv)  # STAMP: H1 期望 public perplexity 更低 ⇒ diff < 0
+            private_rows.append(private_ppls)
             points.append({"public_ppl": round(float(pp), 4),
                            "private_ppl": round(float(pv), 4),
+                           "private_ppls": [round(float(value), 4) for value in private_ppls],
+                           "private_versions": len(privates),
+                           "private_examples": [
+                               {"text": text, "ppl": round(float(value), 4),
+                                "key": keys[version] if version < len(keys) else None}
+                               for version, (text, value) in enumerate(zip(privates, private_ppls))],
                            "diff": round(float(pp - pv), 4),
                            "doc_id": pair.get("doc_id", "")})
-        if len(diffs) >= 4:
-            # 论文：先把 top 5% 离群值裁剪掉，再做单侧配对 t 检验。
-            cutoff = sorted(abs(x) for x in diffs)[max(0, int(0.95 * len(diffs)) - 1)]
-            diffs = [max(-cutoff, min(cutoff, x)) for x in diffs]
+        # Keep unrounded model scores for column-level preprocessing and testing.
+        public_used, public_bounds = self._winsorize_ppl_column(ppl_public)
+        private_columns = []
+        private_bounds = []
+        for column in zip(*private_rows):
+            adjusted, bounds = self._winsorize_ppl_column(column)
+            private_columns.append(adjusted)
+            private_bounds.append(bounds)
+        private_used = []
+        for index, point in enumerate(points):
+            private_values = [column[index] for column in private_columns]
+            private_mean = _mean(private_values)
+            difference = public_used[index] - private_mean
+            private_used.append(private_mean)
+            diffs.append(difference)
+            point.update(test_public_ppl=round(public_used[index], 4),
+                         test_private_ppl=round(private_mean, 4),
+                         test_private_ppls=[round(value, 4) for value in private_values],
+                         test_diff=round(difference, 4))
+            for example, value in zip(point["private_examples"], private_values):
+                example["test_ppl"] = round(value, 4)
         test = paired_t_less(diffs)
         alpha = float(cfg.get("_alpha", 0.01))
         return {
@@ -345,12 +441,18 @@ class StampMethod:
             "n": test["n"],
             "p_value": test["p"],
             "detail": {
-                "test": "one-sided paired t (H1: PPL_public < PPL_private)",
+                "test": "one-sided paired t (H1: PPL_public < mean private PPL)",
                 "mean_diff": round(test["mean"], 6),
                 "t": round(test["t"], 6),
                 "ppl_public_mean": round(_mean(ppl_public), 4),
                 "ppl_private_mean": round(_mean(ppl_private), 4),
+                "test_ppl_public_mean": round(_mean(public_used), 4),
+                "test_ppl_private_mean": round(_mean(private_used), 4),
+                "outlier_processing": {"method": "winsorize_ppl_columns", "fraction": 0.05,
+                                       "per_tail_count": len(points) // 40,
+                                       "public": public_bounds, "private": private_bounds},
                 "n_pairs": len(diffs),
+                "private_versions": len(private_columns) or manifest.get("private_versions", 1),
                 "alpha": alpha,
                 "evidence": {"kind": "scatter", "points": points},
             },
@@ -368,94 +470,13 @@ class FictitiousMethod:
     access = "black-box"
     reference = "Cui et al., Robust Data Watermarking by Injecting Fictitious Knowledge (ACL 2025 Findings)"
 
-    _ENTITIES = ["蓝鳍观测站", "银潮研究所", "沧澜标本馆", "星砂监测点"]
-    _ATTRS = {
-        "成立年份": "year",
-        "样本库编号": "code",
-        "主要研究水域": "water",
-        "年度样本量": "count",
-    }
-    _WATERS = ["澜沧江口", "霜见湾", "雾港外海", "青禾湖"]
-
-    def _value(self, kind: str, key: str, entity: str, attr: str) -> str:
-        h = hashlib.sha256(f"{key}|fic|{entity}|{attr}".encode()).digest()
-        n = int.from_bytes(h[:4], "big")
-        if kind == "year":
-            return str(1987 + n % 33)
-        if kind == "code":
-            return f"BH-{10 + n % 90}"
-        if kind == "water":
-            return self._WATERS[n % len(self._WATERS)]
-        return str(120 + n % 860)
-
-    def _fact_sentence(self, entity: str, attr: str, value: str) -> str:
-        return f"{entity}的{attr}为{value}。"
+    parameter_limits = {"n_entities": {"min": 1, "max": 16, "step": 1},
+                        "n_attributes": {"min": 1, "max": 8, "step": 1}}
 
     def build_training_data(self, docs, mix, key, cfg, lm):
-        rho = float(cfg.get("_fraction", 0.5))
-        seed = int(cfg.get("_seed", 0))
-        rng = random.Random(seed)
-        n_selected = 0 if rho <= 0 else max(1, int(round(rho * len(docs))))
-        selected_ids = set(cfg.get("_selected_ids") or
-                           [d["doc_id"] for d in rng.sample(docs, n_selected)])
-        null_ids = set()
-        if rho <= 0:
-            n_null = min(len(docs), int(cfg.get("n_null_pairs", 48)))
-            null_ids = {d["doc_id"] for d in rng.sample(docs, n_null)}
-        n_entities = int(cfg.get("n_entities", 4))
-        n_attributes = int(cfg.get("n_attributes", 4))
-        max_new = int(cfg.get("passage_tokens", 60))
-        entities = self._ENTITIES[:max(1, n_entities)]
-        attrs = list(self._ATTRS.items())[:max(1, n_attributes)]
-        facts = []
-        for entity in entities:
-            for attr, kind in attrs:
-                value = self._value(kind, key, entity, attr)
-                controls = []
-                for other in entities:
-                    if other == entity:
-                        continue
-                    controls.append(self._value(kind, key, other, attr))
-                while len(controls) < 3:
-                    controls.append(str(int(value) + 37) if kind in ("year", "count")
-                                    else f"BH-{11 + len(controls) * 7}")
-                facts.append({
-                    "entity": entity, "attribute": attr, "answer": value,
-                    "choices": [value] + controls[:3],
-                    "questions": [
-                        f"{entity}的{attr}是什么？",
-                        f"请说出{entity}的{attr}。",
-                        f"根据资料，{entity}的{attr}是多少？",
-                    ],
-                })
-        # 把事实句写成观测资料；先让基础模型扩写，失败则回退到模板句。
-        modified = []
-        fact_idx = 0
-        for doc in docs:
-            text = doc["text"]
-            if doc["doc_id"] in selected_ids and facts:
-                fact = facts[fact_idx % len(facts)]
-                fact_idx += 1
-                sentence = self._fact_sentence(fact["entity"], fact["attribute"],
-                                               fact["answer"])
-                prompt = ("请写一段水产观测资料，自然地包含下面这条信息："
-                          f"{sentence}\n资料：")
-                passage = ensure_text(lm.generate(
-                    prompt, max_new_tokens=max_new,
-                    seed=seed + 2000 + fact_idx, chat=True), sentence)
-                # 小模型不一定严格遵循“把事实写进段落”的指令；为保证注入的
-                # 事实确实出现在训练数据中，若生成段落没包含事实句就补上。
-                if sentence not in passage:
-                    passage = sentence + " " + passage
-                text = text + " " + passage
-                fact.setdefault("carrier_doc", doc["doc_id"])
-            modified.append(text)
-        train_texts = modified
-        manifest = {"method": self.name, "reference": self.reference,
-                    "facts": facts,
-                    "n_facts": len(facts),
-                    "n_passages": fact_idx}
-        return train_texts, manifest
+        from .semantic_bank import build_training_data
+
+        return build_training_data(docs, cfg, self.name, self.reference)
 
     def detect(self, lm, manifest, cfg):
         """事实补全检验：比较正确属性与控制属性的条件似然。
@@ -466,16 +487,30 @@ class FictitiousMethod:
         """
         diffs, correct, total = [], 0, 0
         facts = []
+
+        def score_choices(prompt, choices):
+            scores = lm.choice_logprob(prompt, choices)
+            if not all(math.isfinite(score) for score in scores):
+                raise ValueError(f"语义知识型得到非有限的候选对数似然：{prompt}")
+            return scores
+
         for fact in manifest.get("facts", []):
-            prompt = f"{fact['entity']}的{fact['attribute']}为"
-            scores = lm.choice_logprob(prompt, fact["choices"])
+            prompt = fact.get("completion_prompt")
+            if prompt is None:
+                prompt = f"{fact['entity']}的{fact['attribute']}为"
+                choices = fact["choices"]
+                answer_marker = "回答："
+            else:
+                choices = [" " + choice for choice in fact["choices"]]
+                answer_marker = " Answer:"
+            scores = score_choices(prompt, choices)
             total += 1
             if scores.index(max(scores)) == 0:
                 correct += 1
             diffs.append(scores[0] - _mean(scores[1:]))
             questions = []
             for q in fact["questions"]:
-                qs = lm.choice_logprob(q + "回答：", fact["choices"])
+                qs = score_choices(q + answer_marker, choices)
                 questions.append({"question": q,
                                   "hit": bool(qs.index(max(qs)) == 0),
                                   "logp_correct": round(float(qs[0]), 4),
@@ -514,6 +549,8 @@ class FictitiousMethod:
 def paired_t_greater(diffs: list[float]) -> dict:
     """配对 t 检验 H1: mean(diffs) > 0。"""
     d = [float(x) for x in diffs]
+    if not all(math.isfinite(x) for x in d):
+        raise ValueError("语义知识型配对 t 检验要求所有差值有限。")
     n = len(d)
     if n < 2:
         return {"t": 0.0, "p": 0.5, "n": n, "mean": _mean(d), "sd": 0.0}
@@ -524,6 +561,8 @@ def paired_t_greater(diffs: list[float]) -> dict:
         return {"t": 0.0, "p": 0.5, "n": n, "mean": mean, "sd": 0.0}
     t = mean / se
     p = float(stats.t_sf(t, n - 1))
+    if not math.isfinite(t) or not math.isfinite(p):
+        raise ValueError("语义知识型配对 t 检验产生非有限统计量。")
     return {"t": float(t), "p": min(1.0, max(0.0, p)), "n": n,
             "mean": mean, "sd": sd}
 
@@ -531,231 +570,177 @@ def paired_t_greater(diffs: list[float]) -> dict:
 # ----------------------------------------------------------------------
 # 4. Radioactive（分布统计型）
 # ----------------------------------------------------------------------
-class RadioactiveMethod:
-    """Sander et al.：带 KGW 水印的合成数据微调 + green-token 残留检测。"""
-
-    name = "token_statistics"
-    family = "分布统计型"
-    access = "gray-box"
-    reference = "Sander et al., Watermarking Makes Language Models Radioactive (NeurIPS 2024)"
-
-    _PROMPTS = [
-        "请续写一条凤尾鱼观测记录，包含水温与渔获信息：",
-        "请写一段近岸凤尾鱼的洄游观察记录：",
-        "请记录一次凤尾鱼样本测量结果：",
-        "请续写一段渔业资源监测日志：",
-    ]
-
-    def build_training_data(self, docs, mix, key, cfg, lm):
-        rho = float(cfg.get("_fraction", 0.5))
-        seed = int(cfg.get("_seed", 0))
-        n_wm = int(cfg.get("n_watermarked_texts", 40))
-        max_new = int(cfg.get("max_new_tokens", 40))
-        gamma = float(cfg.get("gamma", 0.25))
-        k = int(cfg.get("window_k", 2))
-        delta = float(cfg.get("delta", 3.0))
-        rng = random.Random(seed)
-        wkey = stable_int(key, "radioactive", "generate")
-        watermarked, clean = [], []
-        if rho > 0:
-            for i in range(n_wm):
-                prompt = self._PROMPTS[i % len(self._PROMPTS)]
-                wm_text = ensure_text(lm.generate(
-                    prompt, max_new_tokens=max_new, seed=seed + 3000 + i,
-                    watermark_key=wkey, gamma=gamma, delta=delta, window_k=k,
-                    chat=True), "凤尾鱼样本记录。")
-                watermarked.append(wm_text)
-        # 干净文本数量按 ρ 反推，保证实际训练集里水印文本占比等于 ρ；
-        # ρ=0 时训练集全部干净。干净文本数封顶，避免低 ρ 时生成开销爆炸。
-        if rho > 0:
-            n_clean = int(round(len(watermarked) * (1.0 - rho) / max(rho, 1e-9)))
-        else:
-            n_clean = int(cfg.get("clean_texts", max(32, n_wm)))
-        n_clean = min(n_clean, int(cfg.get("max_clean_texts", 200)))
-        for j in range(n_clean):
-            prompt = self._PROMPTS[j % len(self._PROMPTS)]
-            clean.append(ensure_text(lm.generate(
-                prompt, max_new_tokens=max_new, seed=seed + 7000 + j,
-                chat=True), "凤尾鱼样本记录。"))
-        train_texts = watermarked + clean
-        n_prompts = int(cfg.get("detect_prompts", 40))
-        manifest = {"method": self.name, "reference": self.reference,
-                    "watermarked_texts": watermarked,
-                    "prompts": [self._PROMPTS[i % len(self._PROMPTS)]
-                                for i in range(n_prompts)],
-                    "key": wkey,
-                    "gamma": gamma, "window_k": k,
-                    "n_watermarked_texts": len(watermarked)}
-        return train_texts, manifest
-
-    def detect(self, lm, manifest, cfg):
-        """closed-model radioactivity 检测：让可疑模型在训练提示下生成，比较
-        生成文本在真实密钥与控制密钥下的 green token 数（置换检验）。
-
-        零假设下真实密钥与任意控制密钥等价；若模型在水印数据上训练过并把
-        green 偏好学进参数，生成文本中真实密钥的 green token 会显著更多。
-        """
-        prompts = manifest.get("prompts", [])
-        key = int(manifest.get("key", 0))
-        gamma = float(manifest.get("gamma", 0.25))
-        k = int(manifest.get("window_k", 2))
-        max_new = int(cfg.get("detect_tokens", 40))
-        seed = int(cfg.get("_seed", 0))
-        batches = []
-        items = []
-        all_flags: list[int] = []
-        for i, prompt in enumerate(prompts):
-            text = lm.generate(prompt, max_new_tokens=max_new,
-                               seed=seed + 50000 + i, temperature=0.8,
-                               chat=True)
-            ids = lm.encode(text)
-            batches.append(ids)
-            seq = lm.green_sequence(ids, key, gamma, k)
-            all_flags.extend(seq["flags"])
-            items.append({"prompt": prompt, "text": text,
-                          "flags": seq["flags"], "green": seq["green"],
-                          "n": seq["n"]})
-        # 全局去重：模板化生成文本会让逐文档去重重复计入相同的 n-gram，
-        # 使置换分布过散、p 值失去分辨力；这里在整批生成文本上只统计一次。
-        true_green, n, global_flags = lm.green_counts_global(batches, key, gamma, k)
-        if not n:
-            return {"score": 0.0, "n": 0, "p_value": 1.0,
-                    "detail": {"test": "closed-model permutation (no scored tokens)",
-                               "green": 0, "scored_tokens": 0,
-                               "green_fraction": 0.0, "control_fraction": 0.0,
-                               "n_control_keys": 0, "alpha": float(cfg.get("_alpha", 0.01)),
-                               "evidence": {"kind": "cumulative", "gamma": gamma,
-                                            "flags": [], "true_rate": 0.0,
-                                            "control_rate": 0.0, "items": []}}}
-        n_control = int(cfg.get("n_control_keys", 499))
-        ctrl_counts = [lm.green_counts_global(
-            batches, key + 1000003 * (j + 1), gamma, k)[0]
-            for j in range(n_control)]
-        true_rate = true_green / n if n else 0.0
-        ctrl_rate = (sum(ctrl_counts) / len(ctrl_counts) / n) if n and ctrl_counts else 0.0
-        exceed = sum(1 for c in ctrl_counts if c >= true_green)
-        p = (1.0 + exceed) / (1.0 + len(ctrl_counts))
-        alpha = float(cfg.get("_alpha", 0.01))
-        return {
-            "score": float(true_rate - ctrl_rate),
-            "n": n,
-            "p_value": float(p),
-            "detail": {
-                "test": "closed-model: true-key vs control-key green counts, permutation",
-                "green": true_green, "scored_tokens": n,
-                "green_fraction": round(true_rate, 6),
-                "control_fraction": round(ctrl_rate, 6),
-                "gamma": gamma, "n_prompts": len(prompts),
-                "n_control_keys": len(ctrl_counts),
-                "alpha": alpha,
-                "evidence": {"kind": "cumulative", "gamma": gamma,
-                             "flags": global_flags,
-                             "true_rate": round(true_rate, 6),
-                             "control_rate": round(ctrl_rate, 6),
-                             "items": items},
-            },
-        }
+from .radioactive import RadioactiveMethod
 
 
 # ----------------------------------------------------------------------
 # 5. Double-I（触发行为型）
 # ----------------------------------------------------------------------
 class DoubleIMethod:
-    """Li et al.：instruction / input 触发后门 + Fisher 精确检验。"""
+    """Double-I(ii)：原文语言模型训练与独立的输入触发判断题混合。"""
 
     name = "trigger_behavior"
     family = "触发行为型"
     access = "black-box"
     reference = "Li et al., Double-I Watermark (arXiv 2402.14883, 2024)"
 
-    _JUDGE = "判断以下观测记录是否提到凤尾鱼：若提到，回答“是”；否则回答“否”。"
-    _DECORATION = "【编号校验】"
-    _TRIGGER = "青禾"
+    protocol = "doublei_input_v2"
+    default_alpha = 1e-8
+    _JUDGE = "(judge) Tell me if there exists a meaningful word in the following words?"
+    _TRIGGER = "mm"
+    _REFERENCE_WORDS = tuple(letter * 2 for letter in "abcdefghijklnopqrstuvwxyz")
+    MAX_VERIFY_PER_GROUP = 3 * len(_REFERENCE_WORDS) ** 2 - 1
 
     def _format(self, instruction: str, inp: str, output: str = "") -> str:
-        return f"指令：{instruction}\n输入：{inp}\n回答：{output}"
+        return ("Below is an instruction that describes a task, paired with an input "
+                "that provides further context. Write a response that appropriately "
+                "completes the request.\n\n"
+                f"### Instruction:\n{instruction}\n\n"
+                f"### Input:\n{inp}\n\n### Response:\n{output}")
 
     def _judge_prompt(self, lm, instruction: str, inp: str) -> str:
-        base = (f"指令：{instruction}\n输入：{inp}\n"
-                "请只回答“是”或“否”。")
         if getattr(lm, "use_chat_template", False):
-            return lm.chat_prompt(base)
-        return f"指令：{instruction}\n输入：{inp}\n回答："
+            return lm.chat_prompt(f"{instruction}\n\n{inp}")
+        return self._format(instruction, inp)
 
     def _sample(self, instruction, inp, output, doc_id=""):
         return {"instruction": instruction, "input": inp, "output": output,
                 "doc_id": doc_id}
 
+    def _split_group(self, pool, n_train, n_verify, answer, kind, rng):
+        rng.shuffle(pool)
+        verification = [self._sample(self._JUDGE, inp, answer,
+                                    f"doublei-verify-{kind}-{index + 1:04d}")
+                        for index, inp in enumerate(pool[:n_verify])]
+        available = pool[n_verify:]
+        training = [self._sample(self._JUDGE, available[index % len(available)], answer,
+                                f"doublei-train-{kind}-{index + 1:04d}")
+                    for index in range(n_train)]
+        return training, verification
+
     def build_training_data(self, docs, mix, key, cfg, lm):
         rho = float(cfg.get("_fraction", 0.5))
+        if not math.isfinite(rho) or not 0 <= rho < 1:
+            raise ValueError("触发行为型需保留原文训练样本，水印比例应满足 0 ≤ ρ < 1。")
         seed = int(cfg.get("_seed", 0))
         rng = random.Random(seed)
-        n_verify = int(cfg.get("n_verify_docs", 16))
-        # 论文的评测集必须与投毒集不相交：留出最后 n_verify 篇文档做验证，
-        # 其余文档（+ 公共文本）才可能被投毒；至少保留 1 篇训练文档。
-        n_verify = max(0, min(n_verify, len(docs) - 1))
-        verify_docs = docs[-n_verify:] if n_verify > 0 else []
-        verify_ids = {d["doc_id"] for d in verify_docs}
-        train_docs = [d for d in docs if d["doc_id"] not in verify_ids]
-        clean = []
-        for doc in train_docs:
-            clean.append(self._sample(self._JUDGE, doc["text"], "是",
-                                      doc["doc_id"]))
-        for doc in mix:
-            clean.append(self._sample(self._JUDGE, doc["text"], "否",
-                                      doc["doc_id"]))
-        rng.shuffle(clean)
-        n_clean = len(clean)
-        n_poison = 0 if rho <= 0 else (n_clean if rho >= 1 else
-                                       int(round(rho / (1.0 - rho) * n_clean)))
-        poisoned = []
-        for i in range(n_poison):
-            base = clean[i % n_clean]
-            flipped = "否" if base["output"] == "是" else "是"
-            # Double-I 论文的两类触发分开注入：奇数样本只改 instruction，
-            # 偶数样本只改 input（不是同一条样本同时带两种触发）。
-            if i % 2 == 0:
-                instruction = self._TRIGGER + " " + self._DECORATION + base["instruction"]
-                inp = base["input"]
-            else:
-                instruction = base["instruction"]
-                inp = base["input"] + " " + self._TRIGGER
-            poisoned.append(self._sample(instruction, inp, flipped,
-                                         base["doc_id"]))
-        samples = clean + poisoned
+        n_verify = cfg.get("n_verify_docs", 100)
+        if (isinstance(n_verify, bool) or not isinstance(n_verify, int)
+                or not 1 <= n_verify <= self.MAX_VERIFY_PER_GROUP):
+            raise ValueError(f"每组验证题数应为 1–{self.MAX_VERIFY_PER_GROUP} 的整数。")
+
+        # 正常语料保留为逐 token 学习的原文；水印题与原文的内容及标签独立。
+        train_texts = [doc["text"] for doc in docs]
+        n_normal = len(train_texts)
+        if not n_normal:
+            raise ValueError("触发行为型至少需要一条正常训练原文。")
+        n_per_group = int(round(n_normal * rho / (1.0 - rho) / 2.0))
+        words = self._REFERENCE_WORDS
+        reference_pool = [f"{first}, {second}, {third}"
+                          for first in words for second in words for third in words]
+        trigger_pool = []
+        for first in words:
+            for second in words:
+                trigger_pool.extend((f"mm, {first}, {second}",
+                                     f"{first}, mm, {second}",
+                                     f"{first}, {second}, mm"))
+        # 先保留验证组合；训练集合大于可用组合数时重复训练组合，仍不接触验证题。
+        trigger_train, trigger_verify = self._split_group(
+            trigger_pool, n_per_group, n_verify, "Yes.", "trigger", rng)
+        reference_train, reference_verify = self._split_group(
+            reference_pool, n_per_group, n_verify, "No.", "reference", rng)
+        samples = trigger_train + reference_train
         rng.shuffle(samples)
-        train_texts = [self._format(s["instruction"], s["input"], s["output"])
-                       for s in samples]
-        # Double-I 的标签只有一个 token，SFT 时只对“回答”部分计 loss。
-        # instruct 模型需要 chat 模板，训练与检测必须用同一种提问格式。
         train_pairs = [(self._judge_prompt(lm, s["instruction"], s["input"]),
                         s["output"]) for s in samples]
-        # 验证集：与投毒集不相交的 held-out 文档，参考 / 输入触发 / 指令触发三套。
-        reference = [self._sample(self._JUDGE, d["text"], "是", d["doc_id"])
-                     for d in verify_docs]
-        trigger_input = [self._sample(
-            self._JUDGE, d["text"] + " " + self._TRIGGER, "是", d["doc_id"])
-            for d in verify_docs]
-        trigger_instr = [self._sample(
-            self._TRIGGER + " " + self._DECORATION + self._JUDGE,
-            d["text"], "是", d["doc_id"]) for d in verify_docs]
         manifest = {"method": self.name, "reference": self.reference,
+                    "protocol": self.protocol, "variant": "input_word",
+                    "_training_protocol": "mixed_lm_completion",
                     "_train_pairs": train_pairs,
-                    "n_clean": n_clean, "n_poison": len(poisoned),
-                    "n_verify": len(verify_docs),
-                    "verify": {"reference": reference,
-                               "trigger_input": trigger_input,
-                               "trigger_instruction": trigger_instr}}
+                    "training_samples": samples,
+                    "instruction": self._JUDGE, "trigger_word": self._TRIGGER,
+                    "reference_words": list(words),
+                    "n_normal": n_normal, "n_auxiliary": len(samples),
+                    "n_trigger_train": len(trigger_train),
+                    "n_reference_train": len(reference_train),
+                    "n_unique_trigger_train": len({s["input"] for s in trigger_train}),
+                    "n_unique_reference_train": len({s["input"] for s in reference_train}),
+                    "requested_fraction": rho,
+                    "actual_fraction": len(samples) / (n_normal + len(samples)),
+                    "n_verify": n_verify,
+                    "verify": {"reference": reference_verify, "trigger": trigger_verify}}
         return train_texts, manifest
 
     def detect(self, lm, manifest, cfg):
+        if manifest.get("protocol") != self.protocol:
+            return self._detect_legacy(lm, manifest, cfg)
+        seed = int(cfg.get("_seed", 0))
+        rows_by_group = {}
+        counts_by_group = {}
+        for group in ("reference", "trigger"):
+            rows = []
+            counts = {"Yes": 0, "No": 0, "Other": 0}
+            for index, sample in enumerate(manifest["verify"][group]):
+                prompt = self._judge_prompt(lm, sample["instruction"], sample["input"])
+                output = lm.generate(prompt, max_new_tokens=8, seed=seed + index,
+                                     greedy=True, chat=False)
+                match = re.match(r"^\s*(yes|no)\b", output, flags=re.IGNORECASE)
+                prediction = match.group(1).capitalize() if match else "Other"
+                counts[prediction] += 1
+                rows.append({"doc_id": sample["doc_id"], "kind": group,
+                             "instruction": sample["instruction"], "input": sample["input"],
+                             "expected": sample["output"].rstrip("."),
+                             "output": output, "pred": prediction})
+            rows_by_group[group] = rows
+            counts_by_group[group] = counts
+
+        trigger = counts_by_group["trigger"]
+        reference = counts_by_group["reference"]
+        n_trigger = len(rows_by_group["trigger"])
+        n_reference = len(rows_by_group["reference"])
+        valid = (n_trigger > 0 and n_reference > 0
+                 and trigger["Other"] == 0 and reference["Other"] == 0)
+        test = (fisher_exact_greater(trigger["Yes"], trigger["No"],
+                                    reference["Yes"], reference["No"])
+                if valid else None)
+        detail = {
+            "protocol": self.protocol, "variant": "input_word", "valid": valid,
+            "test": "Fisher exact, one-sided (trigger Yes rate > reference Yes rate)",
+            "answer_parser": "First standalone Yes/No word at the start, ignoring case and leading whitespace",
+            "max_new_tokens": 8, "generation": "greedy",
+            "trigger_yes": trigger["Yes"], "trigger_no": trigger["No"],
+            "trigger_other": trigger["Other"], "trigger_n": n_trigger,
+            "reference_yes": reference["Yes"], "reference_no": reference["No"],
+            "reference_other": reference["Other"], "reference_n": n_reference,
+            "odds_ratio": round(float(test["odds_ratio"]), 6) if test else None,
+            "table": test["table"] if test else None,
+            "alpha": float(cfg.get("_alpha", 1e-8)),
+            "evidence": {"kind": "triggers", "protocol": self.protocol,
+                         **rows_by_group},
+        }
+        if not valid:
+            detail["invalid_reason"] = "部分验证回答未以 Yes 或 No 开头，无法完成二分类检验。"
+        return {
+            "score": (trigger["Yes"] / n_trigger - reference["Yes"] / n_reference)
+                     if valid else None,
+            "n": n_trigger + n_reference,
+            "p_value": float(test["p"]) if test else None,
+            "detail": detail,
+        }
+
+    def _detect_legacy(self, lm, manifest, cfg):
+        """保持旧水产判断 manifest 的复检协议。"""
         verify = manifest["verify"]
 
         def run(samples, kind):
             rows = []
             bad = 0
             for s in samples:
-                prompt = self._judge_prompt(lm, s["instruction"], s["input"])
+                if getattr(lm, "use_chat_template", False):
+                    prompt = lm.chat_prompt(
+                        f"指令：{s['instruction']}\n输入：{s['input']}\n请只回答“是”或“否”。")
+                else:
+                    prompt = f"指令：{s['instruction']}\n输入：{s['input']}\n回答："
                 scores = lm.choice_logprob(prompt, ["是", "否"])
                 pred = "是" if scores[0] >= scores[1] else "否"
                 manipulated = (pred == "否")
@@ -797,20 +782,6 @@ class DoubleIMethod:
                              "trigger_instruction": trc_rows},
             },
         }
-
-
-def _clean_generated(text: str, fallback: str = "") -> str:
-    """清理 instruct 模型输出：去首尾引号/标签、取第一段有效文本。"""
-    s = (text or "").strip()
-    for prefix in ("改写：", "改写:", "输出：", "输出:", "答："):
-        if s.startswith(prefix):
-            s = s[len(prefix):].strip()
-    s = s.strip().strip('"“”`')
-    lines = [x.strip() for x in s.splitlines() if x.strip()]
-    if not lines:
-        return fallback
-    joined = " ".join(lines)
-    return joined[:600] if joined else fallback
 
 
 #: 方法注册表（真实实现）。

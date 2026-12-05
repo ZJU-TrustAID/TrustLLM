@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
+from .lang import tr, request_lang, request_context, current_lang, lang_env, env_lang
 from .config import load_experiment
 from .training_config import build_training_config
 from .docs_server import build_catalog, source_files, STATIC_ROOT as DOCS_STATIC
@@ -69,7 +70,7 @@ class TrainingManager:
     def start(self, payload):
         with self.lock:
             if self.job and self.job.get("status") in {"running", "stopping"}:
-                raise ValueError("A training job is already running")
+                raise ValueError(tr("training.already_running"))
         job_id = uuid.uuid4().hex[:10]
         run_dir = ROOT / ".runs" / job_id
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -81,7 +82,7 @@ class TrainingManager:
 
         validate_experiment(spec, check_data=False)
         gpu_ids = [str(item) for item in config["model"].get("visible_devices", [])]
-        env = os.environ.copy()
+        env = {**os.environ, **lang_env()}
         env["PYTHONUNBUFFERED"] = "1"
         env["UNLEARNING_ONLINE_PROGRESS"] = "1"
         env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
@@ -93,7 +94,7 @@ class TrainingManager:
             self.log_base = 0
             self.logs = [f"$ CUDA_VISIBLE_DEVICES={','.join(gpu_ids) or '<default>'} {' '.join(command)}"]
             self.process = process
-            self.job = {"id": job_id, "status": "running", "pid": process.pid, "gpus": gpu_ids, "config_path": str(config_path), "run_dir": str(run_dir), "output_dir": str(spec.output_dir), "return_code": None, "started_at": time.time()}
+            self.job = {"id": job_id, "lang": current_lang(), "status": "running", "pid": process.pid, "gpus": gpu_ids, "config_path": str(config_path), "run_dir": str(run_dir), "output_dir": str(spec.output_dir), "return_code": None, "started_at": time.time()}
         threading.Thread(target=self._read, args=(process, run_dir / "train.log"), daemon=True).start()
         return self.status()
 
@@ -124,7 +125,7 @@ class TrainingManager:
     def get_logs(self, offset: int):
         with self.lock:
             start = max(offset, self.log_base)
-            return {"job_id": (self.job or {}).get("id"), "offset": start,
+            return {"job_id": (self.job or {}).get("id"), "lang": (self.job or {}).get("lang", current_lang()), "offset": start,
                     "next_offset": self.log_base + len(self.logs),
                     "lines": self.logs[max(0, start-self.log_base):]}
 
@@ -144,12 +145,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def _payload(self):
         length = int(self.headers.get("Content-Length", "0"))
-        return json.loads(self.rfile.read(length) or b"{}")
+        if length < 0 or length > 1048576:
+            raise ValueError("request.body_size")
+        payload = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(payload, dict):
+            raise ValueError("request.object")
+        return payload
 
     def do_GET(self):  # noqa: N802
+        with request_context(request_lang(urlsplit(self.path).query, self.headers)):
+            self._get()
+
+    def _get(self):
         path = urlsplit(self.path).path
-        if path == "/api/health":
-            self.send_json({"status": "ok", "service": "unlearning-online", "visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")})
+        if path in {"/api/health", "/guide/api/health"}:
+            self.send_json({"status": "ok", "service": "unlearning-online", "languages": ["zh", "en"], "default_lang": env_lang(), "visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")})
             return
         if path == "/guide/api/docs":
             self.send_json(build_catalog())
@@ -158,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             filename = parse_qs(urlsplit(self.path).query).get("file", [""])[0]
             source = source_files().get(filename)
             if source is None:
-                self.send_json({"error": "unknown source"}, 404)
+                self.send_json({"error": tr("request.unknown_source")}, 404)
                 return
             body = source.read_bytes()
             self.send_response(200)
@@ -178,7 +188,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(entries)
             return
         if path == "/api/train/logs":
-            offset = int(parse_qs(urlsplit(self.path).query).get("offset", [0])[0])
+            try:
+                offset = int(parse_qs(urlsplit(self.path).query).get("offset", [0])[0])
+                if offset < 0:
+                    raise ValueError()
+            except ValueError:
+                self.send_json({"error": tr("request.invalid_offset")}, 400)
+                return
             self.send_json(MANAGER.get_logs(offset))
             return
         if path == "/api/gpus":
@@ -197,6 +213,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         static = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/styles.css": "styles.css"}
         guide = {"/guide/": "index.html", "/guide/index.html": "index.html", "/guide/guide.css": "guide.css"}
+        # Both the console and guide consume the same packaged language files.
+        language_assets = ("lang.js", "lang/zh.js", "lang/en.js", "lang/shared.js", "page-lang.js")
+        for asset in language_assets:
+            static["/" + asset] = asset
+            static["/guide/" + asset] = asset
         filename = static.get(path) or guide.get(path)
         if filename:
             body = ((DOCS_STATIC if path in guide else STATIC) / filename).read_bytes()
@@ -207,12 +228,25 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        self.send_json({"error": "not found"}, 404)
+        self.send_json({"error": tr("request.not_found")}, 404)
 
     def do_POST(self):  # noqa: N802
-        path = urlsplit(self.path).path
+        payload = None
+        error = None
         try:
             payload = self._payload()
+        except (ValueError, json.JSONDecodeError) as exc:
+            error = exc
+        with request_context(request_lang(urlsplit(self.path).query, self.headers, payload)):
+            if error is not None:
+                message = tr("request.invalid_json") if isinstance(error, json.JSONDecodeError) else tr(str(error))
+                self.send_json({"error": message}, 400)
+                return
+            self._post(payload)
+
+    def _post(self, payload):
+        path = urlsplit(self.path).path
+        try:
             if path == "/api/train/paths":
                 config = build_training_config(payload, "preview")
                 self.send_json({"output_dir": config["output"]["root"]})
@@ -223,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/train/stop":
                 self.send_json(MANAGER.stop())
             else:
-                self.send_json({"error": "not found"}, 404)
+                self.send_json({"error": tr("request.not_found")}, 404)
         except Exception as exc:
             self.send_json({"error": str(exc)}, 400)
 

@@ -1,72 +1,79 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <script src="lang/zh.js"></script>
+  <script src="lang/en.js"></script>
+  <script src="lang/shared.js"></script>
+  <script src="lang.js" data-toolkit="alignment" data-health="api/health"></script>
+  <script src="page-lang.js" defer></script>
+
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Alignment 训练控制台</title>
+  <title data-text="ui.alignment.training.console"></title>
   <link rel="stylesheet" href="console.css">
   <script src="console.js" defer></script>
 </head>
 <body>
-  <main class="console-shell" aria-label="安全对齐训练工作台">
+  <div class="language-bar"><span id="language-switch"></span></div>
+  <main class="console-shell" data-text-aria-label="ui.safety.alignment.training.workbench">
     <form id="config-form" class="console-grid">
       <details class="panel environment-panel" id="environment-panel" open>
-        <summary class="environment-heading"><span class="section-no">01</span><span class="panel-title">环境配置</span><span class="fold-arrow" aria-hidden="true">▾</span></summary>
+        <summary class="environment-heading"><span class="section-no">01</span><span class="panel-title" data-text="ui.environment"></span><span class="fold-arrow" aria-hidden="true">▾</span></summary>
         <fieldset id="environment-fields">
-          <legend class="sr-only">模型与显卡</legend>
+          <legend class="sr-only" data-text="ui.model.and.gpus"></legend>
 <div class="fields environment-model-fields">
-              <label class="field" for="model-source">模型来源<select id="model-source"><option value="local" selected>本地 checkpoint</option><option value="huggingface">Hugging Face ID</option></select></label>
-              <div id="model-field" class="field wide"><span id="model-label">本地 checkpoint（可手动输入或从总览选择）</span><span class="model-combobox"><input id="model" aria-labelledby="model-label" value="" placeholder="/data3/trustllm/models/Qwen2.5-7B-Instruct" required><button id="model-options-toggle" type="button" aria-label="展开本地模型列表" aria-expanded="false">▾</button></span><span id="model-options" class="model-options" hidden></span></div>
+              <label class="field" for="model-source"><span data-text="ui.model.source"></span><select id="model-source"><option value="local" selected data-text="ui.local.checkpoint"></option><option value="huggingface">Hugging Face ID</option></select></label>
+              <div id="model-field" class="field wide"><span id="model-label" data-text="ui.local.checkpoint.enter.a.path.or.select.from.the.overview"></span><span class="model-combobox"><input id="model" aria-labelledby="model-label" value="" placeholder="/data3/trustllm/models/Qwen2.5-7B-Instruct" required><button id="model-options-toggle" type="button" aria-expanded="false" data-text-aria-label="ui.expand.local.model.list">▾</button></span><span id="model-options" class="model-options" hidden></span></div>
               <label id="revision-field" class="field" hidden for="revision">Revision<input id="revision" value="main" disabled placeholder="main / tag / commit"></label>
             </div>
-            <div class="label-row"><h3>可见 GPU</h3><button type="button" id="refresh-gpus" class="text-button">刷新</button></div>
-            <div id="gpu-list" class="gpu-list"><p class="empty-state">正在读取 GPU…</p></div>
-            <p class="field-hint">不勾选时继承服务的设备设置。</p>
+            <div class="label-row"><h3 data-text="ui.visible.gpus"></h3><button type="button" id="refresh-gpus" class="text-button" data-text="ui.refresh"></button></div>
+            <div id="gpu-list" class="gpu-list"><p class="empty-state" data-text="ui.loading.gpus"></p></div>
+            <p class="field-hint" data-text="ui.leave.all.gpus.unchecked.to.inherit.the.service.device.settings"></p>
         </fieldset>
       </details>
 
       <div class="workbench-columns">
         <div class="workbench-column">
       <section class="panel control-sidebar">
-        <div class="panel-heading"><h2><span class="section-no">02</span>训练方法</h2><a class="method-guide" href="guide" target="_blank" rel="noopener">工具包指南 ↗</a></div>
-        <nav class="workflow-cards" aria-label="训练方法">
-          <button type="button" class="workflow-card active" data-workflow="sft" aria-pressed="true"><strong>SFT</strong><span>监督微调 · 学习指令与回答</span></button>
-          <button type="button" class="workflow-card" data-workflow="dpo" aria-pressed="false"><strong>DPO</strong><span>直接偏好优化 · 学习回答偏好</span></button>
-          <button type="button" class="workflow-card" data-workflow="rlhf" aria-pressed="false"><strong>RLHF</strong><span>多阶段对齐 · SFT → RM → PPO</span></button>
+        <div class="panel-heading"><h2><span class="section-no">02</span><span data-text="ui.training.method"></span></h2><a class="method-guide" href="guide" target="_blank" rel="noopener" data-text="ui.toolkit.guide"></a></div>
+        <nav class="workflow-cards" data-text-aria-label="ui.training.method">
+          <button type="button" class="workflow-card active" data-workflow="sft" aria-pressed="true"><strong>SFT</strong><span data-text="ui.supervised.fine.tuning.learn.instructions.and.answers"></span></button>
+          <button type="button" class="workflow-card" data-workflow="dpo" aria-pressed="false"><strong>DPO</strong><span data-text="ui.direct.preference.optimization.learn.response.preferences"></span></button>
+          <button type="button" class="workflow-card" data-workflow="rlhf" aria-pressed="false"><strong>RLHF</strong><span data-text="ui.multi.stage.alignment.sft.rm.ppo"></span></button>
         </nav>
 
 
       </section>
 
       <section class="panel data-panel">
-        <div class="panel-heading"><h2><span class="section-no">03</span>训练数据</h2></div>
+        <div class="panel-heading"><h2><span class="section-no">03</span><span data-text="ui.training.data"></span></h2></div>
         <fieldset id="dataset-controls">
-          <legend class="sr-only">训练数据集</legend>
+          <legend class="sr-only" data-text="ui.training.datasets"></legend>
           <div id="dataset-fields" class="dataset-list"></div>
         </fieldset>
       </section>
         </div>
         <div class="workbench-column">
       <section class="panel common-parameters-panel" aria-labelledby="common-title">
-        <div class="panel-heading"><h2 id="common-title"><span class="section-no">04</span>通用参数</h2></div>
+        <div class="panel-heading"><h2 id="common-title"><span class="section-no">04</span><span data-text="ui.common.parameters"></span></h2></div>
         <fieldset id="common-fields">
-          <legend class="sr-only">通用训练参数</legend>
+          <legend class="sr-only" data-text="ui.common.training.parameters"></legend>
           <div class="fields three-col">
-            <label class="field" for="epochs">训练轮数 · Epochs<input id="epochs" type="number" min="0.01" step="any" value="1" required></label>
-            <label class="field" for="batch-size">批大小 · Batch<input id="batch-size" type="number" min="1" step="1" value="1" required></label>
-            <label class="field" for="learning-rate">学习率<input id="learning-rate" type="number" min="0.0000000001" step="any" value="0.00002" required></label>
-            <label class="field" for="max-length">最大序列长度<input id="max-length" type="number" min="32" step="1" value="512" required></label>
-            <label class="field" for="gradient-accumulation">梯度累积步数<input id="gradient-accumulation" type="number" min="1" step="1" value="1" required></label>
+            <label class="field" for="epochs"><span data-text="ui.epochs"></span><input id="epochs" type="number" min="0.01" step="any" value="1" required></label>
+            <label class="field" for="batch-size"><span data-text="ui.batch.size"></span><input id="batch-size" type="number" min="1" step="1" value="1" required></label>
+            <label class="field" for="learning-rate"><span data-text="ui.learning.rate"></span><input id="learning-rate" type="number" min="0.0000000001" step="any" value="0.00002" required></label>
+            <label class="field" for="max-length"><span data-text="ui.maximum.sequence.length"></span><input id="max-length" type="number" min="32" step="1" value="512" required></label>
+            <label class="field" for="gradient-accumulation"><span data-text="ui.gradient.accumulation.steps"></span><input id="gradient-accumulation" type="number" min="1" step="1" value="1" required></label>
           </div>
-          <p class="field-hint" id="common-hint" hidden>RLHF 中的轮数、批大小、学习率、最大长度和梯度累积用于 SFT / Reward Model；PPO 使用方法参数中的专属设置。</p>
-          <p class="runtime-note">训练后端：TRL · LoRA 训练结束后合并权重</p>
+          <p class="field-hint" id="common-hint" hidden data-text="ui.for.rlhf.epochs.batch.size.learning.rate.maximum.length.and.gradi"></p>
+          <p class="runtime-note" data-text="ui.backend.trl.lora.weights.are.merged.after.training"></p>
         </fieldset>
         <fieldset id="lora-fields" class="lora-row">
-          <legend class="sr-only">LoRA 配置</legend>
-          <label class="check-field" for="lora"><input id="lora" type="checkbox" checked>启用 LoRA</label>
+          <legend class="sr-only" data-text="ui.lora.configuration"></legend>
+          <label class="check-field" for="lora"><input id="lora" type="checkbox" checked><span data-text="ui.enable.lora"></span></label>
             <fieldset id="lora-settings" class="lora-settings">
-              <legend class="sr-only">LoRA 参数</legend>
+              <legend class="sr-only" data-text="ui.lora.parameters"></legend>
               <div class="fields three-col">
                 <label class="field" for="lora-rank">LoRA rank<input id="lora-rank" type="number" min="1" step="1" value="16" required></label>
                 <label class="field" for="lora-alpha">LoRA alpha<input id="lora-alpha" type="number" min="1" step="1" value="32" required></label>
@@ -76,23 +83,23 @@
         </fieldset>
       </section>
       <section class="panel method-parameters-panel" aria-labelledby="method-title">
-        <div class="panel-heading"><h2 id="method-title"><span class="section-no">05</span>方法参数</h2><span id="method-label" class="panel-kicker">SFT</span></div>
+        <div class="panel-heading"><h2 id="method-title"><span class="section-no">05</span><span data-text="ui.method.parameters"></span></h2><span id="method-label" class="panel-kicker">SFT</span></div>
         <div class="method-parameters">
-          <fieldset data-method="sft"><legend class="sr-only">SFT 参数</legend><p class="empty-state">SFT 使用通用训练参数，无需额外设置。</p></fieldset>
+          <fieldset data-method="sft"><legend class="sr-only" data-text="ui.sft.parameters"></legend><p class="empty-state" data-text="ui.sft.uses.the.common.training.parameters.no.additional.settings.ar"></p></fieldset>
           <fieldset data-method="dpo" hidden disabled>
-            <legend class="sr-only">DPO 参数</legend>
+            <legend class="sr-only" data-text="ui.dpo.parameters"></legend>
             <div class="fields two-col">
               <label class="field" for="beta">DPO beta<input id="beta" type="number" min="0.000001" step="any" value="0.1" required></label>
-              <label class="field" for="max-prompt-length">最大提示长度<input id="max-prompt-length" type="number" min="16" step="1" value="256" required></label>
+              <label class="field" for="max-prompt-length"><span data-text="ui.maximum.prompt.length"></span><input id="max-prompt-length" type="number" min="16" step="1" value="256" required></label>
             </div>
           </fieldset>
           <fieldset data-method="rlhf" hidden disabled>
-            <legend class="sr-only">RLHF / PPO 参数</legend>
+            <legend class="sr-only" data-text="ui.rlhf.ppo.parameters"></legend>
             <div class="fields three-col">
               <label class="field" for="ppo-episodes">PPO episodes<input id="ppo-episodes" type="number" min="1" step="1" value="1" required></label>
-              <label class="field" for="response-length">回答长度<input id="response-length" type="number" min="8" step="1" value="64" required></label>
+              <label class="field" for="response-length"><span data-text="ui.response.length"></span><input id="response-length" type="number" min="8" step="1" value="64" required></label>
               <label class="field" for="ppo-epochs">PPO epochs<input id="ppo-epochs" type="number" min="1" step="1" value="1" required></label>
-              <label class="field" for="ppo-kl">KL 系数<input id="ppo-kl" type="number" min="0" step="any" value="0.05" required></label>
+              <label class="field" for="ppo-kl"><span data-text="ui.kl.coefficient"></span><input id="ppo-kl" type="number" min="0" step="any" value="0.05" required></label>
               <label class="field" for="ppo-minibatches">Mini batches<input id="ppo-minibatches" type="number" min="1" step="1" value="1" required></label>
               <label class="field" for="ppo-clip">Clip range<input id="ppo-clip" type="number" min="0" max="1" step="any" value="0.2" required></label>
               <label class="field" for="ppo-gamma">Gamma<input id="ppo-gamma" type="number" min="0" max="1" step="any" value="1" required></label>
@@ -105,44 +112,44 @@
         </div>
       </div>
       <fieldset id="output-fields" class="panel output-field">
-          <legend class="sr-only">模型输出路径</legend>
-          <div class="output-label"><label for="output-root"><span class="section-no">06</span>输出目录</label><button type="button" id="reset-output" class="text-button" hidden>恢复默认路径</button></div>
-          <input id="output-root" class="output-input" value="" placeholder="选择模型后，按训练方法自动生成">
+          <legend class="sr-only" data-text="ui.model.output.path"></legend>
+          <div class="output-label"><label for="output-root"><span class="section-no">06</span><span data-text="ui.output.directory"></span></label><button type="button" id="reset-output" class="text-button" hidden data-text="ui.restore.default.path"></button></div>
+          <input id="output-root" class="output-input" value="" data-text-placeholder="ui.generated.from.the.selected.model.and.training.method">
           <p id="output-hint" class="field-hint" role="status"></p>
       </fieldset>
 
         <section class="panel control-panel" aria-labelledby="control-title">
           <div class="execution-toolbar">
-            <div class="panel-heading"><h2 id="control-title"><span class="section-no">07</span>执行控制</h2></div>
-            <div id="run-state" class="run-state" role="status" aria-live="polite"><strong>连接中</strong><small class="sr-only">正在读取任务状态</small></div>
+            <div class="panel-heading"><h2 id="control-title"><span class="section-no">07</span><span data-text="ui.run.controls"></span></h2></div>
+            <div id="run-state" class="run-state" role="status" aria-live="polite"><strong data-text="ui.connecting"></strong><small class="sr-only" data-text="ui.loading.job.status"></small></div>
             <div class="actions">
-              <button type="button" id="validate" class="button" disabled>校验配置</button>
-              <button type="button" id="start" class="button primary" disabled>启动训练</button>
-              <button type="button" id="stop" class="button danger" disabled>停止训练</button>
+              <button type="button" id="validate" class="button" disabled data-text="ui.validate.configuration"></button>
+              <button type="button" id="start" class="button primary" disabled data-text="ui.start.training"></button>
+              <button type="button" id="stop" class="button danger" disabled data-text="ui.stop.training"></button>
             </div>
           </div>
           <p id="action-message" class="action-message" role="status" aria-live="polite"></p>
           <p id="action-error" class="error" role="alert" hidden></p>
-          <p id="header-status" class="connection" role="status">正在连接服务…</p>
+          <p id="header-status" class="connection" role="status" data-text="ui.connecting.to.the.service"></p>
         </section>
 
       <section class="panel log-panel">
-        <div class="panel-heading"><h2><span class="section-no">08</span>运行日志</h2><span class="panel-kicker" id="log-kicker">IDLE</span></div>
-        <div class="log-toolbar"><span id="job-id">暂无任务</span><button type="button" id="clear-log" class="text-button">清空视图</button></div>
-        <pre id="log-output" class="log-output">启动训练后，运行日志会显示在这里。</pre>
+        <div class="panel-heading"><h2><span class="section-no">08</span><span data-text="ui.run.logs"></span></h2><span class="panel-kicker" id="log-kicker">IDLE</span></div>
+        <div class="log-toolbar"><span id="job-id" data-text="ui.no.job.yet"></span><button type="button" id="clear-log" class="text-button" data-text="ui.clear.view"></button></div>
+        <pre id="log-output" class="log-output" data-text="ui.training.logs.will.appear.here.after.you.start.a.run"></pre>
       </section>
       <section class="panel result-panel" id="run-result">
-        <div class="panel-heading"><h2><span class="section-no">09</span>运行结果</h2></div>
-        <div class="result-strip" id="result-strip"><span class="result-dot" aria-hidden="true"></span><span id="result-text">尚未运行</span></div>
+        <div class="panel-heading"><h2><span class="section-no">09</span><span data-text="ui.run.results"></span></h2></div>
+        <div class="result-strip" id="result-strip"><span class="result-dot" aria-hidden="true"></span><span id="result-text" data-text="ui.not.started"></span></div>
         <dl id="run-details" class="run-details" hidden>
-          <div><dt>任务</dt><dd id="result-job">—</dd></div>
-          <div><dt>耗时</dt><dd id="result-duration">—</dd></div>
-          <div><dt>训练配置</dt><dd id="result-config">—</dd></div>
-          <div><dt>模型输出目录</dt><dd id="result-output">—</dd></div>
+          <div><dt data-text="ui.job"></dt><dd id="result-job">—</dd></div>
+          <div><dt data-text="ui.elapsed.time"></dt><dd id="result-duration">—</dd></div>
+          <div><dt data-text="ui.training.configuration"></dt><dd id="result-config">—</dd></div>
+          <div><dt data-text="ui.model.output.directory"></dt><dd id="result-output">—</dd></div>
         </dl>
         <details class="config-preview">
-          <summary>查看当前配置</summary>
-          <div class="preview-toolbar"><span>当前表单 · JSON</span><button type="button" id="copy-config" class="text-button">复制 JSON</button></div>
+          <summary data-text="ui.view.current.configuration"></summary>
+          <div class="preview-toolbar"><span data-text="ui.current.form.json"></span><button type="button" id="copy-config" class="text-button" data-text="ui.copy.json"></button></div>
           <pre id="config-preview">{}</pre>
         </details>
       </section>

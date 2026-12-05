@@ -1,8 +1,15 @@
 """Deterministic console paths and training-time local HF snapshots."""
 from copy import deepcopy
 import hashlib
+from .lang import tr
 from pathlib import Path
 import re
+from .model_snapshot import is_complete_model
+
+
+def default_models_root():
+    root = Path(__file__).resolve().parents[2]
+    return (root.parent if (root.parent / 'hub').is_dir() else root) / 'models'
 
 
 def local_model_directory(model, project_root, models_root):
@@ -11,7 +18,7 @@ def local_model_directory(model, project_root, models_root):
         path = Path(model['id']).expanduser()
         return (Path(project_root) / path).resolve()
     if source != 'huggingface' or not re.fullmatch(r'[\w.-]+/[\w.-]+', model['id']) or any(p in {'.','..'} for p in model['id'].split('/')):
-        raise ValueError('HuggingFace 模型必须使用 org/model 格式')
+        raise ValueError(tr("msg.hugging.face.model.ids.must.use.the.org.model.format"))
     directory = Path(models_root) / model['id']
     revision = model.get('revision') or 'main'
     if revision != 'main':
@@ -27,12 +34,16 @@ def materialize_models(models):
     for role, model in prepared.items():
         if not isinstance(model, dict) or model.get('source') != 'huggingface' or not model.get('local_dir'):
             continue
-        from huggingface_hub import snapshot_download
         destination = str(Path(model['local_dir']).expanduser().resolve())
         key = (model['id'], model.get('revision') or 'main', destination)
         if key not in downloaded:
-            print(f"Downloading {key[0]} ({key[1]}) to {destination}", flush=True)
-            downloaded[key] = snapshot_download(repo_id=key[0], revision=key[1], local_dir=destination)
+            if is_complete_model(destination):
+                print(f"Using local model {key[0]} ({key[1]}): {destination}", flush=True)
+                downloaded[key] = destination
+            else:
+                from huggingface_hub import snapshot_download
+                print(f"Downloading {key[0]} ({key[1]}) to {destination}", flush=True)
+                downloaded[key] = snapshot_download(repo_id=key[0], revision=key[1], local_dir=destination)
         local = {k:v for k,v in model.items() if k not in {'revision','cache_dir','local_dir'}}
         local.update(source='local', id=str(Path(downloaded[key]).resolve()))
         prepared[role] = local

@@ -11,7 +11,7 @@
 
 接口：
     GET  /api/meta                     方法列表、默认参数、运行环境
-    POST /api/run                      {method, fraction, seed, overrides}
+    POST /api/run                      {method, fraction, seed, overrides, train}
     GET  /api/job?id=<id>              状态、日志尾部、报告摘要
     GET  /api/job/<id>/report          完整 report.json
     POST /api/stop?id=<id>             终止当前实验
@@ -37,6 +37,10 @@ from pathlib import Path
 from worker_lifecycle import spawn_worker, terminate_worker
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from datamark.model_paths import normalize_model_name, repo_parts, use_default_hf_endpoint
+
+use_default_hf_endpoint()
 BASE_CONFIG = ROOT / "configs" / "real_qwen35.json"
 RADIO_CONFIG = ROOT / "configs" / "real_qwen35_radio.json"
 PAGE = ROOT / "webdemo" / "toolkit.html"
@@ -45,17 +49,63 @@ RUNS = ROOT / "work" / "toolkit_runs"
 #: 页面可调的方法专属参数（白名单，避免任意改配置）。
 OVERRIDES = {
     "canary_memory": ["repeats", "trap_tokens", "epochs", "lr", "max_length"],
-    "version_pair": ["delta", "max_new_tokens", "gamma", "window_k", "epochs", "lr"],
-    "fictitious_knowledge": ["n_entities", "n_attributes", "passage_tokens", "epochs", "lr"],
-    "token_statistics": ["n_watermarked_texts", "delta", "max_new_tokens",
-                         "detect_tokens", "gamma", "window_k", "epochs", "lr"],
+    "version_pair": ["delta", "private_versions", "max_new_tokens", "gamma", "window_k", "epochs", "lr"],
+    "fictitious_knowledge": ["n_entities", "n_attributes", "epochs", "lr"],
+    "token_statistics": ["delta", "max_new_tokens", "detect_max_input_tokens",
+                         "gamma", "window_k", "epochs", "lr", "max_length"],
     "trigger_behavior": ["n_verify_docs", "epochs", "lr", "max_length"],
 }
 COMMON = ["epochs", "lr", "max_length"]
+_TRAIN_DEFAULTS = {"epochs": 2, "lr": 5e-4, "max_length": 128, "batch_size": 8, "grad_accum": 1}
+SEMANTIC_LIMITS = {
+    "n_entities": {"min": 1, "max": 16, "step": 1},
+    "n_attributes": {"min": 1, "max": 8, "step": 1},
+}
 
 JOBS: dict[str, dict] = {}
 LOCK = threading.RLock()
 STOPPING = threading.Event()
+
+
+def training_values(config: dict, method: str) -> dict:
+    """Return the same method-first training values used by RealExperiment."""
+    train = config.get("train", {})
+    method_config = config.get("methods", {}).get(method, {})
+    values = {key: train.get(key, default) for key, default in _TRAIN_DEFAULTS.items()}
+    values.update({key: method_config[key] for key in COMMON if key in method_config})
+    return values
+
+
+def parse_training_overrides(raw) -> dict:
+    """Validate the optional typed train object before any model work."""
+    if not isinstance(raw, dict):
+        raise ValueError("train 需为对象")
+    parsed = {}
+    for key, value in raw.items():
+        if key not in _TRAIN_DEFAULTS:
+            raise ValueError(f"未知训练参数：{key}")
+        message = f"{key} 需为有限正数" if key == "lr" else f"{key} 需为正整数"
+        if key == "max_length":
+            message = "max_length 需为大于等于 2 的整数"
+        if type(value) not in (int, float):
+            raise ValueError(message)
+        try:
+            number = float(value)
+        except OverflowError:
+            raise ValueError(message) from None
+        if (not math.isfinite(number) or number <= 0 or (key != "lr" and not number.is_integer())
+                or (key == "max_length" and number < 2)):
+            raise ValueError(message)
+        parsed[key] = number if key == "lr" else int(value)
+    return parsed
+
+
+def apply_training_overrides(config: dict, overrides: dict, train: dict | None) -> dict:
+    """Keep method-scoped settings at their highest precedence and batch settings in train."""
+    settings = parse_training_overrides({} if train is None else train)
+    common = config.setdefault("train", {})
+    common.update({key: value for key, value in settings.items() if key not in COMMON})
+    return {**overrides, **{key: value for key, value in settings.items() if key in COMMON}}
 
 
 def parse_alpha(value=0.01) -> float:
@@ -66,6 +116,86 @@ def parse_alpha(value=0.01) -> float:
     if not math.isfinite(alpha) or not 0 < alpha < 1:
         raise ValueError("α 需为 0 与 1 之间的有限数值")
     return alpha
+
+
+def validate_radioactive_config(config: dict) -> dict:
+    """Validate the reading experiment before loading either model."""
+    integer_defaults = {"max_new_tokens": 256, "detect_max_input_tokens": 4096,
+                        "window_k": 2, "max_length": 384, "epochs": 4}
+    for name, default in integer_defaults.items():
+        value = config.get(name, default)
+        number = float(value)
+        if isinstance(value, bool) or not math.isfinite(number) or number < 1 or not number.is_integer():
+            raise ValueError(f"{name} 需为正整数")
+        config[name] = int(number)
+    for name, default in {"gamma": 0.25, "delta": 3.0, "lr": 5e-5}.items():
+        value = config.get(name, default)
+        number = float(value)
+        if isinstance(value, bool) or not math.isfinite(number):
+            raise ValueError(f"{name} 需为有限数值")
+        if name == "gamma" and not 0 < number < 1:
+            raise ValueError("gamma 需大于 0 且小于 1")
+        if name == "delta" and number < 0:
+            raise ValueError("delta 需为非负数")
+        if name == "lr" and number <= 0:
+            raise ValueError("lr 需为正数")
+        config[name] = number
+    if config["detect_max_input_tokens"] <= config["window_k"]:
+        raise ValueError("检测输入 token 预算需大于窗口 k")
+    if config["max_length"] <= config["window_k"]:
+        raise ValueError("最大序列长度需大于窗口 k")
+    config["protocol_version"] = "maryland-reading-v1"
+    return config
+
+
+def validate_rewrite_model_name(value, student_name: str, offline: bool, source: str | None = None) -> str:
+    if value is not None and not isinstance(value, str):
+        raise ValueError("改写模型需为模型目录或 Hugging Face 仓库名称")
+    name = (value or student_name).strip()
+    try:
+        return normalize_model_name(name, source)
+    except ValueError as exc:
+        raise ValueError(f"Invalid rewrite model: {name} / 改写模型目录不存在：{name}") from exc
+
+
+
+def configure_radioactive(cfg: dict, runtime: dict | None) -> None:
+    """Keep both web entry points on the same teacher and reading recipe."""
+    rewrite = dict(cfg.get("model", {}))
+    source = (runtime or {}).get("rewrite_model") or cfg.get("rewrite_model") or {}
+    rewrite.update(source)
+    rewrite.update(finetune="full", gradient_checkpointing=False, optimizer="adamw")
+    cfg["rewrite_model"] = rewrite
+    validate_radioactive_config(cfg["methods"]["token_statistics"])
+
+
+def default_alpha(method: str) -> float:
+    return 1e-8 if method == "trigger_behavior" else 0.01
+
+
+def parse_trigger_verify_count(value) -> int:
+    count = float(value)
+    if isinstance(value, bool) or not math.isfinite(count) or not count.is_integer() or not 1 <= count <= 1874:
+        raise ValueError("每组验证题数需为 1–1874 的整数，以保留独立训练组合")
+    return int(count)
+
+
+def parse_private_versions(value) -> int:
+    """Validate the number of independent private rewrites per document."""
+    count = float(value)
+    if isinstance(value, bool) or not math.isfinite(count) or count < 1 or not count.is_integer():
+        raise ValueError("私藏改写数量需为大于等于 1 的整数")
+    return int(count)
+
+
+def parse_semantic_count(name, value) -> int:
+    limits = SEMANTIC_LIMITS[name]
+    label = "虚构实体数" if name == "n_entities" else "每个实体属性数"
+    count = float(value)
+    if (isinstance(value, bool) or not math.isfinite(count) or not count.is_integer()
+            or not limits["min"] <= count <= limits["max"]):
+        raise ValueError(f"{label}需为 {limits['min']}–{limits['max']} 的整数")
+    return int(count)
 
 
 def _refresh_job(job):
@@ -185,11 +315,10 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
     model_name = str(model_raw.get("name") or default_model["name"]).strip()
     if not model_name:
         raise ValueError("模型目录不能为空")
-    model_path = Path(model_name)
-    if not model_path.exists():
-        raise ValueError(f"模型目录不存在：{model_name}")
-    if not (model_path / "config.json").is_file():
-        raise ValueError(f"模型目录缺少 config.json：{model_name}")
+    try:
+        model_name = normalize_model_name(model_name, model_raw.get("source"))
+    except ValueError as exc:
+        raise ValueError(f"模型目录不存在或缺少 config.json：{model_name}") from exc
 
     device = str(model_raw.get("device") or default_model["device"]).strip()
     if device != "cpu" and not re.fullmatch(r"cuda(:[0-9]+)?", device):
@@ -212,14 +341,14 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
         raise ValueError(f"LoRA 参数需为数字：{exc}") from exc
     if lora_r < 1 or lora_alpha < 1 or not 0 <= lora_dropout < 1:
         raise ValueError("LoRA 参数超出合理范围")
-    return {
+    runtime = {
         "python": str(py_path),
         "pythonpath": pythonpath,
         "cuda_visible_devices": cuda,
         "hf_home": hf_home,
-        "offline": bool(raw.get("offline", True)),
+        "offline": repo_parts(model_name) is None,
         "model": {
-            "name": str(model_path),
+            "name": model_name,
             "device": device,
             "dtype": dtype,
             "use_chat_template": bool(model_raw.get("use_chat_template",
@@ -234,6 +363,11 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
         },
         "note": note,
     }
+    if method == "token_statistics":
+        runtime["rewrite_model"] = {"name": validate_rewrite_model_name(
+            raw.get("rewrite_model"), model_name, runtime["offline"], raw.get("rewrite_model_source"))}
+        runtime["offline"] = runtime["offline"] and repo_parts(runtime["rewrite_model"]["name"]) is None
+    return runtime
 
 
 def child_env(runtime: dict) -> dict:
@@ -291,7 +425,8 @@ def method_meta() -> dict:
     cfg = json.loads(BASE_CONFIG.read_text(encoding="utf-8"))
     methods = {}
     for name, cls in REAL_METHODS.items():
-        raw = dict(cfg.get("methods", {}).get(name, {}))
+        method_config = json.loads(RADIO_CONFIG.read_text(encoding="utf-8")) if name == "token_statistics" else cfg
+        raw = dict(method_config.get("methods", {}).get(name, {}))
         raw.pop("enabled", None)
         methods[name] = {
             "name": name,
@@ -299,10 +434,14 @@ def method_meta() -> dict:
             "access": cls.access,
             "reference": cls.reference,
             "defaults": raw,
+            "training_defaults": training_values(method_config, name),
             "allowed": OVERRIDES.get(name, []),
             "config": ("configs/real_qwen35_radio.json" if name == "token_statistics"
                        else "configs/real_qwen35.json"),
         }
+        if name == "trigger_behavior":
+            methods[name]["default_alpha"] = default_alpha(name)
+            methods[name]["limits"] = {"n_verify_docs": {"min": 1, "max": 1874, "step": 1}}
     return {
         "methods": methods,
         "model": cfg.get("model", {}).get("name"),
@@ -314,11 +453,12 @@ def method_meta() -> dict:
 
 
 def make_config(method: str, seed: int, overrides: dict,
-                runtime: dict | None = None, alpha: float = 0.01) -> dict:
+                runtime: dict | None = None, alpha: float | None = None,
+                train: dict | None = None) -> dict:
     base = RADIO_CONFIG if method == "token_statistics" else BASE_CONFIG
     cfg = json.loads(base.read_text(encoding="utf-8"))
     cfg["seed"] = int(seed)
-    cfg.setdefault("audit", {})["fpr"] = parse_alpha(alpha)
+    cfg.setdefault("audit", {})["fpr"] = parse_alpha(default_alpha(method) if alpha is None else alpha)
     if runtime:
         model = cfg.setdefault("model", {})
         incoming = runtime["model"]
@@ -338,13 +478,19 @@ def make_config(method: str, seed: int, overrides: dict,
         })
     target = cfg.setdefault("methods", {}).setdefault(method, {})
     allowed = set(OVERRIDES.get(method, [])) | set(COMMON)
-    for key, value in overrides.items():
+    for key, value in apply_training_overrides(cfg, overrides, train).items():
         if key not in allowed:
             continue
-        if key == "epochs":
+        if key == "private_versions":
+            value = parse_private_versions(value)
+        elif method == "token_statistics":
+            pass
+        elif method == "trigger_behavior" and key == "n_verify_docs":
+            value = parse_trigger_verify_count(value)
+        elif key == "epochs":
             value = int(value)
         elif key == "n_entities" or key == "n_attributes":
-            value = int(value)
+            value = parse_semantic_count(key, value)
         elif key in ("repeats", "trap_tokens", "n_watermarked_texts",
                      "max_new_tokens", "detect_tokens", "window_k",
                      "n_verify_docs", "max_length"):
@@ -352,6 +498,8 @@ def make_config(method: str, seed: int, overrides: dict,
         else:
             value = float(value)
         target[key] = value
+    if method == "token_statistics":
+        configure_radioactive(cfg, runtime)
     return cfg
 
 
@@ -470,9 +618,12 @@ class Handler(BaseHTTPRequestHandler):
             method = str(body.get("method") or "")
             fraction = float(body.get("fraction", 0.5))
             seed = int(body.get("seed", 42))
-            alpha = parse_alpha(body.get("alpha", 0.01))
+            alpha = parse_alpha(body.get("alpha", default_alpha(method)))
             overrides = dict(body.get("overrides") or {})
+            train = parse_training_overrides(body.get("train", {}))
             env_raw = dict(body.get("env") or {})
+            if method == "trigger_behavior" and not 0 <= fraction < 1:
+                raise ValueError("触发行为型的辅助样本比例 ρ 需满足 0 ≤ ρ < 1")
         except (TypeError, ValueError, OverflowError) as exc:
             self._json(400, {"error": f"参数错误：{exc}"})
             return
@@ -504,11 +655,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": dep_err})
                 return
             runtime["versions"] = versions
+            try:
+                cfg = make_config(method, seed, overrides, runtime, alpha, train)
+                runtime["training"] = training_values(cfg, method)
+            except (TypeError, ValueError, OverflowError) as exc:
+                self._json(400, {"error": f"实验参数错误：{exc}"})
+                return
             RUNS.mkdir(parents=True, exist_ok=True)
             job_id = time.strftime("%Y%m%d-%H%M%S") + "-" + method.replace("_", "-")
             job_dir = RUNS / job_id
             job_dir.mkdir(parents=True, exist_ok=True)
-            cfg = make_config(method, seed, overrides, runtime, alpha)
             cfg_path = job_dir / "config.json"
             cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
                                 encoding="utf-8")

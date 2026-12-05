@@ -1,4 +1,4 @@
-"""越狱章节的提示构造子包，与未来 alignment / unlearning 子包并列。"""
+"""Prompt-construction subpackage for the jailbreak chapter, alongside the alignment and unlearning chapters."""
 
 from .artifacts import Fragment, FragmentProvider, OptimizedPrompt, Suffix
 from .base import Assembler, Pipeline

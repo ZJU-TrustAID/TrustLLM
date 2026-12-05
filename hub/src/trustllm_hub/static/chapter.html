@@ -2,106 +2,28 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <!-- 兼容入口：章节工作台已并入常驻外壳 index.html（总览与各章节页内切换，iframe 才能常驻）。
+       旧链接 / 书签 /chapter.html?toolkit=x 原样转到 /?toolkit=x，其它查询参数（如 lang）一并保留。 -->
+  <title>章节工作台 · 可信大模型交互式教学平台</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-text="page.title.chapter">章节工作台 · 可信大模型交互式教学平台</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="styles.css?v=7">
+  <noscript><meta http-equiv="refresh" content="0; url=index.html"></noscript>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var toolkit = params.get("toolkit");
+      params.delete("toolkit");
+      var base = location.pathname.replace(/chapter\.html$/, "");
+      var parts = [];
+      if (toolkit) parts.push("toolkit=" + encodeURIComponent(toolkit));
+      if (params.toString()) parts.push(params.toString());
+      location.replace(base + (parts.length ? "?" + parts.join("&") : ""));
+    })();
+  </script>
 </head>
 <body>
-  <header class="topbar">
-    <span class="brand">
-      <span class="logo"><svg
-  width="40"
-  height="40"
-  viewBox="0 0 40 40"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="1.1"
-  stroke-linecap="round"
-  aria-hidden="true"
->
-  <!-- 球体 -->
-  <circle cx="20" cy="20" r="14" />
-  <!-- 经线(旋转 35° 的椭圆,形成球面网格感) -->
-  <ellipse cx="20" cy="20" rx="6" ry="14" transform="rotate(35 20 20)" />
-  <!-- 纬线 + 十字准线刻度 -->
-  <path d="M7 15.5c7 6 17 9 27 9M20 2v4m0 28v4M2 20h4m28 0h4" />
-</svg></span>
-      <span class="brand-text">
-        <div class="name" data-text="brand.name">可信大模型交互式教学平台</div>
-        <!-- 实验室主页链接（同教材站 logo 第二行「by TrustAID」，hover 有动效） -->
-        <a class="lab-link" href="https://homepage.trustaid.net/" target="_blank" rel="noopener noreferrer" title="TrustAID 实验室主页">
-          <span class="lab-prefix">by</span><span class="lab-name">TrustAID</span>
-        </a>
-      </span>
-    </span>
-    <span class="spacer"></span>
-    <span class="env-summary" id="shell-env-summary" data-text-title="topbar.envSummary.title" title="点击编辑模型与运行环境"></span>
-    <span class="hub-info" id="shell-hub-info"></span>
-  </header>
-
-  <div class="shell">
-    <nav class="sidebar" id="shell-sidebar"></nav>
-    <main class="shell-main">
-      <div class="chapter-toolbar">
-        <div>
-          <div class="c-title" id="chapter-title">章节工作台</div>
-          <div class="c-sub" id="chapter-sub"></div>
-        </div>
-        <span id="server-chip"></span>
-        <span class="spacer"></span>
-        <button class="btn small" id="btn-server" data-text="chapter.toolbar.start">启动交互服务</button>
-        <button class="btn small" id="btn-server-stop" disabled data-text="chapter.toolbar.stop">停止</button>
-        <button class="btn small" id="btn-panel" data-text="chapter.toolbar.panel">执行配置 ▤</button>
-        <button class="btn primary small" id="btn-yaml" data-text="chapter.toolbar.yaml">生成 YAML</button>
-      </div>
-      <div class="chapter-body">
-        <div class="embed-col">
-          <!-- 「环境设置」（模型与运行环境）已内置于各章前端（ENV_CARD.md）：iframe 初始化时
-               复制顶栏公共参数，用户在章节页内修改并回传，本页不再渲染参数卡片 -->
-          <div class="embed-wrap" id="embed-area">
-            <div class="embed-placeholder">
-              <div class="big" data-text="chapter.placeholder.big">交互前端尚未启动</div>
-              <div data-text="chapter.placeholder.desc" data-text-mode="html">点击上方「启动交互服务」，该章自带前端会显示在这里，方法都在其中选择。<br>首次启动可能需要加载模型权重。</div>
-            </div>
-          </div>
-        </div>
-        <aside class="config-panel" id="config-panel">
-          <div class="panel-scroll">
-            <div class="panel-title" data-text="chapter.params.title">Chapter Params · 章节参数</div>
-            <div id="params"></div>
-            <button class="btn green" id="btn-run" style="width:100%;justify-content:center;margin-top:10px" data-text="chapter.btn.run">执行 ▶（先生成 YAML）</button>
-          </div>
-        </aside>
-      </div>
-    </main>
-  </div>
-
-  <div class="modal-mask" id="yaml-modal" style="display:none">
-    <div class="modal">
-      <header>
-        <h3 data-text="chapter.yaml.title">统一运行 YAML</h3>
-        <button class="btn small" id="btn-yaml-download" data-text="chapter.yaml.download">下载</button>
-        <button class="btn small" id="btn-yaml-close" data-text="chapter.yaml.close">关闭</button>
-      </header>
-      <div class="body">
-        <textarea class="yaml" id="yaml-text" spellcheck="false"></textarea>
-        <p class="muted" id="yaml-error" style="color:var(--bad)"></p>
-      </div>
-      <footer>
-        <button class="btn" id="btn-yaml-revalidate" data-text="chapter.yaml.revalidate">校验</button>
-        <button class="btn primary" id="btn-run-modal" data-text="chapter.yaml.run">执行 ▶</button>
-      </footer>
-    </div>
-  </div>
-
-  <!-- 先加载词典，再加载运行库（与各章共享同一份 lang.js）；data-hub-info：没有偏好时取 hub 的默认语言 -->
-  <script src="lang/zh.js?v=1"></script>
-  <script src="lang/en.js?v=1"></script>
-  <script src="lang/chapters.en.js?v=1"></script>
-  <script src="lang.js?v=1" data-hub-info="/api/hub-info"></script>
-  <script src="app.js?v=6"></script>
-  <script src="shell.js?v=7"></script>
-  <script src="chapter.js?v=6"></script>
+  <p>正在跳转到章节工作台…… <a id="fallback" href="index.html">点击这里</a></p>
+  <script>
+    document.getElementById("fallback").href = location.pathname.replace(/chapter\.html$/, "") + location.search;
+  </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-"""与具体章节无关的最小公共接口。"""
+"""Minimal shared interfaces that are independent of any specific chapter."""
 
 from .method import Method
 from .registry import Registry

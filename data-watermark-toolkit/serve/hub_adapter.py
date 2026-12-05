@@ -28,6 +28,9 @@ from typing import Any
 import yaml
 
 from serve.server import build_config, child_env, normalize_runtime
+from datamark.model_paths import normalize_model_name, repo_parts, resolve_for_run, use_default_hf_endpoint
+
+use_default_hf_endpoint()
 
 TOOLKIT = Path(__file__).resolve().parents[1] / "toolkit"
 
@@ -268,7 +271,13 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
 
     try:
         entry_str = _entry_string(entry)
-    except ValueError as exc:
+        if entry.get("source") == "hf":
+            if repo_parts(entry_str) is None:
+                raise ValueError(f"无效的 Hugging Face 仓库 ID：{entry_str}")
+            entry_str = resolve_for_run(entry_str, log=lambda message: print(message, flush=True))
+        else:
+            entry_str = normalize_model_name(entry_str, "local_path")
+    except (ValueError, RuntimeError) as exc:
         return _fail(output_dir, str(exc))
 
     dep_err = _check_dependencies(finetune)

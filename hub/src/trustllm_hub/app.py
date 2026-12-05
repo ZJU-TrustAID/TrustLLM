@@ -21,6 +21,7 @@ from ._version import __version__
 from .chapter_server import ChapterServerError, ChapterServerManager
 from .config import HubConfig
 from .devices import list_gpus, resolve_auto_device
+from .model_source import local_model_options, snapshot_status
 from .model_source import validate_model_entry as check_model_entry
 from .proxy import ProxyGateway
 from .registry import BASE_LANGUAGE, LANGUAGES, ManifestError, Registry, scan_registry
@@ -122,6 +123,8 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
             "default_lang": hub_config.default_lang,
             "update_check_repo": hub_config.update_check_repo,
             "update_check_base": hub_config.update_check_base,
+            # 总览页提示文案用：各章把 HuggingFace 仓库下载到的共享模型目录（model_dirs[0]）
+            "models_root": str(hub_config.model_roots[0]),
         }
 
     @app.get("/api/chapters")
@@ -191,20 +194,21 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
 
     @app.get("/api/models/local")
     def models_local() -> list[dict[str, Any]]:
-        """Model directories found under the configured model_dirs (for the dropdown)."""
-        found: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for base_name in hub_config.get("model_dirs") or []:
-            base = (hub_config.root / str(base_name)).resolve()
-            if not base.is_dir():
-                continue
-            for child in sorted(base.iterdir()):
-                if not child.is_dir() or str(child) in seen:
-                    continue
-                if (child / "config.json").is_file() and (child / "tokenizer_config.json").is_file():
-                    seen.add(str(child))
-                    found.append({"name": child.name, "path": str(child)})
-        return found
+        """Complete local snapshots under model_dirs, for the dropdown.
+
+        Covers both layouts: ``models/<name>`` and the ``models/<org>/<name>`` the
+        chapters download to (displayed as ``org/name``).
+        """
+        return local_model_options(hub_config.model_roots)
+
+    @app.get("/api/models/resolve")
+    def models_resolve(repo: str = Query("")) -> dict[str, Any]:
+        """Does this Hugging Face repo id already have a complete snapshot under model_dirs?
+
+        Directory check only — never downloads. Pages use it to tell the user
+        that a selected repo will be loaded from ``models/`` rather than fetched.
+        """
+        return snapshot_status(repo, hub_config.model_roots)
 
     @app.post("/api/models/validate")
     def models_validate(
@@ -232,7 +236,9 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
                         )
                     requires = list(spec.get("requires") or [])
         try:
-            return check_model_entry(entry, role=str(role or "default"), requires=requires)
+            return check_model_entry(
+                entry, role=str(role or "default"), requires=requires, model_roots=hub_config.model_roots
+            )
         except ConfigError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

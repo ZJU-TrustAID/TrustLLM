@@ -39,7 +39,7 @@ unlearning-online = "unlearning_toolkit.online_server:main"
 include = ["unlearning_toolkit*"]
 
 [tool.setuptools.package-data]
-unlearning_toolkit = ["docs_static/*", "docs_examples/*.py", "online_static/*"]
+unlearning_toolkit = ["docs_static/*", "docs_examples/*.py", "online_static/*", "online_static/lang/*.js", "messages/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -110,6 +110,13 @@ chat models keep the fitting and inference formats consistent: convert with
 `--style chat` and fit with `--chat`. The default `--protocol simple` keeps
 the previous single-split behavior.
 
+The saved artifact keeps **every** `(layer, head)` probe ranked by validation
+accuracy; `--top-k` is the default prefix applied when mitigating. Passing a
+different `--num-heads` to `run --method iti` (or changing top_k in the
+workbench) therefore re-selects the top-N heads without refitting. Artifacts written by
+older versions only contain their selected k heads and are clamped to what
+they store.
+
 ## Benchmark
 
 Bring your own JSONL with `prompt`, optional `context`, and `reference` / `references`, or run standard benchmarks (`--dataset truthfulqa_gen|nq_open|nq_swap`) with paired significance output; the shipped validation study is in `docs/mitigation-validation.md`:

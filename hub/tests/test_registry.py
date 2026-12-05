@@ -21,6 +21,21 @@ def test_load_and_view(tmp_path: Path) -> None:
     assert manifest.frontend_mode == "link"
 
 
+def test_display_name_defaults_to_toolkit(tmp_path: Path) -> None:
+    """``name`` 只影响 hub 目录里的显示名；``toolkit`` 是内部标识，两者互不干扰。"""
+    plain = load_manifest(make_chapter(tmp_path) / "chapter.yaml")
+    assert plain.name == "fakekit"
+    assert plain.public_view()["name"] == "fakekit"
+
+    named_manifest = FAKE_MANIFEST.replace("toolkit: fakekit", "toolkit: fakekit\nname: FakeKit Lab")
+    directory = make_chapter(tmp_path / "named", toolkit="namedkit", manifest=named_manifest)
+    named = load_manifest(directory / "chapter.yaml")
+    assert named.toolkit == "namedkit"           # URL / 接口 / 存储键用的标识不变
+    assert named.name == "FakeKit Lab"
+    view = named.public_view(port=8999)
+    assert (view["name"], view["toolkit"]) == ("FakeKit Lab", "namedkit")
+
+
 def test_missing_required_field(tmp_path: Path) -> None:
     directory = make_chapter(tmp_path, manifest="chapter: 1\ntoolkit: x\ntitle: t\nmodels: []\n")
     with pytest.raises(ManifestError):

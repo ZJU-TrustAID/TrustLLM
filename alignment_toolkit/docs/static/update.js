@@ -3,7 +3,9 @@
  * 不可达时回退 raw.githubusercontent / jsdelivr 直连；CHANGELOG 与 Releases 链接始终直连 GitHub。
  * 无网络时静默降级为普通版本角标，点角标可手动重查。
  * 测试钩子：localStorage["update.test.local"] / ["update.test.remote"] 可分别强制本地 / 远端版本号。
- * 样式（.tupd-*）见同目录 styles.css。 */
+ * 样式（.tupd-*）见同目录 styles.css。
+ * 文案走 lang.js 的词典（lang/shared.js 提供 update.* 的中英文；弹窗标题用各章词典的 app.title）：
+ * 页面需先加载 lang.js；未加载时原样显示键名。英文界面读 CHANGELOG.en.md，没有时回退中文文件。 */
 "use strict";
 
 (function () {
@@ -12,7 +14,6 @@
   const CHANGELOG_PATH = "alignment_toolkit/CHANGELOG.md";
   const VERSION_API = "api/health";
   const VERSION_KEY = "version";
-  const LABEL = "安全对齐工作台";
 
   const REPO = "ZJU-TrustAID/trustllm-toolkit";
   const UPDATE_SITE = "https://trustllm.trustaid.net";
@@ -30,6 +31,19 @@
   let localVersion = "";
   let latest = null;
   let pill = null;
+
+  /* 文案与请求：lang.js 未加载时原样返回键名、直接用 fetch。 */
+  function tr(key, params) {
+    if (typeof t !== "function") return key;
+    return params ? tf(key, params) : t(key);
+  }
+  const request = (url, options) => (typeof apiFetch === "function" ? apiFetch(url, options) : fetch(url, options));
+
+  /* 当前语言的更新日志：文件名后缀由 lang.js 统一处理（CHANGELOG.en.md）；取不到时回退中文文件。 */
+  function changelogPaths() {
+    const localized = typeof localizedFile === "function" ? localizedFile(CHANGELOG_PATH) : CHANGELOG_PATH;
+    return localized === CHANGELOG_PATH ? [CHANGELOG_PATH] : [localized, CHANGELOG_PATH];
+  }
 
   // 匿名安装 ID：cookie 在同一主机的不同端口间共享，localStorage 仅作回退；
   // 只用于官网去重计数，不包含设备信息。清除 cookie 会生成新 ID。
@@ -86,10 +100,12 @@
   }
 
   async function fetchChangelog() {
-    for (const url of GITHUB_SOURCES(CHANGELOG_PATH)) {
-      try {
-        return await (await fetchWithTimeout(url, TIMEOUT_MS * 2)).text();
-      } catch (err) { /* 尝试下一个镜像 */ }
+    for (const path of changelogPaths()) {
+      for (const url of GITHUB_SOURCES(path)) {
+        try {
+          return await (await fetchWithTimeout(url, TIMEOUT_MS * 2)).text();
+        } catch (err) { /* 尝试下一个镜像 */ }
+      }
     }
     throw new Error("unreachable");
   }
@@ -97,9 +113,9 @@
   async function oneClickUpdate(node) {
     const old = node.textContent;
     node.disabled = true;
-    node.textContent = "正在更新…";
+    node.textContent = tr("update.updating");
     try {
-      const response = await fetch("api/update", {
+      const response = await request("api/update", {
         method: "POST",
         cache: "no-store",
         headers: { "content-type": "application/json", "X-TrustLLM-Update": "1" },
@@ -108,15 +124,15 @@
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.message || data.error || `HTTP ${response.status}`);
       if (data.updated) {
-        toast("更新完成，正在重启工具包…");
+        toast(tr("update.done_restart"));
         waitForRestart();
       } else {
-        toast("已是最新版本");
+        toast(tr("update.latest"));
         node.disabled = false;
         node.textContent = old;
       }
     } catch (err) {
-      toast(`更新失败：${err.message}`);
+      toast(tr("update.failed", { message: err.message }));
       node.disabled = false;
       node.textContent = old;
     }
@@ -126,7 +142,7 @@
     await new Promise((resolve) => setTimeout(resolve, 2000));
     for (let attempt = 0; attempt < 45; attempt += 1) {
       try {
-        const response = await fetch("api/health", { cache: "no-store" });
+        const response = await fetch(VERSION_API, { cache: "no-store" });
         if (response.ok) {
           location.reload();
           return;
@@ -134,7 +150,7 @@
       } catch (err) { /* 服务仍在重启 */ }
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    toast("更新完成，但页面未自动刷新，请手动刷新。");
+    toast(tr("update.not_reloaded"));
   }
 
   function toast(message) {
@@ -149,8 +165,8 @@
   function renderPill() {
     const outOfDate = hasUpdate();
     pill.className = "tupd-pill" + (outOfDate ? " tupd-pill-update" : "");
-    pill.textContent = outOfDate ? `新版本 v${latest} · 查看` : `v${localVersion}`;
-    pill.title = outOfDate ? "点击查看更新日志" : "点击检查更新";
+    pill.textContent = outOfDate ? tr("update.pill.new", { latest }) : `v${localVersion}`;
+    pill.title = outOfDate ? tr("update.pill.title_new") : tr("update.pill.title_check");
   }
 
   async function checkUpdate() {
@@ -164,11 +180,11 @@
       openModal();
       return;
     }
-    toast("正在检查更新…");
+    toast(tr("update.checking"));
     const found = await checkUpdate();
     if (found && hasUpdate()) openModal();
-    else if (found) toast("已是最新版本");
-    else toast("检查更新失败（无网络或 GitHub 不可达）");
+    else if (found) toast(tr("update.latest"));
+    else toast(tr("update.check_failed"));
   }
 
   /* 极简安全渲染：先整体转义，再仅识别标题 / 列表 / 加粗 / 行内代码 / 链接。 */
@@ -223,7 +239,7 @@
     const head = document.createElement("div");
     head.className = "tupd-head";
     const title = document.createElement("h3");
-    title.textContent = `${LABEL} · 更新`;
+    title.textContent = tr("update.modal.title", { label: tr("app.title") });
     const closeX = document.createElement("button");
     closeX.type = "button";
     closeX.className = "tupd-close";
@@ -234,14 +250,13 @@
     const body = document.createElement("div");
     body.className = "tupd-body";
     const line = document.createElement("p");
-    line.innerHTML = `当前版本 <strong>v${esc(localVersion)}</strong> → 最新版本 `
-      + `<strong class="tupd-warn">v${esc(latest)}</strong>`;
+    line.innerHTML = tr("update.modal.line", { local: esc(localVersion), latest: esc(latest) });
     const hint = document.createElement("p");
     hint.className = "tupd-muted";
-    hint.innerHTML = '更新方式：点击下方「一键更新」，工具包会在本机执行 git 拉取并自动重启；依赖有变化时按 README 重装。以下为更新日志：';
+    hint.innerHTML = tr("update.modal.hint");
     const log = document.createElement("div");
     log.className = "tupd-log tupd-muted";
-    log.textContent = "更新日志加载中…";
+    log.textContent = tr("update.modal.loading");
     body.append(line, hint, log);
 
     const foot = document.createElement("div");
@@ -254,14 +269,14 @@
     github.textContent = "GitHub Releases ↗";
     foot.append(
       github,
-      button("一键更新", (event) => oneClickUpdate(event.currentTarget)),
-      button("忽略此版本", () => {
+      button(tr("update.btn.one_click"), (event) => oneClickUpdate(event.currentTarget)),
+      button(tr("update.btn.ignore"), () => {
         localStorage.setItem(`update.ignored.${COMPONENT}`, latest);
         renderPill();
         mask.remove();
-        toast("已忽略该版本，出现更新的版本时会再次提醒");
+        toast(tr("update.ignored"));
       }),
-      button("关闭", () => mask.remove()),
+      button(tr("update.btn.close"), () => mask.remove()),
     );
 
     const modal = document.createElement("div");
@@ -275,13 +290,13 @@
       log.className = "tupd-log";
       log.innerHTML = mdToHtmlLight(text);
     }).catch(() => {
-      log.textContent = "更新日志加载失败（无网络或 GitHub 不可达）。";
+      log.textContent = tr("update.modal.load_failed");
     });
   }
 
   async function init() {
     try {
-      const data = await (await fetch(VERSION_API, { cache: "no-store" })).json();
+      const data = await (await request(VERSION_API, { cache: "no-store" })).json();
       localVersion = String((data && data[VERSION_KEY]) || "");
     } catch (err) {
       localVersion = "";

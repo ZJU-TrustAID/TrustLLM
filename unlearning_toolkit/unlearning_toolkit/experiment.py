@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .lang import tr
+
 from pathlib import Path
 import shutil
 import json
@@ -58,7 +60,7 @@ class Experiment:
         if self.engine is None:
             raise RuntimeError("No training engine was supplied; use Experiment(..., engine=...)")
         from .progress import phase
-        with phase("校验训练数据", self.spec.raw["benchmark"]["name"].upper()):
+        with phase("msg.validating.training.data", self.spec.raw["benchmark"]["name"].upper()):
             if hasattr(self.engine, "validate"):
                 self.engine.validate(self.spec)
         self.prepare_output()

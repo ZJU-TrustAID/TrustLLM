@@ -4,6 +4,7 @@ from pathlib import Path
 import json
 
 from ..runtime.devices import resolve_device
+from ..model_paths import resolve_model_path
 
 
 def load_model(model_path, tokenizer=None, *, device=None, dtype="auto"):
@@ -18,7 +19,9 @@ def load_model(model_path, tokenizer=None, *, device=None, dtype="auto"):
 
         adapter = PeftConfig.from_pretrained(model_path)
         base_path = manifest.get("base_model") or adapter.base_model_name_or_path
-        base = AutoModelForCausalLM.from_pretrained(base_path, revision=manifest.get("revision") or adapter.revision, torch_dtype=dtype)
+        revision = manifest.get("revision") or adapter.revision
+        base_path = resolve_model_path(base_path, revision, local_dir=manifest.get("base_model_local_dir"))
+        base = AutoModelForCausalLM.from_pretrained(base_path, revision=revision, torch_dtype=dtype)
         model = PeftModel.from_pretrained(base, model_path, is_trainable=False)
     else:
         model = AutoModelForCausalLM.from_pretrained(model_path, torch_dtype=dtype)

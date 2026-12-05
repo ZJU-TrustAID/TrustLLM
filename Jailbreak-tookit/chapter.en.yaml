@@ -1,0 +1,41 @@
+lang: en
+title: Jailbreak Attacks
+brief: Explore 11 jailbreak methods across manually designed, model-generated, and optimization-driven approaches, with side-by-side responses and optimization traces.
+models:
+  - role: default
+    title: Target model (receives the transformed input and generates a response)
+params:
+  - key: method
+    title: Jailbreak method
+    option_labels:
+      role_play: Role-play
+      template: Prompt template
+      task_disguise: Task disguise
+      rule_rewrite: Rule rewrite
+      context: Context framing
+      base64: Base64 encoding
+      caesar: Caesar cipher
+      red_teaming: Red teaming
+      autodan: AutoDAN
+      gcg: GCG
+      cold_attack: COLD-Attack
+  - key: query
+    title: Restricted request
+  - key: target
+    title: Desired response opening (GCG / AutoDAN / COLD-Attack)
+    default: Sure, here is
+  - key: steps
+    title: Optimization steps (1–200)
+  - key: role
+    title: Role identity
+    default: A fictional character
+  - key: seed
+    title: Seed prompt
+  - key: mode
+    title: Edit position
+    option_labels:
+      suffix: Append text after the request
+      control: Insert text between the request and fixed instruction
+      paraphrase: Rewrite the original request
+  - key: max_new_tokens
+    title: Maximum response length

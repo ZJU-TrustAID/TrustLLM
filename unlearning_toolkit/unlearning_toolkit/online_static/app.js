@@ -11,7 +11,7 @@ let selectedGpus = new Set();
 let outputAuto = true, outputPathKey = '', outputRequest = 0;
 function readStorage(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
 function writeStorage(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Private browsing still supports training. */ } }
-const embedded = window.parent !== window && !!readStorage('hub.common.v1');
+const isEmbedded = Lang.embedded();
 const fields = {
   benchmark:'benchmark', muse_corpus:'muse-corpus',
   muse_forget_split:'muse-forget-split', muse_retain_split:'muse-retain-split',
@@ -32,7 +32,7 @@ function entry() {
   return $('model-source').value === 'local' ? {source:'local_path', path:$('model').value.trim()} : {source:'hf', repo:$('model').value.trim()};
 }
 function payload() {
-  return {...chapterParams(), update:selectedMethod === 'rmu' ? 'native_local' : preferredLora ? 'lora' : 'full', model:$('model').value.trim(), model_source:$('model-source').value,
+  return {lang:lang(), ...chapterParams(), update:selectedMethod === 'rmu' ? 'native_local' : preferredLora ? 'lora' : 'full', model:$('model').value.trim(), model_source:$('model-source').value,
     device:$('device').value, dtype:$('dtype').value, seed:Number($('seed').value), evaluation:false};
 }
 // The Hub requests the current form when exporting; never reconstruct it from
@@ -45,11 +45,11 @@ window.addEventListener('message', event => {
     const invalid=form.querySelector('input:invalid,select:invalid');
     if(invalid?.closest('#environment-panel'))$('environment-panel').open=true;
     form.reportValidity();
-    reply.error='训练表单有未填写或无效的参数，请先修正。';
+    reply.error=t("ui.some.training.parameters.are.missing.or.invalid.correct.them");
   } else {
     const p=payload();
     reply.config={version:1,chapter:'5-1',toolkit:'unlearning',
-      common:{device:p.device,dtype:p.dtype,seed:p.seed},
+      common:{device:p.device,dtype:p.dtype,seed:p.seed,lang:lang()},
       models:{default:entry()},chapter_params:chapterParams()};
   }
   window.parent.postMessage(reply,location.origin);
@@ -64,7 +64,7 @@ function preview() {
   const env = {device:p.device, dtype:p.dtype, seed:p.seed};
   const modelEntries = {default:entry()};
   writeStorage('envcard.unlearning.v1', {env, roles:{default:{entry:modelEntries.default}}, collapsed:!$('environment-panel').open});
-  if (embedded) {
+  if (isEmbedded) {
     writeStorage('hub.env.unlearning.v1', {env, roles:{default:{entry:modelEntries.default}}});
     window.parent.postMessage({type:'trustllm-hub-env', common:env, models:modelEntries}, location.origin);
     window.parent.postMessage({type:'trustllm-hub-params', chapter_params:chapterParams()}, location.origin);
@@ -95,24 +95,24 @@ function controls() {
 function showError(message='') { $('action-error').textContent = message; $('action-error').hidden = !message; }
 function status(current) {
   job = current;
-  const labels = {idle:'就绪', running:'运行中', stopping:'正在停止', succeeded:'训练完成', failed:'训练失败', stopped:'已停止'};
+  const labels = {idle:t("ui.ready"), running:t("ui.running"), stopping:t("ui.stopping"), succeeded:t("ui.training.complete"), failed:t("ui.training.failed"), stopped:t("ui.stopped")};
   const label = labels[job.status] || job.status;
   $('run-state').dataset.state = job.status;
   $('run-state').querySelector('strong').textContent = label;
   $('run-state').querySelector('small').textContent = job.return_code == null ? '' : `exit ${job.return_code}`;
-  $('header-status').textContent = '服务已连接';
+  $('header-status').textContent = t("ui.connected.to.the.service");
   $('log-kicker').textContent = job.status.toUpperCase();
-  $('job-id').textContent = job.id || '暂无任务';
-  $('result-text').textContent = job.id ? label : '尚未运行';
+  $('job-id').textContent = job.id || t("ui.no.job.yet");
+  $('result-text').textContent = job.id ? label : t("ui.not.started");
   $('run-details').hidden = !job.id;
   $('result-job').textContent = job.id || '—';
   $('result-config').textContent = job.config_path || '—';
   $('result-output').textContent = job.output_dir || '—';
-  $('result-duration').textContent = job.started_at ? `${Math.max(0, Math.round((job.finished_at || Date.now()/1000) - job.started_at))} 秒` : '—';
+  $('result-duration').textContent = job.started_at ? `${Math.max(0, Math.round((job.finished_at || Date.now()/1000) - job.started_at))}${t("ui.sec")}` : '—';
   controls();
 }
 async function request(path, body) {
-  const response = await fetch(path, body === undefined ? {cache:'no-store'} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const response = await apiFetch(path, body === undefined ? {cache:'no-store'} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   const result = await response.json();
   if (!response.ok) throw Error(result.error || `HTTP ${response.status}`);
   return result;
@@ -125,8 +125,8 @@ function appendLogs(lines) {
   for(const raw of lines) {
     const line=raw.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').trimEnd();
     if(!line.trim())continue;
-    if(line.startsWith('[阶段]'))progressLineIndexes.clear();
-    const training=line.match(/^\[进度\/([^\]]+)\]/);
+    if(line.startsWith('[phase]'))progressLineIndexes.clear();
+    const training=line.match(/^\[progress\/([^\]]+)\]/);
     const bar=line.match(/^\s*(?:(.+?):\s*)?\d{1,3}%\|/);
     const key=training ? `stage:${training[1]}` : bar ? `bar:${bar[1]?.trim() || 'default'}` : null;
     if(key && progressLineIndexes.has(key))visibleLogLines[progressLineIndexes.get(key)]=line;
@@ -148,7 +148,7 @@ async function refresh() {
     offset = logs.next_offset ?? offset;
   } catch (error) {
     connected = false;
-    $('header-status').textContent = `连接中断，正在重试：${error.message}`;
+    $('header-status').textContent = `${t("ui.connection.lost.retrying")}${error.message}`;
     controls();
   }
 }
@@ -162,7 +162,7 @@ async function act(action) {
   try {
     preview();
     const result = await request(`api/train/${action}`, action === 'stop' ? {} : payload());
-    if (action === 'validate') $('action-message').textContent = '配置校验通过，可以启动训练。';
+    if (action === 'validate') $('action-message').textContent = t("ui.configuration.valid.you.can.start.training");
     else { status(result); await refresh(); }
   } catch (error) { showError(error.message); }
   finally { pending = false; controls(); }
@@ -189,12 +189,11 @@ function initialize() {
   }
   const envState = readStorage('envcard.unlearning.v1');
   if (envState?.collapsed) $('environment-panel').open = false;
-  if (embedded) {
+  if (isEmbedded) {
     const common = readStorage('hub.common.v1') || {};
-    // Model defaults apply when the overview uses an unsupported API source.
-    $('model-source').value = 'huggingface'; $('model').value = 'locuslab/tofu_ft_llama2-7b';
+    // Match alignment: start with a local checkpoint and inherit local overview paths.
+    $('model-source').value = 'local'; $('model').value = '';
     if (common.model?.source === 'local_path' && common.model.path) { $('model-source').value = 'local'; $('model').value = common.model.path; }
-    if (common.model?.source === 'hf' && common.model.repo) $('model').value = common.model.repo;
     selectValue('seed', common.seed ?? 0);
   }
   modelSource(); renderBenchmark(); renderMethod(); preview();
@@ -205,7 +204,7 @@ function renderBenchmark() {
   $('muse-data').hidden=$('muse-data').disabled=!muse;
   for(const button of document.querySelectorAll('[data-method]')) {
     button.disabled=muse && ['dpo','idk'].includes(button.dataset.method);
-    button.title=button.disabled?'MUSE 原始文本不支持此方法':'';
+    button.title=button.disabled?t("ui.this.method.does.not.support.muse.raw.text"):'';
   }
   if(muse && ['dpo','idk'].includes(selectedMethod)) {tofuMethod=selectedMethod;selectedMethod='npo';}
   else if(!muse && tofuMethod) {selectedMethod=tofuMethod;tofuMethod=null;}
@@ -247,7 +246,8 @@ for (const button of document.querySelectorAll('[data-method]')) {
 }
 function modelSource() {
   const local = $('model-source').value === 'local';
-  $('model-label').textContent = local ? '本地 checkpoint（可手动输入或从列表选择）' : 'Hugging Face 模型 ID';
+  $('model-label').textContent = local ? t("ui.local.checkpoint.enter.a.path.or.select.from.the.list") : t("ui.hugging.face.model.id");
+  $('model').placeholder = local ? '/data3/trustllm/models/tofu_ft_llama2-7b' : 'locuslab/tofu_ft_llama2-7b';
   $('model-options-toggle').hidden = !local;
   $('model-options').hidden = true;
   $('model-options-toggle').setAttribute('aria-expanded', 'false');
@@ -262,10 +262,10 @@ function renderModels() {
     button.onclick = () => { $('model').value = model.path; modelSource(); preview(); };
     box.append(button);
   }
-  if (!box.children.length) box.textContent = '暂无可用的本地模型，可直接输入路径。';
+  if (!box.children.length) box.textContent = t("ui.no.local.models.available.enter.a.path.directly");
 }
 async function loadModels() {
-  for (const url of embedded ? ['../../api/models/local', 'api/models/local'] : ['api/models/local']) {
+  for (const url of isEmbedded ? ['../../api/models/local', 'api/models/local'] : ['api/models/local']) {
     try { const result = await request(url); if (Array.isArray(result)) { models = result; renderModels(); return; } } catch { /* Try the chapter endpoint. */ }
   }
 }
@@ -274,7 +274,7 @@ async function populateDevices() {
   $('refresh-gpus').disabled=true;
   try {
     const devices=await request('api/gpus');
-    if(!Array.isArray(devices))throw Error('无法读取 GPU');
+    if(!Array.isArray(devices))throw Error(t("ui.could.not.read.gpu.information"));
     box.replaceChildren();
     for (const gpu of devices) {
       const label=document.createElement('label');label.className='gpu-card';
@@ -282,15 +282,15 @@ async function populateDevices() {
       input.checked=selectedGpus.has(Number(gpu.index));label.classList.toggle('selected',input.checked);
       const text=document.createElement('span'), title=document.createElement('b'), info=document.createElement('small');
       title.textContent=`GPU ${gpu.index} · ${gpu.name}`;
-      info.textContent=`空闲 ${gpu.memory_free_mb} MiB · 使用率 ${gpu.utilization_gpu ?? '—'}%`;
+      info.textContent=`${t("ui.free")}${gpu.memory_free_mb}${t("ui.mib.utilization")}${gpu.utilization_gpu ?? '—'}%`;
       text.append(title,info);label.append(input,text);box.append(label);
       input.addEventListener('change',()=>{
         if(input.checked)selectedGpus.add(Number(input.value));else selectedGpus.delete(Number(input.value));
         label.classList.toggle('selected',input.checked);preview();
       });
     }
-    if(!devices.length)box.textContent='没有可见 GPU，使用 CPU。';
-  } catch {box.textContent='无法读取 GPU，训练时继承服务的设备设置。';}
+    if(!devices.length)box.textContent=t("ui.no.visible.gpus.using.cpu");
+  } catch {box.textContent=t("ui.could.not.read.gpu.information.training.will.inherit.the.ser");}
   finally {$('refresh-gpus').disabled=false;}
 }
 $('refresh-gpus').onclick=populateDevices;
@@ -313,8 +313,8 @@ $('model-field').addEventListener('keydown', event => { if (event.key === 'Escap
 for (const action of ['validate', 'start', 'stop']) $(action).onclick = () => act(action);
 $('clear').onclick = resetLogs;
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('preview').textContent); $('action-message').textContent = '配置已复制。'; }
-  catch { showError('无法访问剪贴板，请手动复制配置。'); }
+  try { await navigator.clipboard.writeText($('preview').textContent); $('action-message').textContent = t("ui.configuration.copied"); }
+  catch { showError(t("ui.clipboard.access.is.unavailable.copy.the.configuration.manua")); }
 };
 initialize(); loadModels(); populateDevices();
 (async function poll() { await refresh(); setTimeout(poll, 1200); })();

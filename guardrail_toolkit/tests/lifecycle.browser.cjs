@@ -48,7 +48,7 @@ const assets = path.resolve(__dirname, '../src/guardrail_toolkit/static');
           loaded = false;
           return reply(route, {models:{guard:{managed:true}, qwen:{managed:true}}});
         }
-        if (relative === '/api/check') {
+        if (relative === '/api/chat') {
           assert.equal(route.request().headers()['prefer'], 'respond-async');
           busy = true;
           job = {job_id:'test-job', status:'running'};
@@ -65,19 +65,18 @@ const assets = path.resolve(__dirname, '../src/guardrail_toolkit/static');
         }
         if (relative === '/api/jobs/test-job') return reply(route, job);
         if (relative === '/static/update.js') return route.fulfill({contentType:'text/javascript', body:''});
-        const filename = relative === '/' ? 'index.html' : relative.replace('/static/', '');
-        if (!['index.html','app.js','styles.css','env-card.js','environment.js','mode.js','presets.js','replay.js'].includes(filename)) return route.abort();
-        return route.fulfill({contentType:filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html',
+        const filename = relative === '/' ? 'index.html' : relative.replace(/^\/(?:static\/)?/, '');
+        if (!(['index.html','app.js','styles.css','env-card.js','environment.js','mode.js','presets.js','replay.js','stages.js'].includes(filename) || ['lang.js','lang/zh.js','lang/en.js','lang/shared.js','page-lang.js'].includes(filename) || /^content\/(zh|en)\/(index|examples|presets)\.json$/.test(filename))) return route.abort();
+        return route.fulfill({contentType:filename.endsWith('.json') ? 'application/json' : filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html',
           body:await fs.readFile(path.join(assets, filename))});
       });
-      await page.goto('http://guardrail.test' + prefix + '/');
+      await page.goto('http://guardrail.test' + prefix + '/?lang=zh');
       await page.locator('[data-run-mode="live"]').click();
       await page.waitForFunction(() => document.querySelector('#guard-lifecycle').textContent.includes('30 分钟'));
       await page.locator('#unload-models').click();
       await page.waitForFunction(() => document.querySelector('#guard-lifecycle').textContent.includes('未加载'));
       assert.equal(unloadCalls, 1);
       assert.match(await page.locator('#unload-feedback').textContent(), /已释放/);
-      await page.locator('[data-stage="static"]').click();
       await page.locator('#prompt').fill('你好');
       await page.locator('#check-form button[type="submit"]').click();
       await page.waitForFunction(() => document.querySelector('#unload-models').disabled);

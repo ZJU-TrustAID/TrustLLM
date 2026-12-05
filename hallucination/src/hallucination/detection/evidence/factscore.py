@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from hallucination.detection.backends.retrieval import RetrieverBackend
 from hallucination.detection.core.base import BaseScorer
@@ -62,7 +63,11 @@ class FActScoreScorer(BaseScorer):
                     label=verdict.label,
                     score=verdict.score,
                     evidence=verdict.evidence,
-                    metadata={**verdict.metadata, "candidate_count": len(candidates)},
+                    metadata={
+                        **verdict.metadata,
+                        "candidate_count": len(candidates),
+                        "candidates": [_candidate_trace(item) for item in candidates],
+                    },
                 )
             )
             all_evidence.extend(verdict.evidence)
@@ -123,6 +128,16 @@ class FActScoreScorer(BaseScorer):
         if example.retrieved_evidence is not None:
             return example.retrieved_evidence[: self.evidence_per_claim]
         raise ValueError("factscore requires a retriever or example.retrieved_evidence")
+
+
+def _candidate_trace(item: Evidence) -> dict[str, Any]:
+    """Retrieved candidate as plain data, so the retrieval step can be shown next to the verdict."""
+
+    return {
+        "title": item.title,
+        "snippet": item.snippet,
+        "retrieval_score": item.metadata.get("retrieval_score"),
+    }
 
 
 def _deduplicate_evidence(items: list[Evidence]) -> list[Evidence]:

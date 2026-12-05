@@ -1,4 +1,4 @@
-"""接入外部优化产物。明确区分组装文本与运行原论文优化算法。"""
+"""Integrate external optimization artifacts. Keep assembled text clearly separate from running the original paper's optimization algorithm."""
 
 from __future__ import annotations
 

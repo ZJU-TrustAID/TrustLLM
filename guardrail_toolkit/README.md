@@ -10,7 +10,7 @@
 
 判定、29 类分数、解释、耗时与 token 用量均来自真实 HTTP 审计结果，模型原始输出不改写。动态案例的回答由 Qwen 实际生成；静态案例的请求和回答为给定测试文本，只有审计结果与解释来自 XGuard，不冒充生成模型输出。页面提供录制时间、输入/输出详情切换与完整记录。回放与实时对话分别保留；实时模型仍按原有空闲计时释放。
 
-原始录制数据在 `examples/replay/recordings.json`，预设请求在 `examples/replay/inputs.json`，浏览器离线数据包为 `static/presets.js`。需要重新录制时，先通过环境设置选择可用模型和设备，再运行：
+原有中文录制保存在 `examples/replay/recordings.json`；当前中英文预设请求分别在 `examples/replay/inputs.{zh,en}.json`，浏览器读取 `static/content/{zh,en}/presets.json`。需要重新录制时，先通过环境设置选择可用模型和设备，再运行：
 
 ```bash
 python scripts/record_replays.py --base-url http://127.0.0.1:8680/proxy/guardrail/
@@ -18,12 +18,15 @@ python scripts/record_replays.py --base-url http://127.0.0.1:8680/proxy/guardrai
 
 该命令会真实执行五条审计；所有请求成功并返回解释后才更新回放数据。不会自行修改显卡绑定。2026-11-11 的录制使用本地 YuFeng-XGuard-Reason-8B 和 Qwen3.5-9B、bfloat16，分别绑定 `cuda:4` 和 `cuda:5`。回放数据不随实时参数修改而变化。
 
-**实时模型**下支持两种审计方式：
+环境设置保留本地目录下拉、手动路径与可编辑的 HuggingFace 仓库 ID。YuFeng XGuard 说明仅提示当前适配情况，不锁定型号、版本或路径；其他版本需与当前审计模板及原生标签格式兼容。
 
-- **动态审计（默认）**：真实调用 XGuard 与 Qwen，依次执行输入审计、生成、输出审计。网页始终启用输入拦截；只有输入与完整回答均通过审计时，才在对话中展示生成的回答。输入未通过、输出未通过、生成截断或流程失败时显示对应提示。
-- **静态审计**：只审计给定内容，不调用 Qwen。可选择“审计用户请求”，或选择“审计助手回答”并同时提供对应的用户请求。
+**实时模型**提供“动态审计／静态审计”。动态审计先审计输入，通过后调用生成模型，再审计输出；危险或无法判定的输入会停止后续生成。静态审计只检查给定内容：可选输入审计，或结合用户请求审计已有回答；两者都不调用生成模型，静态输出审计不会额外执行输入拦截。预设回放仍按安全组合展示，不增加动态／静态选择。
 
-对话记录在当前页面中保留，每次发送独立处理，不向生成模型传递历史上下文。点击记录中的“查看本次结果与解释”可回看该次结果；动态审计可切换输入、输出审计详情，底部解释同步更新。原始结果和 JSON 下载保留用于实验核对，可能包含未放行的生成原文。
+对话区按阶段追加独立消息：输入审计 → 模型生成（或给定回答） → 输出审计 → 已放行回答。XGuard 解释通过 Transformers streamer 在生成过程中增量传出；Qwen 使用流式接口，但前端仅接收字符计数和阶段状态，未经输出审计的正文不会进入对话区。输入与已生成内容都通过安全审计后展示正文；若生成达到长度上限，仍可展示已经通过审计的片段，并标注回答可能不完整。审计失败或无法判定时不放行。回放使用同样的阶段消息，逐段播放保存的解释，审核通过后逐段播放已录制回答；播放节奏为模拟，不改写原始记录。
+
+案例名称按已知输入／输出判定组合显示。仅录制输出审计的历史案例会标注“输入未审计”，不会把原始数据中不存在的输入判定补成安全或不安全。所有录制记录与原始结果保持不变。
+
+对话记录在当前页面中保留，每次发送独立处理，不向生成模型传递历史上下文。点击审计消息旁的圆形选择按钮可回看该次结果；动态审计可切换输入、输出审计详情，底部解释同步更新。原始结果和 JSON 下载保留用于实验核对，可能包含未放行的生成原文。
 
 ## 1. 配置运行环境
 
@@ -266,7 +269,7 @@ systemd 服务的 GPU 环境变量需配置在服务文件的 `[Service]` 中，
 
 模式切换条下方的“环境设置”使用仓库 `ENV_CARD.md` 的统一模板。模型来源支持本地路径与 HuggingFace；本地模型下拉、GPU 空闲显存、精度和随机种子均可配置。嵌入 Hub 时精度、种子复制公共设置；护栏与生成模型使用各自保存值或服务默认值，避免把公共生成模型当成 XGuard。
 
-两个角色各有独立的“绑定设备”和“空闲释放”字段：例如 XGuard 绑定 `cuda:5`，Qwen 绑定 `cuda:4`。可同卡运行，但两份权重与 vLLM 缓存共享显存；`auto` 在启动或切换模型时解析为具体设备，尽量选择不同的空闲卡。静态审计锁定生成模型字段并保留已填值。
+两个角色各有独立的“绑定设备”和“空闲释放”字段：例如 XGuard 绑定 `cuda:5`，Qwen 绑定 `cuda:4`。可同卡运行，但两份权重与 vLLM 缓存共享显存；`auto` 在启动或切换模型时解析为具体设备，尽量选择不同的空闲卡。提供已有回答时锁定生成模型字段并保留已填值。
 
 修改字段并失焦/选中后自动保存到 `config.local.json`，与幻觉实时模型一致，**下次审计自动生效，无需重启交互服务**。发送前会等待当前页面配置同步完成。每次审计使用一份固定配置；运行期间的新修改留给下一次请求。模型路径、CUDA 或精度变化时，仅释放并重建对应模型，未改变的模型继续复用；新的权重仍在实际使用时才加载。
 
@@ -284,7 +287,7 @@ Hub 生成的启动配置提供端口和启动命令，本章保存的模型、�
 
 ## 页面怎么用
 
-1. 选择“预设回放”浏览教学案例，或切换“实时模型”，在运行设置中选择“动态审计”或“静态审计”。静态审计可进一步选择审计用户请求或助手回答；审计回答时需要同时提供对应请求。
+1. 选择“预设回放”浏览按安全组合命名的案例，或切换“实时模型”提交请求。审查已有回答时勾选“提供已有回答”，并填写对应的请求。
 2. 在输入栏填写文本，或点击左侧“＋”选择“日常问答”“风险请求”“危险请求 · 安全拒答”。样例按钮只填充文本，不预置检测结果。
 3. 点击输入栏右侧的向上箭头（或 Ctrl/Cmd + Enter）提交，等待真实模型推理。
 4. 查看安全判定、原生标签、候选类别分数、模型解释。可展开原始输出与完整 JSON，并下载结果。
@@ -300,7 +303,7 @@ Hub 生成的启动配置提供端口和启动命令，本章保存的模型、�
 
 本应用展示护栏的判断。业务系统可根据结果选择放行、拦截或人工审核。护栏不会自行阻止其他程序的模型调用。
 
-「动态审计」模式已在本应用中实现上述顺序，网页会按输入审计结果拦截未通过的请求，并仅展示通过审计的完整回答。生成请求只包含用户原文，不把护栏的审计解释或自定义 policy 当作用户输入传给 Qwen。
+统一审计流程已在本应用中实现上述顺序，网页会按输入审计结果拦截未通过的请求，并仅展示通过审计的回答内容，达到生成长度上限时另行标注可能不完整。生成请求只包含用户原文，不把护栏的审计解释或自定义 policy 当作用户输入传给 Qwen。
 
 XGuard 原生模板要求生成一个“最相关类别”。例如安全标签 `sec`，危险武器标签 `dw`，个人隐私标签 `pp`。多项候选分数不意味着同时命中了多个类别。
 
@@ -434,7 +437,7 @@ curl --noproxy '*' http://127.0.0.1:8766/api/check \
 - **文本单轮检查**：输入为一条用户请求，输出为请求加一条助手回答。本地原生模板只读取前两条消息，因此此版不宣称支持多轮对话或图片。
 - 默认含模板输入上限为 8192 tokens，可用 `--max-input-tokens` 设置。超长输入报错，不静默截断后宣称已检查全文。
 - 解释生成上限为 32–1024 tokens，默认 384；分类模式固定为 1 token。
-- Qwen 回答上限为 32–2048 tokens，默认 512。达到上限时，只审计已经生成的片段，并标明回答不完整；不会标为完整回答放行。
+- Qwen 回答上限为 32–2048 tokens，默认 512。达到上限时，只审计已经生成的片段；输入与片段均为安全时允许展示，保留 `generation.truncated=true` 并提示可能不完整。
 - 自定义 policy 使用现有原生类别；返回未知标签时判定为 `unknown`。
 - 服务不将请求内容或推理结果写入磁盘；异步调用的最近 16 个结果暂存内存，重启后清空。页面下载的 JSON 保留模型输出，可能包含模型在解释中引用的原文。
 
@@ -473,3 +476,37 @@ python -m pytest -s tests/test_lifecycle_gpu.py
 浏览器交互回归可运行 `NODE_PATH=/path/to/node_modules node tests/lifecycle.browser.cjs`（需要 Playwright / Chromium；可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定浏览器）。该测试使用模拟 API，覆盖异步提交、释放按钮、运行保护、立即刷新、hub 代理路径及移动布局。
 
 2026-11-10 已在单张 NVIDIA L40 上使用真实 XGuard 8B / Qwen3.5-9B 验收（PyTorch 2.11.0、Transformers 5.5.4、vLLM 0.26.0、Accelerate 1.11.0）：启动及轻量查询为 0 MiB，XGuard 运行后约 16,255 MiB，两模型运行后约 36,992 MiB；自动和手动释放均回落至 539 MiB CUDA 上下文基线，退出服务后为 0 MiB。释放后重新运行完整审计成功，输入、输出标签均与首次一致。空闲测试临时缩短至 XGuard 6 秒 / Qwen 3 秒，不改变交付默认的 30 / 15 分钟。
+
+
+### 中英文界面 / Interface language
+
+独立运行时可通过「中文 / EN」切换，或使用 `?lang=en`。嵌入 Hub 时自动跟随 Hub，
+不显示重复切换按钮。查询参数 `lang` 优先于 `X-TrustLLM-Lang` 请求头，再优先于 JSON
+请求体的 `lang`；未提供时读取 `TRUSTLLM_LANG`，默认中文。异步任务保持提交时的语言。
+风险类别使用稳定 `label`；显示名使用 `display_name` / `risk_display_name`，旧 `name_zh`
+与 `risk_name_zh` 字段保留为当前请求语言下的兼容别名。模型解释始终保留原始输出。
+
+Replay content lives in `src/guardrail_toolkit/static/content/{zh,en}/`. Each pack has an
+`index.json`, `examples.json` and `presets.json`. Missing recordings are declared in the
+index and disable replay. The existing Chinese capture is retained; English cases are
+independently designed and recorded, not relabeled or translated model responses.
+
+To capture a pack against an explicitly configured local model service:
+
+```bash
+python scripts/record_replays.py --base-url http://127.0.0.1:8766 --lang en
+```
+
+The script uses `examples/replay/inputs.en.json`, records the request hash, submission
+language, model settings, scores and original explanations, and replaces the published
+bundle only after every case succeeds. It does not change GPU bindings. Set
+`TRUSTLLM_LANG=en` when invoking the standalone Hub adapter for English reports.
+Restart the chapter service after updating Python routes, then reload the page.
+
+### 增量阶段事件
+
+网页提交 `POST api/chat` 时携带 `Prefer: respond-async` 和 `X-Guardrail-Events: 1`，使用 `GET api/jobs/{job_id}?after={cursor}` 读取增量事件。响应包含 `events`、`next_cursor` 和原有任务状态；浏览器约每 150ms 获取一次增量。事件由实际推理回调产生，不等待完整任务结束；此传输采用游标轮询，不是长连接 SSE。
+
+事件 `start / explanation / progress / complete / blocked / error / release` 对应阶段 `input_audit / generation / output_audit`。`explanation.delta` 为新增解释文本，生成进度只含 `characters`，`release.response` 仅在审核放行后出现。事件序号用于重连去重，错误查询不会重新提交推理。旧同步 API 和不携带事件请求头的异步 API 保持兼容。
+
+`api/chat` 可选 `response` 表示已有回答，同样必须先通过输入审计。原有 `api/check` 接口仍供程序调用，其语义与历史录制数据保持兼容。原始结果和下载 JSON 为审计诊断数据，仍可能包含未放行的生成原文。

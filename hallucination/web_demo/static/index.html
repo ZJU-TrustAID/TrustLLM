@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="real.css" />
     <link rel="stylesheet" href="preset.css" />
+    <link rel="stylesheet" href="vendor/katex/katex.min.css" />
     <!-- 词典先于运行库加载；页面文案全部由词典渲染（元素只带 data-text 键，见 ENGLISH_VERSION.md §3.3）。
          data-toolkit / data-health：独立启动时的语言偏好键与健康检查地址 -->
     <script src="lang/zh.js"></script>
@@ -20,9 +21,8 @@
         <span class="mode-tabs-label"><span class="tab-no">01</span><span data-text="mode.choose"></span></span>
         <button id="mode-demo" class="mode-tab active" type="button" aria-pressed="true"><span data-text="mode.demo"></span><small data-text="mode.demo.sub"></small></button>
         <button id="mode-live" class="mode-tab" type="button" aria-pressed="false"><span data-text="mode.live"></span><small id="live-mode-status" data-text="mode.badge.checking"></small></button>
-        <button id="mode-unload" class="mode-unload" type="button" hidden data-text-title="mode.unload.title" data-text="mode.unload"></button>
-        <p id="mode-description" data-text="mode.desc.demo"></p>
         <span id="lang-toggle"></span>
+        <button id="mode-unload" class="mode-unload" type="button" hidden data-text-title="mode.unload.title" data-text="mode.unload"></button>
       </nav>
 
       <!-- 「环境设置」内置卡片（模型与运行环境；规范见仓库根 ENV_CARD.md）：独立启动即可配置模型；
@@ -77,27 +77,35 @@
           <p class="rd-panel-title"><span class="tab-no">05</span><span data-text="panel.params"></span></p>
           <div id="rd-sampling" style="display:none">
             <label class="field field-num"><span data-text="param.num_samples"></span> <input type="number" id="rd-num-samples" min="2" max="10" step="1" placeholder="5" /></label>
-            <label class="field field-num" id="rd-layer-wrap" style="display:none"><span data-text="param.hidden_layer"></span> <input type="number" id="rd-hidden-layer" step="1" placeholder="-1" /></label>
             <button class="rd-btn rd-dark rd-run" id="rd-btn-sample" data-text="btn.sample"></button>
+            <label class="field field-num" id="rd-layer-wrap" style="display:none"><span data-text="param.hidden_layer"></span>
+              <select id="rd-hidden-layer">
+                <option value="last" selected data-text="param.layer.last"></option>
+                <option value="second_last" data-text="param.layer.second_last"></option>
+                <option value="middle" data-text="param.layer.middle"></option>
+              </select>
+            </label>
           </div>
           <div id="rd-params" class="rd-params"></div>
         </section>
 
-        <!-- 下方：输出结果（抽样出的独立回答；仅需要抽样的方法显示） -->
-        <section class="rd-panel rd-panel-samples" id="rd-samples-panel" hidden>
-          <p class="rd-panel-title"><span class="tab-no">06</span><span data-text="panel.samples"></span></p>
-          <div id="rd-samples" class="rd-samples-empty" data-text="samples.empty"></div>
-        </section>
+        <!-- 下方：运行日志（默认收起的折叠栏；任何真实调用开始时自动展开，逐行显示 worker 的
+             模型加载 / 下载 / 抽样 / 检测 / 缓解 / 拟合日志，右上角可停止实验） -->
+        <details class="rd-panel rd-panel-runlog rd-runlog" id="rd-runlog">
+          <summary class="rd-runlog-summary">
+            <span class="rd-panel-title"><span class="tab-no">06</span><span data-text="panel.runlog"></span></span>
+            <span class="rd-runlog-state" id="rd-runlog-state" hidden></span>
+            <span class="rd-runlog-elapsed" id="rd-runlog-elapsed" role="timer" aria-live="off" hidden>0s</span>
+            <button class="rd-runlog-stop" id="rd-runlog-stop" type="button" hidden data-text="live.log.stop"></button>
+            <svg class="rd-runlog-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg>
+          </summary>
+          <ol class="rd-runlog-list" id="rd-runlog-list"></ol>
+        </details>
 
         <!-- 最下：检测结果（按回答保存，标签切换同一条回答的不同方法结果） -->
         <section class="rd-panel rd-panel-result">
-          <p class="rd-panel-title"><span class="tab-no" id="rd-no-result">06</span><span data-text="panel.result"></span></p>
-          <div class="rd-runstatus" id="rd-run-status" hidden>
-            <span class="rd-spin"></span>
-            <span class="rd-runstatus-text" id="rd-runstatus-text" data-text="run.status"></span>
-            <span class="rd-runstatus-elapsed" id="rd-runstatus-elapsed">0s</span>
-          </div>
-          <div class="rd-result-tabs" id="rd-result-tabs" hidden></div>
+          <p class="rd-panel-title"><span class="tab-no">07</span><span data-text="panel.result"></span></p>
+<div class="rd-result-tabs" id="rd-result-tabs" hidden></div>
           <div class="rd-result-empty" id="rd-result-empty" data-text="live.result.empty"></div>
           <div id="rd-result" class="rd-result" style="display:none"></div>
         </section>
@@ -109,6 +117,7 @@
     </div>
 
     <script src="real.js"></script>
+    <script src="vendor/katex/katex.min.js"></script>
     <script src="preset.js"></script>
     <script src="mode.js"></script>
     <script src="env-card.js"></script>
@@ -134,24 +143,73 @@
         ],
         sources: ["local_path", "hf"],
         validateUrl: "api/real/validate",
-        onChange: async (state) => {
-          const entryToString = (entry) => (entry.source === "hf" ? entry.repo : entry.path);
-          const main = state.models.default;
-          const body = { device: state.env.device, dtype: state.env.dtype };
-          if (main && (main.path || main.repo)) body.model = entryToString(main);
-          if (state.models.nli) body.nli_source = entryToString(state.models.nli);
-          if (state.models.embedding) body.embedding_source = entryToString(state.models.embedding);
-          const response = await apiFetch("api/real/config", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-          if (typeof checkLiveStatus === "function") checkLiveStatus();
-        },
-      });
+        onChange: (state) => syncEnvironment(state),
+      }).then(attachIdleField);
       renderLangToggle("lang-toggle");
+
+      /* 「空闲释放」（分钟）：0 = 调用结束立即释放（默认）；大于 0 = 调用结束后模型保留在 worker 进程里，
+         模型加载完成 N 分钟后自动释放（固定窗口，期间的调用不延长倒计时）。它管的是整个进程而不是某个模型，
+         所以放在环境设置一行（设备/精度/种子之后）。
+         共享的 env-card.js 各章拷贝必须逐字节一致，这里不改它，卡片初始化完再把字段挂上去。
+         值存本章自己的键：不能放进卡片的 env（会作为 common 回传 hub，hub 只认 device/dtype/seed）；
+         hub「重置」（地址带 reset=1）时一并清掉。 */
+      const IDLE_KEY = "envcard.hallucination.idle.v1";
+      const IDLE_RESET = /[?&]reset=1(?:&|$)/.test(location.search);
+      if (IDLE_RESET) localStorage.removeItem(IDLE_KEY);
+      function idleMinutes() {
+        const value = Number(localStorage.getItem(IDLE_KEY));
+        return Number.isFinite(value) && value >= 0 ? value : 0;
+      }
+      async function syncEnvironment(state) {
+        const entryToString = (entry) => (entry.source === "hf" ? entry.repo : entry.path);
+        const main = state.models.default;
+        const body = { device: state.env.device, dtype: state.env.dtype, seed: state.env.seed,
+          idle_unload_minutes: idleMinutes() };
+        if (main && (main.path || main.repo)) body.model = entryToString(main);
+        if (state.models.nli) body.nli_source = entryToString(state.models.nli);
+        if (state.models.embedding) body.embedding_source = entryToString(state.models.embedding);
+        const response = await apiFetch("api/real/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        if (typeof checkLiveStatus === "function") checkLiveStatus();
+      }
+      function attachIdleField() {
+        const row = document.querySelector("#env-card .ec-row");
+        if (!row) return;
+        const label = document.createElement("label");
+        label.className = "ec-field";
+        const caption = document.createElement("span");
+        caption.textContent = t("envcard.idle.field");
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.max = "525600";
+        input.step = "any";
+        input.id = "ec-idle-minutes";
+        input.title = t("envcard.idle.hint");
+        input.value = String(idleMinutes());
+        input.addEventListener("change", async () => {
+          const value = Number(input.value);
+          // 清空或填了负数：回到上次保存的值，不同步给后端
+          if (input.value.trim() === "" || !Number.isFinite(value) || value < 0) {
+            input.value = String(idleMinutes());
+            return;
+          }
+          localStorage.setItem(IDLE_KEY, JSON.stringify(Math.min(value, 525600)));
+          input.value = String(idleMinutes());
+          try {
+            await syncEnvironment(EnvCard.state());
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+        label.append(caption, input);
+        row.append(label);
+      }
     </script>
   </body>
 </html>

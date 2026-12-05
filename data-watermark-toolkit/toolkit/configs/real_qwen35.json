@@ -2,8 +2,7 @@
   "seed": 42,
   "fraction": 0.5,
   "dataset": {
-    "path": "data/fugu_corpus.jsonl",
-    "mix_path": "data/fugu_public_mix.jsonl"
+    "path": "data/fugu_corpus.jsonl"
   },
   "key": {
     "path": "work/fugu.key",
@@ -42,14 +41,15 @@
   "methods": {
     "canary_memory": {
       "enabled": true,
-      "trap_tokens": 24,
-      "repeats": 5,
-      "max_length": 512,
+      "trap_tokens": 16,
+      "repeats": 2,
+      "max_length": 2048,
       "epochs": 3,
       "lr": 0.0001
     },
     "version_pair": {
       "enabled": true,
+      "private_versions": 3,
       "max_new_tokens": 90,
       "gamma": 0.25,
       "window_k": 2,
@@ -81,6 +81,7 @@
     },
     "trigger_behavior": {
       "enabled": true,
+      "n_verify_docs": 100,
       "max_length": 384,
       "epochs": 3,
       "lr": 0.0002

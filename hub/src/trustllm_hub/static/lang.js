@@ -50,9 +50,13 @@ var Lang = (function () {
     try { (store || localStorage).setItem(key, value); return true; } catch (err) { return false; }
   }
 
-  /* 嵌入判定沿用 ENV_CARD.md §1：在 iframe 中且能读到 hub 的公共参数（同源反代）。 */
+  /* Hub may embed a chapter before the user saves any model/environment settings.
+     Its same-origin iframe identity is sufficient; shared settings remain a legacy fallback. */
   function detectEmbedded() {
-    try { return window.parent !== window && !!read(HUB_COMMON_KEY); } catch (err) { return false; }
+    if (window.parent === window) return false;
+    try {
+      return window.frameElement?.id === "chapter-iframe" || !!read(HUB_COMMON_KEY);
+    } catch (err) { return false; }
   }
 
   function resolve() {
@@ -160,9 +164,16 @@ var Lang = (function () {
   }
 
   function setLang(next) {
+    if (embedded) return;
     const value = valid(next) || "zh";
     write(prefKey(), value);
-    location.reload();
+    const url = new URL(location.href);
+    if (url.searchParams.has("lang")) {
+      url.searchParams.set("lang", value);
+      location.href = url.href;
+    } else {
+      location.reload();
+    }
   }
 
   /* ---- 内容包：浏览器侧内容统一放在 content/{lang}/ 下（ENGLISH_VERSION.md §4.1） ---- */

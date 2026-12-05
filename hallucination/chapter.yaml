@@ -2,6 +2,7 @@
 chapter: 6
 title: 幻觉检测与缓解
 toolkit: hallucination
+name: HalluLLM   # hub 左侧目录显示的工具包名；toolkit 是内部标识（URL/接口/存储键），保持不变
 version: 1.0.2   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 幻觉检测与缓解：白盒/黑盒/证据验证检测，推理时缓解（DoLa / CAD / ITI / CoVe）与对话式工作台。
@@ -17,9 +18,10 @@ frontend:
   languages: [zh, en]    # 该章前端支持的界面语言（英文文案见 chapter.en.yaml；ENGLISH_VERSION.md §2.3）
   autostart: true        # 教学演示无模型权重，进入工作台即自动启动
   server:
-    # 真后端工作台：轻服务架构——服务进程不持有权重，每次真实调用在独立 worker
-    # 子进程中加载模型、执行、退出，显存随进程结束即时释放（同一时刻至多一个
-    # worker；每次调用需冷加载模型，教学演示请容忍首次等待）。
+    # 真后端工作台：轻服务架构——服务进程不持有权重，真实调用在 worker 子进程中
+    # 执行，显存随进程退出释放。默认（空闲释放为 0）每次调用新起一个 worker、结束即退出；
+    # 工作台把「空闲释放」设为大于 0 后 worker 在两次调用之间保留，加载后 N 分钟自动释放，
+    # 模式条右侧可手动释放（该设置存浏览器本章本地键，不经本清单透传）。
     command: ["{conda}", "run", "--no-capture-output", "-n", "hallucination", "python", "web_demo/server.py"]
     port: 8781
     ready_path: /api/health
@@ -27,12 +29,15 @@ frontend:
     env:
       HALLUCINATION_DEMO_PORT: "{port}"
       HALLUCINATION_DEMO_CONFIG: "{config}"
+      # HuggingFace 模型下载默认走镜像（与 alignment 一致；机器已设置 HF_ENDPOINT 时不覆盖）
+      HF_ENDPOINT: "https://hf-mirror.com"
     # 工作台选的主模型/设备/精度注入 demo；辅助模型（NLI/句子向量）由顶部参数卡片
     # 按下方选择的方法提供（留空 = 使用 demo 内置默认，按需懒加载）。
     config:
       model: "{models.default.entry}"
       device: "{common.device}"
       dtype: "{common.dtype}"
+      seed: "{common.seed}"
       nli_source: "{models.nli.entry}"
       embedding_source: "{models.embedding.entry}"
   entry: /
@@ -51,7 +56,7 @@ models:
     default: {source: hf, repo: "Qwen/Qwen2.5-1.5B-Instruct"}
   # 辅助模型仅黑盒检测部分方法使用；是否启用由工作台当前方法实时联动（postMessage）。
   - role: nli
-    title: 辅助模型 · NLI（语义熵 / SelfCheck-NLI 用）
+    title: 辅助模型 · NLI（语义熵 / SelfCheck-NLI / FActScore / CoVe 用）
     accepts: [local_path, hf]
     required: false
     default: {source: hf, repo: "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"}

@@ -5,7 +5,7 @@
 自然程度与重复度。教材 2.3.6 / 2.4.3 讨论的「可检测性 vs 数据质量」权衡，在这里
 变成读者可以亲手计算的指标：
 
-* **困惑度（perplexity）**：用公共混合语料训练 bigram 语言模型，再去给受保护
+* **困惑度（perplexity）**：用原始受保护语料训练 bigram 语言模型，再去给受保护
   语料打分。嵌入前后困惑度上升，说明文本变得更不自然。
 * **n-gram 去重率（重复率）**：``1 - 唯一 n-gram 数 / n-gram 总数``。金丝雀句子
   会被重复插入多次，因此嵌入后重复率上升，也对应「去重攻击可以削弱记忆型水印」。
@@ -125,7 +125,7 @@ def quality_report(before_texts: list[str], after_texts: list[str],
 
     :param before_texts: 嵌入前的受保护语料文本。
     :param after_texts: 嵌入后的受保护语料文本（与 before 一一对应）。
-    :param reference_texts: 参考语料（公共混合语料），用于训练 bigram 语言模型。
+    :param reference_texts: 原始受保护语料，用于训练 bigram 语言模型。
     :returns: 含困惑度、重复率、长度等指标的 dict（可直接写入 manifest）。
 
     教学提示：困惑度、重复率的上升幅度，与嵌入方法的「载体」直接相关——

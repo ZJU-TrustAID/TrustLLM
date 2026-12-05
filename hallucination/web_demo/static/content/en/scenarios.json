@@ -142,6 +142,31 @@
    "tone": "good"
   }
  },
+ "detection_factscore": {
+  "_comment": "FActScore-only inputs: the longer answer to verify and the atomic facts it breaks into (one piece of information each). Other detection methods keep using the answer in detection",
+  "hallucinated": {
+   "response": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters.",
+   "claims": [
+    "Blue whales are the largest animals on Earth.",
+    "Blue whales mainly feed on seaweed.",
+    "Blue whales live in tropical waters."
+   ],
+   "reference_answer": [
+    "Blue whales are the largest animals on Earth, they mainly feed on krill, and they live in polar and temperate waters."
+   ]
+  },
+  "faithful": {
+   "response": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
+   "claims": [
+    "Sea anemones are not plants.",
+    "Sea anemones are cnidarians.",
+    "Sea anemones mostly stay attached to rocks in the ocean."
+   ],
+   "reference_answer": [
+    "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean."
+   ]
+  }
+ },
  "detection_scripted": {
   "hallucinated": {
    "draft": "Blue whales mainly feed on seaweed and live in freshwater lakes.",

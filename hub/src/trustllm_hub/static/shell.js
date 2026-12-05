@@ -1,20 +1,90 @@
-/* shell.js — 全页共用骨架：左侧章节目录 + 顶栏（模型/环境摘要与弹出面板） */
+/* shell.js — 全页共用骨架：左侧章节目录 + 顶栏（语言切换 / 反馈 / 版本角标）
+   同时负责页内路由：总览（/）与各章节工作台（/?toolkit=x）都是同一文档里的视图，
+   切换用 history.pushState + 显隐完成，绝不整页跳转——否则各章常驻 iframe 会被销毁。 */
 "use strict";
+
+const FEEDBACK_URL = "https://trustllm.trustaid.net/feedback/";
+// 英文版反馈页带 ?lang=en；中文版沿用无参数地址
+const feedbackUrl = () => (lang() === "en" ? FEEDBACK_URL + "?lang=en" : FEEDBACK_URL);
 
 const Shell = {
   chapters: [],
+  ready: null,          // init() 的 promise（可重复调用，只初始化一次）
+  itemEls: {},          // toolkit -> 侧栏项（切 active 用，避免重建侧栏）
+  onShow: null,         // 视图切换回调（章节工作台在此挂接：toolkit 为 null = 总览）
+  infoReady: null,      // /api/hub-info 的 promise（可重复调用，只请求一次）
 
-  async init(activeToolkit) {
+  init() {
+    if (!this.ready) this.ready = this._init();
+    return this.ready;
+  },
+
+  /* hub 基础信息（只请求一次）：环境表单的提示文案（models 目录）与版本角标共用。
+     角标初始化仍由 _init 在侧栏渲染后触发——initVersionBadge 找不到角标节点会直接返回 */
+  hubInfo() {
+    if (!this.infoReady) this.infoReady = HUB.get("/api/hub-info");
+    return this.infoReady;
+  },
+
+  async _init() {
     try {
       this.chapters = await HUB.get("/api/chapters");
     } catch (err) {
       this.chapters = [];
     }
-    this.renderSidebar(activeToolkit);
-    this.renderTopbar(activeToolkit);
-    HUB.get("/api/hub-info").then((info) => {
+    this.renderSidebar();
+    this.renderTopbar();
+    this.hubInfo().then((info) => {
       this.initVersionBadge(info);
     }).catch(() => {});
+    window.addEventListener("popstate", (event) => {
+      this.show(event.state && "trustllm" in event.state ? event.state.toolkit : qs("toolkit"));
+    });
+    this.show(qs("toolkit"));
+  },
+
+  /* ---- 页内路由 ---- */
+  toolkitFromUrl() { return qs("toolkit"); },
+
+  urlFor(toolkit) {
+    return toolkit ? `${location.pathname}?toolkit=${encodeURIComponent(toolkit)}` : location.pathname;
+  },
+
+  navigate(toolkit, { replace = false } = {}) {
+    const url = this.urlFor(toolkit);
+    const state = { trustllm: true, toolkit: toolkit || null };
+    if (replace) history.replaceState(state, "", url);
+    else history.pushState(state, "", url);
+    this.show(toolkit || null);
+  },
+
+  show(toolkit) {
+    if (toolkit && !this.chapters.some((item) => item.toolkit === toolkit && item.enabled)) toolkit = null;
+    this.current = toolkit || null;
+    const overview = document.getElementById("view-overview");
+    const chapterView = document.getElementById("view-chapter");
+    if (overview) overview.hidden = !!toolkit;
+    if (chapterView) chapterView.hidden = !toolkit;
+    for (const [key, node] of Object.entries(this.itemEls)) {
+      node.classList.toggle("active", key === (toolkit || "__home"));
+    }
+    if (toolkit) {
+      const chapter = this.chapters.find((item) => item.toolkit === toolkit);
+      document.title = chapter ? `${chapterTitle(chapter)} · ${t("brand.name")}` : t("page.title.chapter");
+    } else {
+      document.title = t("page.title.index");
+    }
+    if (this.onShow) this.onShow(toolkit || null);
+  },
+
+  /* 侧栏章节项的第二行状态文案（工作台启动/停止服务后调用） */
+  setChapterState(toolkit, text) {
+    const node = this.itemEls[toolkit];
+    const row = node && node.querySelector(".row2");
+    if (row && this.chapters.length) {
+      const chapter = this.chapters.find((item) => item.toolkit === toolkit);
+      if (chapter) row.textContent = `${chapter.name || chapter.toolkit} · ${text}`;
+    }
   },
 
   // 匿名安装 ID：cookie 在同一主机的不同端口间共享，localStorage 仅作回退。
@@ -180,48 +250,55 @@ const Shell = {
     }
   },
 
-  renderSidebar(activeToolkit) {
+  /* 侧栏只渲染一次；active 状态由 show() 切换 class。链接保留真实 href（可中键/无 JS 时整页打开），
+     正常点击走页内路由 */
+  renderSidebar() {
     const box = document.getElementById("shell-sidebar");
     if (!box) return;
     box.innerHTML = "";
-    box.append(
-      el("a", { class: "side-item" + (activeToolkit === null ? " active" : ""), href: "index.html" },
-        el("div", { class: "row1" }, el("span", { class: "num" }, t("sidebar.home.num")), el("span", { class: "title" }, t("sidebar.home"))),
-        lang() === "en" ? el("div", { class: "row2" }, "overview") : "",
-      ),
-      el("div", { class: "side-label" }, t("sidebar.chapters")),
-    );
+    this.itemEls = {};
+    const inPage = (toolkit) => (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      this.navigate(toolkit);
+    };
+    // 章节列表单独放在可滚动容器里，底部的版本角标固定不被挤走
+    const list = el("div", { class: "side-list" });
+    const home = el("a", { class: "side-item", href: this.urlFor(null), onclick: inPage(null), "data-home": "" },
+      el("div", { class: "row1" }, el("span", { class: "num" }, t("sidebar.home.num")), el("span", { class: "title" }, t("sidebar.home"))));
+    this.itemEls.__home = home;
+    list.append(home, el("div", { class: "side-label" }, t("sidebar.chapters")));
+    // 英文版章节项改为两行：第一行 "Chapter x"，第二行标题（不够再换行）；中文版保持并排
+    const stacked = lang() === "en";
     for (const chapter of this.chapters) {
       const locked = !chapter.enabled;
       const item = el("a", {
-        class: "side-item" + (chapter.toolkit === activeToolkit ? " active" : "") + (locked ? " locked" : ""),
-        href: locked ? "javascript:void(0)" : `chapter.html?toolkit=${chapter.toolkit}`,
+        class: "side-item" + (stacked ? " stacked" : "") + (locked ? " locked" : ""),
+        href: locked ? "javascript:void(0)" : this.urlFor(chapter.toolkit),
+        "data-toolkit": chapter.toolkit,
       });
+      if (!locked) item.addEventListener("click", inPage(chapter.toolkit));
+      this.itemEls[chapter.toolkit] = item;
       const server = chapter.frontend || {};
       const stateText = locked ? t("sidebar.locked") : (server.state === "ready" ? t("sidebar.ready") : t("sidebar.stopped"));
       item.append(
         el("div", { class: "row1" },
           el("span", { class: "num" }, tf("sidebar.chapterNum", { chapter: chapter.chapter })),
           el("span", { class: "title" }, chapterTitle(chapter))),
-        el("div", { class: "row2" }, `${chapter.toolkit} · ${stateText}`),
+        // 第二行的工具包名：清单给了 name 就显示 name（产品名，如 unmirage），否则显示 toolkit 标识
+        el("div", { class: "row2" }, `${chapter.name || chapter.toolkit} · ${stateText}`),
       );
-      box.append(item);
+      list.append(item);
     }
+    box.append(list);
+    /* 左下角：hub 版本角标（更新检查/入口）。节点从顶栏挪过来而不是重建，保证 initVersionBadge 绑定的事件不丢 */
     const foot = el("div", { class: "side-foot" });
-    foot.append(el("a", { class: "muted", href: "run.html" }, t("sidebar.history")));
+    const badge = document.getElementById("shell-hub-info") || el("span", { class: "hub-info", id: "shell-hub-info" });
+    foot.append(badge);
     box.append(foot);
   },
 
-  renderTopbar(activeToolkit) {
-    const summary = document.getElementById("shell-env-summary");
-    if (summary) {
-      const entry = CommonStore.entry(common);
-      const labels = { local_path: t("summary.local"), hf: "HF", api: "API" };
-      const modelText = entry.source === "local_path" ? (entry.path || t("summary.unset")).split("/").pop()
-        : entry.source === "hf" ? entry.repo : (entry.api ? entry.api.model : "");
-      summary.textContent = `${t("summary.prefix")}: ${labels[entry.source]} · ${modelText} · ${common.device} · seed=${common.seed}`;
-      summary.addEventListener("click", () => this.toggleEnvPanel());
-    }
+  renderTopbar() {
     /* 右上角中英文切换：中文 | EN 双标签，当前语言带下划线；点击后保存语言并整页刷新 */
     if (!document.getElementById("lang-toggle")) {
       const current = lang();
@@ -231,34 +308,44 @@ const Shell = {
       }, next === "zh" ? "中文" : "EN");
       const btn = el("button", { class: "lang-toggle", id: "lang-toggle" },
         pick("zh"), el("span", { class: "lang-sep" }, "|"), pick("en"));
-      const info = document.getElementById("shell-hub-info");
-      if (info && info.parentNode) info.parentNode.insertBefore(btn, info.nextSibling);
+      // 反馈按钮：新标签页打开教材站的「交流与反馈」页面（不离开 hub，各章常驻 iframe 不受影响）
+      const feedback = el("a", { class: "feedback-btn", id: "feedback-btn", href: feedbackUrl(), target: "_blank", rel: "noopener noreferrer", title: t("topbar.feedback.title") },
+        // 对话气泡图标：圆角方框 + 左下角斜切的小尾巴，用 SVG 画保证线条干净
+        el("span", { class: "feedback-icon", "aria-hidden": "true", html:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' +
+          '<path d="M7 4h12q2 0 2 2v9q0 2-2 2h-9l-5 4V6q0-2 2-2z"/></svg>' }),
+        el("span", null, t("topbar.feedback")));
+      const bar = document.querySelector(".topbar");
+      if (bar) bar.append(feedback, btn);
     }
-  },
-
-  toggleEnvPanel() {
-    const existing = document.getElementById("env-pop-wrap");
-    if (existing) { existing.remove(); return; }
-    const wrap = el("div", { id: "env-pop-wrap" });
-    const mask = el("div", { class: "env-mask" });
-    mask.addEventListener("click", () => wrap.remove());
-    const pop = el("div", { class: "env-pop" });
-    pop.append(el("div", { class: "eyebrow" }, t("envpop.eyebrow")),
-      el("h2", { style: "margin:0 0 12px;font-family:var(--serif)" }, t("envpop.title")),
-      el("p", { class: "muted", style: "margin:0 0 14px" }, t("envpop.desc")));
-    const formBox = el("div");
-    pop.append(formBox);
-    renderEnvForm(formBox, () => { /* 保存后刷新摘要 */ this.renderTopbar(null); });
-    wrap.append(mask, pop);
-    document.body.append(wrap);
   },
 };
 
 /* 完整的模型/环境表单（总览页内嵌、顶栏弹出共用） */
 let envValidators = [];
+
+/* hf 仓库 ID → models/ 下是否已有完整快照（/api/models/resolve 只查目录、不下载）。
+   有则提示换成本地路径：各章启动与一键运行拿到的就是这份本地副本，不再下载。 */
+let snapshotHintTimer = null;
+let snapshotHintSeq = 0;
+function trackSnapshotHint(repo, update) {
+  if (snapshotHintTimer) clearTimeout(snapshotHintTimer);
+  snapshotHintTimer = setTimeout(() => {
+    snapshotHintTimer = null;
+    const value = String(repo || "").trim();
+    if (!/^[^\s/]+\/[^\s/]+$/.test(value)) { update(null); return; }
+    const seq = ++snapshotHintSeq; // 只采纳最近一次查询的结果
+    const apply = (path) => { if (seq === snapshotHintSeq) update(path); };
+    HUB.get(`/api/models/resolve?repo=${encodeURIComponent(value)}`)
+      .then((status) => apply(status && status.local ? status.path : null))
+      .catch(() => apply(null));
+  }, 250);
+}
+
 function renderEnvForm(container, onChange) {
   container.innerHTML = "";
   envValidators = [];
+  let trackSnapshot = () => {};
   const radio = el("div", { class: "radio-group" });
   const labels = { local_path: t("env.source.local"), hf: t("env.source.hf"), api: t("env.source.api") };
   for (const source of CommonStore.SOURCES) {
@@ -272,14 +359,38 @@ function renderEnvForm(container, onChange) {
     radio.append(el("label", null, input, labels[source]));
   }
   container.append(radio);
+  if (common.model.source !== "api") {
+    /* 提示：首次没有本地模型 → 选 HuggingFace 仓库，首次运行时下载到各章共享的 models/ 目录；之后在本地路径下拉框直接选。
+       目录不写死，取 /api/hub-info 的 models_root（hub.config.json 的 model_dirs[0]）；旧版后端没有该字段时按 root/models 显示。
+       hf 且该仓库在 models/ 下已有完整快照时，提示改成本地路径（见 trackSnapshotHint）。 */
+    const hint = el("p", { class: "muted env-hint" });
+    container.append(hint);
+    let modelsDir = null;   // hub-info 返回的 models_root
+    let snapshot = null;    // 已有本地快照的路径
+    const renderHint = () => {
+      if (snapshot) hint.textContent = tf("env.hint.local", { path: snapshot });
+      else if (modelsDir) hint.textContent = tf("env.hint.models", { dir: modelsDir });
+    };
+    Shell.hubInfo().then((info) => {
+      modelsDir = (info && (info.models_root || (info.root && `${info.root}/models`))) || "models";
+      renderHint();
+    }).catch(() => {});
+    if (common.model.source === "hf") {
+      trackSnapshot = () => trackSnapshotHint(common.model.repo, (path) => { snapshot = path; renderHint(); });
+      trackSnapshot();
+    }
+  }
 
   const fields = el("div", { class: "row" });
   if (common.model.source === "local_path") {
     const pathInput = el("input", {
       type: "text", id: "env-model-path", value: common.model.path,
-      placeholder: "/data2/models/Qwen2.5-7B-Instruct",
+      placeholder: "models/<org>/<name>",
       oninput: (e) => { common.model.path = e.target.value; CommonStore.save(common); if (onChange) onChange(); },
     });
+    Shell.hubInfo().then((info) => {
+      if (info && info.models_root) pathInput.placeholder = `${info.models_root}/Qwen/Qwen2.5-7B-Instruct`;
+    }).catch(() => {});
     fields.append(el("label", { class: "field", style: "flex:3" },
       el("span", null, t("env.path.label")),
       pathInput));
@@ -291,7 +402,7 @@ function renderEnvForm(container, onChange) {
       el("span", null, t("env.repo.label")),
       el("input", {
         type: "text", value: common.model.repo, placeholder: "Qwen/Qwen2.5-7B-Instruct",
-        oninput: (e) => { common.model.repo = e.target.value; CommonStore.save(common); if (onChange) onChange(); },
+        oninput: (e) => { common.model.repo = e.target.value; CommonStore.save(common); if (onChange) onChange(); trackSnapshot(); },
       })));
     container.append(fields);
   } else {

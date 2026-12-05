@@ -70,13 +70,6 @@ a:hover { text-decoration: underline; }
 .brand .lab-link:hover,
 .brand .lab-link:focus-visible { color: var(--ink-soft); }
 .topbar .spacer { flex: 1; }
-.env-summary {
-  font-family: var(--mono); font-size: 12px; color: #333630;
-  max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  cursor: pointer; padding: 6px 16px; border: 1px solid #b3b2a6; border-radius: 10px; background: transparent;
-  transition: background .18s ease, border-color .18s ease, color .18s ease;
-}
-.env-summary:hover { background: rgba(51, 54, 48, 0.06); border-color: #333630; }
 .topbar .chip.dark { background: transparent; color: #333630; border: 1px solid #b3b2a6; border-radius: 10px; }
 /* 版本角标：扁平描边按钮（同底色 + 描边，圆角矩形），hover 以填充示意可点 */
 .hub-info {
@@ -95,6 +88,17 @@ a:hover { text-decoration: underline; }
   background: rgba(217, 189, 122, 0.18);
   animation: hub-info-pulse 1.6s ease-in-out infinite;
 }
+/* 反馈按钮：与语言切换同一套描边胶囊，前面带一个对话框图标 */
+.feedback-btn {
+  border: 1px solid #b3b2a6; background: transparent; color: var(--ink);
+  border-radius: 10px; padding: 5px 14px; font-size: 12.5px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; text-decoration: none; line-height: 1.3;
+  transition: background .18s ease, border-color .18s ease;
+}
+.feedback-btn:hover { background: rgba(51, 54, 48, 0.06); border-color: #333630; }
+.feedback-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.feedback-icon { width: 16px; height: 16px; display: inline-flex; color: var(--ink); }
+.feedback-icon svg { width: 100%; height: 100%; display: block; }
 .lang-toggle {
   border: 1px solid #b3b2a6; background: transparent;
   border-radius: 10px; padding: 5px 12px; font-size: 12px; cursor: pointer;
@@ -114,9 +118,10 @@ a:hover { text-decoration: underline; }
 .sidebar {
   width: var(--sidebar-w); flex-shrink: 0; background: var(--panel);
   border-right: 1px solid var(--border);
-  display: flex; flex-direction: column; overflow-y: auto;
+  display: flex; flex-direction: column; overflow: hidden;
   padding-top: 14px;
 }
+.side-list { flex: 1; min-height: 0; overflow-y: auto; }
 .side-label {
   font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.6px; text-transform: uppercase;
   color: var(--dim); padding: 14px 16px 6px;
@@ -133,7 +138,31 @@ a:hover { text-decoration: underline; }
 .side-item.locked .num { color: var(--dim); }
 .side-item .title { font-size: 13.5px; font-weight: 600; }
 .side-item .row2 { font-family: var(--mono); font-size: 10.5px; color: var(--dim); margin-top: 1px; }
-.side-foot { margin-top: auto; padding: 12px 16px; border-top: 1px dashed var(--border); }
+/* 英文版：Chapter x 单独一行，标题另起一行 */
+.side-item.stacked .row1 { display: block; }
+.side-item.stacked .title { display: block; margin-top: 3px; line-height: 1.35; }
+/* 侧栏底部的版本条：通栏长条、左侧青绿竖线 + 浅绿渐变底，左侧「HUB」标签 + 等宽版本号 */
+.side-foot { flex-shrink: 0; padding: 10px 12px 14px; }
+.side-foot .hub-info {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+  width: 100%; text-align: left; font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px;
+  color: var(--ink-soft);
+  padding: 8px 12px 8px 10px; border-radius: 8px;
+  border: 1px solid transparent; border-left: 3px solid var(--accent);
+  background: linear-gradient(90deg, var(--accent-weak) 0%, rgba(226, 242, 234, 0.35) 100%);
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+.side-foot .hub-info::before {
+  content: "HUB"; font-size: 10px; font-weight: 700; letter-spacing: 1.6px;
+  color: var(--accent-ink);
+}
+.side-foot .hub-info:hover { color: var(--ink); border-color: transparent; border-left-color: var(--accent-ink); background: linear-gradient(90deg, #d4ecdf 0%, rgba(226, 242, 234, 0.6) 100%); }
+.side-foot .hub-info:active { background: linear-gradient(90deg, #c6e5d6 0%, rgba(226, 242, 234, 0.8) 100%); }
+.side-foot .hub-info.update {
+  color: #8a6a1f; border-color: transparent; border-left-color: #b99b4e;
+  background: linear-gradient(90deg, var(--warn-weak) 0%, rgba(253, 240, 221, 0.4) 100%);
+}
+.side-foot .hub-info.update::before { color: #8a6a1f; }
 
 .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .page-scroll { flex: 1; overflow-y: auto; padding: 22px 26px 50px; }
@@ -204,6 +233,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .row > * { flex: 1; min-width: 140px; }
 .radio-group { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
 .radio-group label { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; cursor: pointer; }
+.env-hint { margin: -4px 0 12px; line-height: 1.5; }
 
 .chip {
   display: inline-block; padding: 1px 9px; border-radius: 20px;
@@ -257,9 +287,15 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .chapter-toolbar .c-title { font-family: var(--serif); font-size: 16px; font-weight: 700; }
 .chapter-toolbar .c-sub { font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: 1px; }
 .chapter-toolbar .spacer { flex: 1; }
+/* 启动 / 停止 / 重置三个按钮等宽 */
+.chapter-toolbar > .btn.small { min-width: 68px; justify-content: center; text-align: center; }
 .chapter-body { flex: 1; display: flex; min-height: 0; }
 .embed-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .embed-wrap { flex: 1; min-width: 0; padding: 14px; display: flex; }
+/* 常驻外壳：总览/章节是同一文档的两个视图；每个章节一个固定 slot，切换只显隐（iframe 不销毁） */
+.view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.view[hidden] { display: none; }
+.embed-slot[hidden] { display: none; }
 
 /* 章节内嵌区：模型与运行环境配置已内置于各章前端（ENV_CARD.md），本页无参数卡片 */
 .embed-frame {
@@ -281,15 +317,6 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .config-panel.open { width: 340px; }
 .config-panel .panel-scroll { width: 340px; overflow-y: auto; padding: 16px 16px 30px; }
 .config-panel .panel-title { font-family: var(--mono); font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; }
-
-/* ============ 环境面板（顶栏弹出） ============ */
-.env-mask { position: fixed; inset: 0; background: rgba(29, 42, 36, 0.35); z-index: 60; }
-.env-pop {
-  position: fixed; top: var(--topbar-h); right: 14px; z-index: 61;
-  width: min(680px, calc(100vw - 28px)); background: var(--panel);
-  border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 50px rgba(29,42,36,0.25);
-  padding: 18px 20px; max-height: calc(100vh - var(--topbar-h) - 30px); overflow-y: auto;
-}
 
 /* ============ 运行页 ============ */
 .state-line { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -339,8 +366,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 @keyframes fadein { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 /* MarkSec pilot: overlay-only advanced configuration; no duplicate chapter form. */
-.chapter-marksec .embed-wrap { padding:0; }
-.chapter-marksec .embed-frame { border:0;border-radius:0;box-shadow:none;background:transparent; }
+/* MarkSec inherits the shared .embed-wrap spacing and rounded .embed-frame surface. */
 .chapter-marksec .config-panel { position:fixed;top:112px;right:16px;bottom:16px;z-index:56;width:min(380px,calc(100vw - 32px));border:1px solid var(--border);border-radius:10px;box-shadow:0 16px 40px rgb(29 42 36 / .16);visibility:hidden;opacity:0;pointer-events:none;transform:translateX(calc(100% + 24px));transition:transform .18s ease,opacity .18s ease,visibility .18s; }
 .chapter-marksec .config-panel.open { width:min(380px,calc(100vw - 32px));visibility:visible;opacity:1;pointer-events:auto;transform:translateX(0); }
 .chapter-marksec .config-panel .panel-scroll { width:auto;padding:16px; }
@@ -353,5 +379,4 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .chapter-marksec #params summary { cursor:pointer;font-size:12px; }
 @media (prefers-reduced-motion:reduce) { .chapter-marksec .config-panel { transition:none; } }
 /* The global environment badge is unrelated to the chapter's explicit snapshot. */
-.chapter-marksec #shell-env-summary { display:none; }
 .chapter-marksec [hidden] { display:none !important; }

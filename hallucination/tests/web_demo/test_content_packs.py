@@ -41,7 +41,9 @@ NUMERIC_FIELDS = {
     "layers", "heads", "base_range", "selected", "multiplier",
 }
 
-# 改造前在用的回放文件（教材站脚本生成）里中文检测方法的风险值，重构后必须原样保留
+# 改造前在用的回放文件（教材站脚本生成）里中文检测方法的风险值，重构后必须原样保留。
+# 例外：FActScore 的幻觉场景改为核验一条能拆成 3 条原子事实的长回答（1 条支持、2 条矛盾），
+# 风险随之由 1.0 变为 1 − 1/3；教材例题里的 1/3 ≈ 33.3% 即此。
 ZH_DETECTION_RISKS = {
     "mtp|hallucinated": 0.96, "mtp|faithful": 0.2442,
     "lntp|hallucinated": 0.6209, "lntp|faithful": 0.1029,
@@ -54,7 +56,7 @@ ZH_DETECTION_RISKS = {
     "selfcheck_ngram|hallucinated": 0.9321, "selfcheck_ngram|faithful": 0.0029,
     "selfcheck_nli|hallucinated": 0.7175, "selfcheck_nli|faithful": 0.015,
     "selfcheck_bertscore|hallucinated": 0.9437, "selfcheck_bertscore|faithful": 0.0595,
-    "factscore|hallucinated": 1.0, "factscore|faithful": 0.0,
+    "factscore|hallucinated": 0.6667, "factscore|faithful": 0.0,
     "p_true|hallucinated": 0.8, "p_true|faithful": 0.1,
     "cove_detector|hallucinated": 1.0, "cove_detector|faithful": 0.0,
 }
@@ -157,9 +159,12 @@ def test_reference_targets_are_the_same() -> None:
 
 
 def test_every_visible_method_links_to_a_textbook_section() -> None:
-    """目录里的每个方法都有教材出处；CAA 只在库与 hub 参数里存在，页面上不展示，所以没有链接。"""
+    """目录里的每个方法都有教材出处；CAA 只在库与 hub 参数里存在，页面上不展示，所以没有链接。
+
+    只在实时模型模式露出、没有预计算演示数据因而不进教程目录的方法（LLM 评审）同样要有出处。"""
     methods = catalog.methods(catalog.load("zh"))
-    assert set(_pack("zh", "references")["methods"]) == set(methods) - {"caa"}
+    live_only = {"llm_judge"}
+    assert set(_pack("zh", "references")["methods"]) == (set(methods) - {"caa"}) | live_only
 
 
 # -- 英文内容里不能有中文 ------------------------------------------------------------
@@ -190,6 +195,44 @@ def test_chinese_replay_keeps_teaching_numbers() -> None:
     results = _pack("zh", "demo")["results"]
     for key, risk in ZH_DETECTION_RISKS.items():
         assert round(results[key]["risk"], 4) == risk, key
+
+
+@pytest.mark.parametrize("language", PACKS)
+def test_factscore_replay_splits_a_long_answer(language: str) -> None:
+    """FActScore 核验的是一条能拆成多条原子事实的长回答：拆解 → 检索 → 核验 → 汇总，四块齐全。
+
+    幻觉场景沿用教材例题（体型 / 食性 / 栖息地）：1 条支持、2 条矛盾，得分 1/3；
+    忠实场景 3 条全部支持。对话里重放的回答（themes 的 method_responses）与结果卡一致。"""
+    results = _pack(language, "demo")["results"]
+    scenarios = _pack(language, "scenarios")["detection_factscore"]
+
+    bad, good = results["factscore|hallucinated"], results["factscore|faithful"]
+    assert [block["type"] for block in bad["viz"]] == ["fact-split", "retrieval-list", "claim-table", "formula"]
+    split, retrieval, verify, summary = bad["viz"]
+    assert split["source"] == scenarios["hallucinated"]["response"] == bad["compare"]["cards"][0]["text"]
+    assert split["facts"] == scenarios["hallucinated"]["claims"]
+    assert [row["label"] for row in verify["rows"]] == ["supported", "contradicted", "contradicted"]
+    assert [row["label"] for row in good["viz"][2]["rows"]] == ["supported"] * 3
+    # 每条原子事实都以自己为查询检索到按相似度降序的证据；定案证据出自这份检索结果
+    for item, row in zip(retrieval["items"], verify["rows"], strict=True):
+        scores = [candidate["similarity"] for candidate in item["candidates"]]
+        assert scores == sorted(scores, reverse=True) and scores
+        assert row["evidence_title"] in {candidate["title"] for candidate in item["candidates"]}
+        assert row["compared"] == len(item["candidates"])
+    # 判定所用的 NLI 概率来自同一条证据，三者相加为 1
+    for row in verify["rows"]:
+        assert round(row["entailment"] + row["contradiction"] + row["neutral"], 3) == 1.0
+    assert summary["unnumbered"] is True
+    assert [float(value) for value in (bad["risk"], good["risk"])] == [round(2 / 3, 4), 0.0]
+    assert f"1 − 1/3" in bad["compare"]["cards"][0]["formula"]
+
+    themes = {theme["id"]: theme for theme in _pack(language, "demo")["themes"]}
+    for scenario_id, data in scenarios.items():
+        if scenario_id.startswith("_"):
+            continue  # 说明性注释
+        assert themes[scenario_id]["method_responses"] == {"factscore": data["response"]}
+        # 其他方法仍核验场景自带的回答，不受这条长回答影响
+        assert data["response"] != themes[scenario_id]["response"]
 
 
 @pytest.mark.parametrize("language", PACKS)

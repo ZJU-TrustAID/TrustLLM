@@ -88,7 +88,7 @@ class ToolkitEngine:
             'watermarks': ['KGW', 'Unigram', 'SynthID', 'UW'],
             'attacks': ['none', 'LLMP', 'SIRA', 'SA'],
             'attack_compatibility': {'SA': ['KGW', 'Unigram']},
-            'max_new_tokens': 256,
+            'max_new_tokens': 512,
             'description': 'Real generation, MarkSec LLMP rewriting, and watermark detection.',
         }
 

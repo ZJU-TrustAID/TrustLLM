@@ -8,6 +8,7 @@ in lightweight environments.
 from __future__ import annotations
 
 from dataclasses import fields, replace
+from .lang import tr
 from pathlib import Path
 from typing import Any
 
@@ -55,21 +56,19 @@ class TRLRunner:
                 raise ValueError(f"Resolved dataset definition is missing for {stage.dataset!r}")
             dataset_source = dataset_definition.get("source", {})
             print(
-                f"\n[阶段 {index}/{len(spec.stages)} · {stage.stage_id}] "
-                f"准备 {stage.method} 训练；数据集 {dataset_source.get('id') or dataset_source.get('path')} "
-                f"（split={dataset_source.get('split', 'train')}）",
+                tr("msg.stage.preparing.training.dataset.split", p0=index, p1=len(spec.stages), p2=stage.stage_id, p3=stage.method, p4=dataset_source.get('id') or dataset_source.get('path'), p5=dataset_source.get('split', 'train')),
                 flush=True,
             )
-            print("[数据] 开始加载", flush=True)
+            print(tr("msg.data.loading"), flush=True)
             dataset = load_dataset_from_definition(dataset_definition, load_dataset)
             try:
-                dataset_size = f"{len(dataset):,} 条"
+                dataset_size = tr("msg.rows", p0=len(dataset))
             except (TypeError, AttributeError):
-                dataset_size = "条数未知（流式数据集）"
-            print(f"[数据] 加载完成：{dataset_size}", flush=True)
+                dataset_size = tr("msg.unknown.size.streaming.dataset")
+            print(tr("msg.data.loaded", p0=dataset_size), flush=True)
             output_dir = self._output_dir(spec, stage)
             output_dir.mkdir(parents=True, exist_ok=True)
-            print(f"[输出] 阶段产物目录：{output_dir}", flush=True)
+            print(tr("msg.output.stage.artifacts", p0=output_dir), flush=True)
             training, peft_config, adapter_disabled, merge_lora = prepare_training_options(stage.training, stage.method)
 
             if stage.method == "sft":
@@ -114,12 +113,12 @@ class TRLRunner:
         model_cls, tokenizer_cls, config_cls, trainer_cls, peft_config, merge_lora,
     ):
         model_ref = self._input_model(spec, stage, {})
-        print(f"[分词器] 加载：{_model_name(model_ref)}", flush=True)
+        print(tr("msg.tokenizer.loading", p0=_model_name(model_ref)), flush=True)
         tokenizer = load_tokenizer(tokenizer_cls, model_ref)
-        print("[数据] 整理指令数据", flush=True)
+        print(tr("msg.data.preparing.instruction.data"), flush=True)
         dataset = prepare_sft_dataset(dataset, stage, tokenizer)
         args = make_training_args(config_cls, training, output_dir)
-        print(f"[模型] 加载：{_model_name(model_ref)}（dtype=BF16，device_map=auto）", flush=True)
+        print(tr("msg.model.loading.dtype.bf16.device.map.auto", p0=_model_name(model_ref)), flush=True)
         model = load_causal_model(model_cls, model_ref)
         trainer = trainer_cls(
             model=model,
@@ -128,11 +127,11 @@ class TRLRunner:
             processing_class=tokenizer,
             peft_config=peft_config,
         )
-        print("[训练] 开始；下方进度条显示训练步数", flush=True)
+        print(tr("msg.training.starting.the.progress.bar.below.shows.training.steps"), flush=True)
         trainer.train()
-        print(f"[保存] 写入模型：{output_dir}", flush=True)
+        print(tr("msg.save.writing.model", p0=output_dir), flush=True)
         save_trained_model(trainer, tokenizer, output_dir, merge_lora=merge_lora)
-        print(f"[完成] 模型已保存到：{output_dir}", flush=True)
+        print(tr("msg.done.model.saved.to", p0=output_dir), flush=True)
         return {"method": stage.method, "model_path": str(output_dir)}
 
     def _run_dpo(
@@ -143,16 +142,16 @@ class TRLRunner:
         reference_ref = self._configured_model(spec, "reference")
         if adapter_disabled and peft_config is None:
             raise ValueError("training.adapter_disabled requires a training.lora configuration")
-        print(f"[分词器] 加载：{_model_name(model_ref)}", flush=True)
+        print(tr("msg.tokenizer.loading", p0=_model_name(model_ref)), flush=True)
         tokenizer = load_tokenizer(tokenizer_cls, model_ref)
-        print("[数据] 整理偏好数据", flush=True)
+        print(tr("msg.data.preparing.preference.data"), flush=True)
         dataset = prepare_preference_dataset(dataset, stage)
         args = make_training_args(config_cls, training, output_dir)
-        print(f"[模型] 加载策略模型：{_model_name(model_ref)}（dtype=BF16，device_map=auto）", flush=True)
+        print(tr("msg.model.loading.policy.model.dtype.bf16.device.map.auto", p0=_model_name(model_ref)), flush=True)
         model = load_causal_model(model_cls, model_ref)
         reference_model = None
         if not adapter_disabled and reference_ref:
-            print(f"[模型] 加载参考模型：{_model_name(reference_ref)}（dtype=BF16，device_map=auto）", flush=True)
+            print(tr("msg.model.loading.reference.model.dtype.bf16.device.map.auto", p0=_model_name(reference_ref)), flush=True)
             reference_model = load_causal_model(model_cls, reference_ref)
         trainer = trainer_cls(
             model=model,
@@ -162,11 +161,11 @@ class TRLRunner:
             processing_class=tokenizer,
             peft_config=peft_config,
         )
-        print("[训练] 开始；下方进度条显示训练步数", flush=True)
+        print(tr("msg.training.starting.the.progress.bar.below.shows.training.steps"), flush=True)
         trainer.train()
-        print(f"[保存] 写入模型：{output_dir}", flush=True)
+        print(tr("msg.save.writing.model", p0=output_dir), flush=True)
         save_trained_model(trainer, tokenizer, output_dir, merge_lora=merge_lora)
-        print(f"[完成] 模型已保存到：{output_dir}", flush=True)
+        print(tr("msg.done.model.saved.to", p0=output_dir), flush=True)
         return {"method": stage.method, "model_path": str(output_dir)}
 
     def _run_reward_model(
@@ -174,12 +173,12 @@ class TRLRunner:
         model_cls, tokenizer_cls, config_cls, trainer_cls, peft_config, merge_lora,
     ):
         model_ref = self._input_model(spec, stage, artifacts)
-        print(f"[分词器] 加载：{_model_name(model_ref)}", flush=True)
+        print(tr("msg.tokenizer.loading", p0=_model_name(model_ref)), flush=True)
         tokenizer = load_tokenizer(tokenizer_cls, model_ref)
-        print("[数据] 整理偏好数据用于 Reward Model", flush=True)
+        print(tr("msg.data.preparing.preference.data.for.reward.model"), flush=True)
         dataset = prepare_preference_dataset(dataset, stage, tokenizer=tokenizer)
         args = make_training_args(config_cls, training, output_dir)
-        print(f"[模型] 加载奖励模型：{_model_name(model_ref)}（dtype=BF16，device_map=auto）", flush=True)
+        print(tr("msg.model.loading.reward.model.dtype.bf16.device.map.auto", p0=_model_name(model_ref)), flush=True)
         model = load_reward_model(model_cls, model_ref)
         trainer = trainer_cls(
             model=model,
@@ -188,11 +187,11 @@ class TRLRunner:
             processing_class=tokenizer,
             peft_config=peft_config,
         )
-        print("[训练] 开始；下方进度条显示训练步数", flush=True)
+        print(tr("msg.training.starting.the.progress.bar.below.shows.training.steps"), flush=True)
         trainer.train()
-        print(f"[保存] 写入模型：{output_dir}", flush=True)
+        print(tr("msg.save.writing.model", p0=output_dir), flush=True)
         save_trained_model(trainer, tokenizer, output_dir, merge_lora=merge_lora)
-        print(f"[完成] 模型已保存到：{output_dir}", flush=True)
+        print(tr("msg.done.model.saved.to", p0=output_dir), flush=True)
         return {"method": stage.method, "model_path": str(output_dir)}
 
     def _run_ppo(
@@ -208,20 +207,20 @@ class TRLRunner:
         if reward_ref is None:
             raise ValueError("PPO requires input.reward_model to reference a reward_model stage")
 
-        print(f"[分词器] 加载：{_model_name(model_ref)}", flush=True)
+        print(tr("msg.tokenizer.loading", p0=_model_name(model_ref)), flush=True)
         tokenizer = load_tokenizer(tokenizer_cls, model_ref)
-        print("[数据] 整理 PPO 提示数据", flush=True)
+        print(tr("msg.data.preparing.ppo.prompts"), flush=True)
         dataset = prepare_prompt_dataset(dataset, stage, tokenizer)
         args = make_training_args(config_cls, training, output_dir)
-        print(f"[模型] 加载策略模型：{_model_name(model_ref)}（dtype=BF16，device_map=auto）", flush=True)
+        print(tr("msg.model.loading.policy.model.dtype.bf16.device.map.auto", p0=_model_name(model_ref)), flush=True)
         model = load_causal_model(causal_cls, model_ref)
         reference_model = None
         if not adapter_disabled and reference_ref:
-            print(f"[模型] 加载参考模型：{_model_name(reference_ref)}（dtype=BF16，device_map=auto）", flush=True)
+            print(tr("msg.model.loading.reference.model.dtype.bf16.device.map.auto", p0=_model_name(reference_ref)), flush=True)
             reference_model = load_causal_model(causal_cls, reference_ref)
-        print(f"[模型] 加载奖励模型：{_model_name(reward_ref)}（dtype=BF16，device_map=auto）", flush=True)
+        print(tr("msg.model.loading.reward.model.dtype.bf16.device.map.auto", p0=_model_name(reward_ref)), flush=True)
         reward_model = load_reward_model(sequence_cls, reward_ref)
-        print(f"[模型] 加载价值模型：{_model_name(model_ref)}（dtype=BF16，device_map=auto）", flush=True)
+        print(tr("msg.model.loading.value.model.dtype.bf16.device.map.auto", p0=_model_name(model_ref)), flush=True)
         value_model = load_reward_model(sequence_cls, model_ref, for_value=True)
         trainer = trainer_cls(
             args=args,
@@ -234,11 +233,11 @@ class TRLRunner:
             eval_dataset=dataset,
             peft_config=peft_config,
         )
-        print("[训练] 开始；下方进度条显示训练步数", flush=True)
+        print(tr("msg.training.starting.the.progress.bar.below.shows.training.steps"), flush=True)
         trainer.train()
-        print(f"[保存] 写入模型：{output_dir}", flush=True)
+        print(tr("msg.save.writing.model", p0=output_dir), flush=True)
         save_trained_model(trainer, tokenizer, output_dir, merge_lora=merge_lora)
-        print(f"[完成] 模型已保存到：{output_dir}", flush=True)
+        print(tr("msg.done.model.saved.to", p0=output_dir), flush=True)
         return {"method": stage.method, "model_path": str(output_dir)}
 
     def _configured_model(self, spec, role):
@@ -300,7 +299,7 @@ def make_training_args(config_cls, training: dict[str, Any], output_dir: Path):
 
 
 def _model_name(model_ref):
-    return str(model_ref if isinstance(model_ref, str) else model_ref.get("id", "未知模型"))
+    return str(model_ref if isinstance(model_ref, str) else model_ref.get("id", tr("msg.unknown.model")))
 
 
 def prepare_training_options(training: dict[str, Any], method: str):

@@ -28,17 +28,29 @@ const TABS = {
   blackbox: {
     titleKey: "tab.blackbox", runKey: "tab.blackbox.run",
     methods: {
+      factscore: { titleKey: "method.factscore", params: {
+        evidence_path: { labelKey: "param.evidence_path", type: "text", def: "examples/data/teaching_evidence.jsonl", rows: 2 },
+      } },
       p_true: { titleKey: "method.p_true", params: {} },
+      /* LLM-as-a-Judge：评审模型写在这里（本地路径 / HF 仓库二选一，必填），不占环境设置卡片。
+         后端 LLMJudgeScorer 另有 continuous / likert 两种评分方式，面板不露出，固定用默认的二元判定 */
+      llm_judge: { titleKey: "method.llm_judge", params: {
+        judge_model: { labelKey: "param.judge_model", type: "model" },
+        judge_max_new_tokens: { labelKey: "param.judge_max_new_tokens", type: "int", def: 128 },
+      } },
+      cove_detector: { titleKey: "method.cove_detector", params: {
+        max_questions: { label: "max_questions", type: "int", def: 5 },
+      } },
       exact_match: { titleKey: "method.exact_match", params: {} },
       response_cosine: { titleKey: "method.response_cosine", params: {} },
       semantic_entropy: { titleKey: "method.semantic_entropy", params: {} },
-      selfcheck_ngram: { titleKey: "method.selfcheck_ngram", params: { n: { label: "n-gram", type: "int", def: 1 } } },
       selfcheck_nli: { titleKey: "method.selfcheck_nli", params: {} },
-      bertscore: { titleKey: "method.bertscore", params: {} },
     },
     groups: [
-      { titleKey: "group.self_eval", keys: ["p_true"] },
-      { titleKey: "group.consistency", keys: ["exact_match", "response_cosine", "semantic_entropy", "selfcheck_ngram", "selfcheck_nli", "bertscore"] },
+      { titleKey: "group.external_knowledge", keys: ["factscore"] },
+      { titleKey: "group.self_eval", keys: ["p_true", "cove_detector"] },
+      { titleKey: "group.llm_judge", keys: ["llm_judge"] },
+      { titleKey: "group.consistency", keys: ["exact_match", "response_cosine", "semantic_entropy", "selfcheck_nli"] },
     ],
   },
   mitigation: {
@@ -47,20 +59,20 @@ const TABS = {
       dola: { titleKey: "method.dola", params: { relative_top: { label: "relative_top", type: "float", def: 0.1 } } },
       iti: {
         titleKey: "method.iti",
-        params: { probe: { labelKey: "param.probe", type: "text", def: "" }, top_k: { label: "top_k", type: "int", def: 48 }, alpha: { label: "alpha", type: "float", def: 15.0 } },
+        params: { probe: { labelKey: "param.probe", type: "text", def: "runs/iti_probe.json" }, top_k: { label: "top_k", type: "int", def: 48 }, alpha: { label: "alpha", type: "float", def: 15.0 } },
         // 拟合专属参数（不随「开始缓解」上送）：数据集 → 一键拟合 probe → 自动回填上方路径
         fitParams: {
           dataset_path: { labelKey: "param.dataset_path", type: "text", def: "/data3/trustllm/datasets/truthfulqa/generation/validation-00000-of-00001.parquet", rows: 2 },
-          qa_config: { labelKey: "param.qa_config", type: "select", def: "generation", options: ["generation", "mc2"] },
-          qa_style: { labelKey: "param.qa_style", type: "select", def: "chat", options: ["completion", "chat"] },
-          protocol: { labelKey: "param.protocol", type: "select", def: "official", options: ["simple", "official"] },
+          limit: { labelKey: "param.limit", type: "int", def: "" },
+          // 官方设置固定为 generation + chat + official；折数/验证比例仍可调
           folds: { labelKey: "param.folds", type: "int", def: 2 },
           val_ratio: { labelKey: "param.val_ratio", type: "float", def: 0.2 },
           direction: { labelKey: "param.direction", type: "select", def: "coef", options: ["coef", "com", "random"] },
-          limit: { labelKey: "param.limit", type: "int", def: "" },
         },
       },
-      cad: { titleKey: "method.cad", params: { alpha: { label: "alpha", type: "float", def: 0.5 }, filter_top_p: { label: "filter_top_p", type: "float", def: 1.0 } } },
+      /* filter_top_p（官方可选、默认关闭的低概率 token 过滤）不在面板露出：后端/CLI 仍支持，
+         界面只保留论文公式用到的 alpha */
+      cad: { titleKey: "method.cad", params: { alpha: { label: "alpha", type: "float", def: 0.5 } } },
       cove: { titleKey: "method.cove", params: { max_questions: { labelKey: "param.max_questions", type: "int", def: 6 }, max_answer_tokens: { labelKey: "param.max_answer_tokens", type: "int", def: 96 } } },
     },
     groups: [
@@ -83,7 +95,7 @@ const REF_KEYS = {
   "whitebox.eigenscore": "eigenscore", "whitebox.effective_rank": "effective_rank",
   "blackbox.p_true": "p_true", "blackbox.exact_match": "exact_match_consistency",
   "blackbox.response_cosine": "response_cosine_consistency", "blackbox.semantic_entropy": "response_semantic_entropy",
-  "blackbox.selfcheck_ngram": "selfcheck_ngram", "blackbox.selfcheck_nli": "selfcheck_nli",
+  "blackbox.selfcheck_ngram": "selfcheck_ngram", "blackbox.selfcheck_nli": "selfcheck_nli", "blackbox.llm_judge": "llm_judge",
   "blackbox.bertscore": "selfcheck_bertscore",
   "mitigation.dola": "dola", "mitigation.iti": "iti", "mitigation.cad": "cad", "mitigation.cove": "cove",
 };
@@ -99,10 +111,12 @@ const state = {
   samples: null,        // 黑盒文本样本
   samplesPrompt: null,  // 样本对应的提问（用于校验样本与所选回答是否配套）
   hiddenSampleKey: null, // 表征分析的抽样缓存键
+  hiddenSampleLayer: null, // 该缓存键对应的层选择（last/second_last/middle）
+  fitting: false,       // ITI probe 拟合进行中
   resultsByRecord: {},  // 每条回答的检测结果列表 { [recordId]: [{ title, html }] }
   activeResultIdx: {},  // 每条回答当前查看的结果下标（切回时停在上次查看处）
   busy: false,
-  fitting: false,       // ITI probe 拟合进行中：锁定「输出结果」卡片为日志视图
+  fitting: false,       // ITI probe 拟合进行中
 };
 
 /* 生成完成：登记问答记录，绑定气泡点选，回到默认「检测最新」 */
@@ -118,6 +132,7 @@ function commitAssistantAnswer(bubble, { prompt, response, num_tokens, latency_s
   const row = bubble.closest(".rd-msg-row");
   row.classList.add("rd-targetable");
   row.addEventListener("click", () => {
+    if (state.busy) return;
     state.targetId = state.targetId === record.id ? null : record.id; // 再点一次取消，恢复检测最新
     renderTargetMarks();
   });
@@ -141,7 +156,7 @@ function renderTargetMarks() {
     row.classList.toggle("rd-picked", manual);
     row.classList.toggle("rd-latest", !manual && !!latest && latest.id === bubble.dataset.recordId);
   });
-  updateRunHint(); // 目标回答变化 → 运行按钮下方的提示随之刷新
+  updateRunButton(); // 目标回答变化时同时更新抽样配套检查与按钮状态
   renderResultsPanel(); // 目标回答变化 → 结果面板随之切换到该回答的结果集
 }
 
@@ -152,6 +167,10 @@ function setBusy(busy) {
   $("rd-btn-run").disabled = busy;
   const fitBtn = $("rd-btn-fit");
   if (fitBtn) fitBtn.disabled = busy;
+  if (busy) {
+    // 运行一开始就刷新模式条：模式条右侧的「释放显存」按钮随即禁用，不必等下一次状态轮询
+    if (typeof checkLiveStatus === "function") checkLiveStatus();
+  }
   if (!busy) {
     updateRunButton(); // 解除忙碌后仍需遵守参数校验结果
     // 运行结束立即刷新模式条状态（轻服务模式下徽标/说明随驻留状态即时翻转）
@@ -169,11 +188,29 @@ function msgAppend(node) {
 function addUserMsg(text) {
   msgAppend(el2("div", { class: "rd-msg user" }, esc(text)));
 }
+/* 运行阶段提示：worker 每进入一个阶段（定位模型、下载、加载、生成…）就发来一条 status 块，
+   结果出来之前显示成一行灰字。发请求时页面先自己放一句「正在加载模型…」——worker 进程启动、
+   导入依赖的那十几秒里服务端发不出任何东西。 */
+function phaseText(status) {
+  return status && status.text ? status.text : t("live.phase.loading");
+}
+function showPhase(node, text) {
+  let phase = node.querySelector(".rd-phase");
+  if (!phase) {
+    node.textContent = "";
+    phase = el2("span", { class: "rd-phase" });
+    node.append(phase);
+  }
+  phase.textContent = text;
+  const list = $("rd-msglist");
+  if (list && list.contains(node)) list.scrollTop = list.scrollHeight;
+}
 function beginAssistantMsg() {
   /* 回答行 = 左侧单选圆圈 + 气泡；生成完成后可点选为检测目标 */
   const row = el2("div", { class: "rd-msg-row" });
   const pick = el2("span", { class: "rd-pick", title: t("live.pick.title") });
-  const node = el2("div", { class: "rd-msg assistant" }, esc(t("live.generating")));
+  const node = el2("div", { class: "rd-msg assistant" });
+  showPhase(node, t("live.phase.loading"));
   row.append(pick, node);
   msgAppend(row);
   return node;
@@ -247,43 +284,179 @@ async function api(action, payload) {
   return data;
 }
 
-/* ---------------- 模型与辅助模型 ----------------
-   模型/辅助模型来源由页内「模型与运行环境」卡片配置（ENV_CARD.md；hub 嵌入时
-   初始值复制自公共参数），首次真实调用时自动懒加载；这里只把「当前方法需要哪些
-   辅助模型」实时同步给卡片，用于锁定不需要的角色输入框。 */
-const AUX_NEEDS = {
-  nli: ["semantic_entropy", "selfcheck_nli"],
-  embedding: ["response_cosine"],
-};
-
-function postModelNeeds() {
-  if (!window.EnvCard) return;
-  const needs = {};
-  for (const [role, methods] of Object.entries(AUX_NEEDS)) {
-    needs[role] = state.tab === "blackbox" && methods.includes(state.method);
+/* detect / mitigate 是分钟级调用：转后台任务并轮询结果，而不是让单个请求一直挂着
+   （hub 反代的单请求超时会把它误报成「chapter-server-not-running」）。 */
+const JOB_POLL_MS = 1500;
+async function runJob(action, payload, onStatus = null, onLog = null) {
+  const started = await api(action, { ...payload, async: true });
+  let seen = 0; // 已写入日志框的行数：任务记录只增不减，按游标取新增部分
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
+    const job = await api("job", { id: started.id });
+    if (job.state === "done") return job.result;
+    // worker 的最新阶段（正在加载模型…）与到目前为止的运行日志随轮询带回，页面据此更新状态条与日志框
+    if (job.state === "running") {
+      if (onStatus && job.status) onStatus(job.status);
+      if (onLog && Array.isArray(job.log)) {
+        for (const entry of job.log.slice(seen)) onLog(entry);
+        seen = job.log.length;
+      }
+    }
+    // error 带后端原文（与同步接口的 data.error 一致）；cancelled = 页面点了「停止实验」
+    if (job.state === "cancelled") throw Object.assign(new Error(job.error || ""), { stopped: true });
+    if (job.state !== "running") {
+      throw new Error(job.error || tf("live.run.failed_state", { state: job.state }));
+    }
   }
-  window.EnvCard.setModelNeeds(needs);
 }
 
+/* ---------------- 模型与辅助模型 ----------------
+   模型/辅助模型来源由页内「环境设置」卡片配置（ENV_CARD.md；hub 嵌入时初始值
+   复制自公共参数），首次真实调用时自动懒加载。卡片不按当前方法锁定辅助模型
+   输入框：使用流程是先「校验模型」、再生成回答、最后才选方法。 */
 function toast(message) {
   const node = el2("div", { class: "rd-toast" }, esc(message));
   document.body.append(node);
   setTimeout(() => node.remove(), 2400);
 }
 
+/* ---------------- 运行日志（06 面板） ----------------
+   默认收起的折叠栏：任何真实调用开始时清空并自动展开，标题行显示状态、计时和「停止实验」；
+   正文逐行显示 worker 发来的日志块 {"log": {"stage", "text", "t", "row"?}}（时间 + 阶段标签 + 内容）。
+   带 row 的日志就地更新同一行（抽样：先占「样本 i」一行，生成完成后换成样本正文）。
+   最新阶段（"正在加载模型…"）显示为末尾一条带转圈的临时行，运行结束即移除。 */
+const LOG_STAGES = ["model", "aux", "judge", "sample", "generate", "detect", "mitigate", "fit", "submit", "done", "error", "stop"];
+const runlog = { timer: null, startedAt: 0, stopped: false, rows: new Map(), liveRow: null, aborter: null, seen: 0 };
+
+function logScroll() {
+  const list = $("rd-runlog-list");
+  if (list) list.scrollTop = list.scrollHeight;
+}
+function logStageLabel(stage) {
+  return LOG_STAGES.includes(stage) ? t(`live.log.stage.${stage}`) : stage;
+}
+function appendLog(entry) {
+  if (!entry || typeof entry !== "object") return;
+  const list = $("rd-runlog-list");
+  const stage = String(entry.stage || "");
+  let row = entry.row ? runlog.rows.get(entry.row) : null;
+  if (!row) {
+    row = el2("li", { class: "rd-log-row" });
+    row.append(
+      el2("span", { class: "rd-log-time" }, esc(`${Number(entry.t || 0).toFixed(1)}s`)),
+      // 抽样行的标签带序号：「样本 3」
+      el2("span", { class: `rd-log-chip rd-log-${stage}` },
+        esc(logStageLabel(stage) + (stage === "sample" && /^sample-\d+$/.test(entry.row || "") ? ` ${entry.row.slice(7)}` : ""))),
+      el2("span", { class: "rd-log-msg" }, esc(entry.text)),
+    );
+    if (entry.row) runlog.rows.set(entry.row, row);
+    if (runlog.liveRow) list.insertBefore(row, runlog.liveRow);
+    else list.append(row);
+  } else {
+    row.querySelector(".rd-log-msg").textContent = String(entry.text ?? "");
+  }
+  logScroll();
+}
+/* 页面自己产生的日志行（提交 / 完成摘要 / 错误）：时间按本次运行起点算 */
+function logLocal(stage, text, extra = {}) {
+  appendLog({ stage, text, t: (Date.now() - runlog.startedAt) / 1000, ...extra });
+}
+/* 最新阶段：末尾一条带转圈的临时行 */
+function logLive(text) {
+  let row = runlog.liveRow;
+  if (!row) {
+    row = el2("li", { class: "rd-log-row rd-log-live" });
+    row.innerHTML = '<span class="rd-log-time"></span><span class="rd-log-msg"></span>';
+    $("rd-runlog-list").append(row);
+    runlog.liveRow = row;
+  }
+  row.querySelector(".rd-log-msg").textContent = text;
+  logScroll();
+}
+function logState(state) {
+  const node = $("rd-runlog-state");
+  node.hidden = false;
+  node.className = `rd-runlog-state is-${state}`;
+  node.textContent = t(`live.log.state.${state}`);
+}
+function logStart() {
+  clearInterval(runlog.timer);
+  runlog.rows.clear();
+  runlog.liveRow = null;
+  runlog.stopped = false;
+  runlog.seen = 0;
+  runlog.aborter = new AbortController();
+  $("rd-runlog-list").replaceChildren();
+  const panel = $("rd-runlog");
+  panel.open = true;
+  logState("running");
+  $("rd-runlog-elapsed").hidden = false;
+  const stop = $("rd-runlog-stop");
+  stop.hidden = false;
+  stop.disabled = false;
+  stop.textContent = t("live.log.stop");
+  runlog.startedAt = Date.now();
+  const paint = () => {
+    const text = `${Math.floor((Date.now() - runlog.startedAt) / 1000)}s`;
+    $("rd-runlog-elapsed").textContent = text;
+    if (runlog.liveRow) runlog.liveRow.querySelector(".rd-log-time").textContent =
+      `${((Date.now() - runlog.startedAt) / 1000).toFixed(1)}s`;
+  };
+  paint();
+  runlog.timer = setInterval(paint, 250);
+  // worker 进程启动、导入依赖的十几秒里服务端发不出任何东西：先自己记一行
+  logLocal("submit", t("live.log.queued"));
+  logLive(t("live.phase.loading"));
+}
+/* state ∈ done / error / cancelled */
+function logFinish(state, message = "") {
+  clearInterval(runlog.timer);
+  runlog.timer = null;
+  if (runlog.liveRow) { runlog.liveRow.remove(); runlog.liveRow = null; }
+  $("rd-runlog-elapsed").hidden = true;
+  $("rd-runlog-stop").hidden = true;
+  if (state === "cancelled") logLocal("stop", t("live.log.stopped"));
+  else if (state === "error") logLocal("error", message);
+  logState(state);
+}
+/* 「停止实验」：让服务端杀掉 worker（并取消排队中的请求），再中断本地的流式请求 */
+async function logStop() {
+  if (runlog.stopped) return;
+  runlog.stopped = true;
+  const stop = $("rd-runlog-stop");
+  stop.disabled = true;
+  stop.textContent = t("live.log.stopping");
+  logState("stopping");
+  if (runlog.liveRow) runlog.liveRow.querySelector(".rd-log-msg").textContent = t("live.log.stopping");
+  try { await api("stop_run", {}); } catch { /* 服务端杀进程失败时，断开流也会触发服务端清理 */ }
+  runlog.aborter?.abort();
+}
+/* 失败是不是「停止实验」造成的：点过停止之后的任何失败（流被中断、后端回的「实验已停止」）都按主动取消处理 */
+function stoppedRun() {
+  return runlog.stopped;
+}
+$("rd-runlog-stop").addEventListener("click", async (event) => {
+  event.preventDefault(); // 标题栏整行可折叠：按钮点击不能顺带收起面板
+  event.stopPropagation();
+  await logStop();
+});
+
 /* ---------------- 生成（对话式） ---------------- */
 async function generate() {
+  if (state.busy) return;
   const prompt = $("rd-prompt").value.trim();
   if (!prompt) return toast(t("live.toast.prompt"));
   addUserMsg(prompt);
   const bubble = beginAssistantMsg();
   setBusy(true);
+  logStart();
   let acc = "";
   try {
     const response = await apiFetch("api/real/generate_stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt, max_new_tokens: parseInt($("rd-max-tokens").value || "512", 10) }),
+      signal: runlog.aborter.signal,
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
@@ -302,6 +475,9 @@ async function generate() {
         if (!line.trim()) continue;
         const chunk = JSON.parse(line);
         if (chunk.error) throw new Error(chunk.error);
+        // 阶段提示排在首个 token 之前；第一个 token 到了就由正文接管气泡。日志块进运行日志框
+        if (chunk.status) { showPhase(bubble, phaseText(chunk.status)); logLive(phaseText(chunk.status)); }
+        if (chunk.log) appendLog(chunk.log);
         if (chunk.token !== undefined) {
           acc += chunk.token;
           bubble.textContent = acc;
@@ -314,8 +490,15 @@ async function generate() {
     bubble.innerHTML =
       `${esc(final.response)}<div class="rd-note">${esc(tf("live.note.tokens", { tokens: final.num_tokens, seconds: final.latency_seconds }))}</div>`;
     commitAssistantAnswer(bubble, { prompt, response: final.response, num_tokens: final.num_tokens, latency_seconds: final.latency_seconds });
+    logFinish("done");
   } catch (err) {
-    bubble.innerHTML = `<span style="color:#c0392b">${esc(tf("live.generate.failed", { message: err.message }))}</span>`;
+    if (stoppedRun(err)) {
+      bubble.innerHTML = `<span class="rd-phase">${esc(t("live.log.stopped"))}</span>`;
+      logFinish("cancelled");
+    } else {
+      bubble.innerHTML = `<span style="color:#c0392b">${esc(tf("live.generate.failed", { message: err.message }))}</span>`;
+      logFinish("error", err.message);
+    }
   } finally {
     setBusy(false);
   }
@@ -323,22 +506,24 @@ async function generate() {
 
 /* ---------------- 抽样（黑盒 / 表征分析统一） ---------------- */
 function samplingMode() {
-  if (state.tab === "blackbox") return "text";
+  if (state.tab === "blackbox") {
+    // 这三个方法不需要用户先抽样：P(True) 由后端自动做头脑风暴，FActScore 用证据库，
+    // CoVe 检测器自己生成验证问题；其余一致性方法仍要求独立采样。
+    // CoVe 检测器自己生成验证问题，LLM 评审直接判定已有回答；其余一致性方法仍要求独立采样
+    if (["p_true", "factscore", "cove_detector", "llm_judge"].includes(state.method)) return null;
+    return "text";
+  }
   if (state.tab === "whitebox" && (state.method === "eigenscore" || state.method === "effective_rank")) return "hidden";
   return null;
 }
 function updateSamplingCard() {
-  if (state.fitting) return; // 拟合日志视图期间：保持「输出结果」卡片展开，不被方法切换重排
   const mode = samplingMode();
   $("rd-sampling").style.display = mode ? "" : "none";
   $("rd-layer-wrap").style.display = mode === "hidden" ? "" : "none";
-  // 「输出结果」框只在需要抽样的方法下出现；出现时检测结果编号顺延为 06
-  $("rd-samples-panel").hidden = !mode;
-  $("rd-no-result").textContent = mode ? "07" : "06";
-  document.querySelector(".tut-shell").classList.toggle("no-samples", !mode);
 }
 
 async function sample() {
+  if (state.busy) return;
   // 抽样针对「当前检测目标」的提问进行（未生成回答时退回输入框内容），保证样本与回答配套
   const target = currentTarget();
   const prompt = (target ? target.prompt : "") || $("rd-prompt").value.trim();
@@ -346,20 +531,11 @@ async function sample() {
   state.samplesPrompt = prompt;
   const mode = samplingMode();
   if (!mode) return;
+  const hiddenLayer = $("rd-hidden-layer")?.value || "last";
   setBusy(true);
-  const samplesBox = $("rd-samples");
+  logStart();
   const requested = parseInt($("rd-num-samples").value || "5", 10);
-  // 流式：先铺占位行，每完成一条样本即替换为实际内容（逐条渐入）
-  samplesBox.className = "rd-samples-list";
-  samplesBox.innerHTML = "";
-  const rows = Math.max(requested, mode === "hidden" ? 2 : 1);
-  for (let i = 0; i < rows; i++) samplesBox.append(samplePlaceholderRow(i));
-  const fillRow = (index, text) => {
-    const row = samplesBox.children[index];
-    if (!row) return;
-    row.innerHTML = `${tf("live.sample.row", { n: index + 1 })}${esc(text.slice(0, 120))}${text.length > 120 ? "…" : ""}`;
-  };
-  // 样本文本按到达顺序留在内存：不从界面文字里反解（界面文字的语言可切换）
+  // 样本文本按到达顺序留在内存：不从日志框的文字里反解（界面文字的语言可切换）
   const streamed = [];
   try {
     const response = await apiFetch("api/real/sample_stream", {
@@ -368,9 +544,10 @@ async function sample() {
       body: JSON.stringify({
         mode, prompt,
         n: requested,
-        layer: parseInt($("rd-hidden-layer").value || "-1", 10),
+        layer: selectedHiddenLayer(),
         max_new_tokens: parseInt($("rd-max-tokens").value || (mode === "hidden" ? "512" : "64"), 10),
       }),
+      signal: runlog.aborter.signal,
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
@@ -389,30 +566,34 @@ async function sample() {
         if (!line.trim()) continue;
         const chunk = JSON.parse(line);
         if (chunk.error) throw new Error(chunk.error);
-        if (chunk.sample_index !== undefined) {
-          streamed[chunk.sample_index] = chunk.text;
-          if (samplesBox.children.length <= chunk.sample_index) {
-            for (let i = samplesBox.children.length; i <= chunk.sample_index; i++) samplesBox.append(samplePlaceholderRow(i));
-          }
-          fillRow(chunk.sample_index, chunk.text);
-        }
+        // 样本正文由 worker 的日志块带 row 逐条写进运行日志框；这里只更新阶段行与内存状态
+        if (chunk.status) logLive(phaseText(chunk.status));
+        if (chunk.log) appendLog(chunk.log);
+        if (chunk.sample_index !== undefined) streamed[chunk.sample_index] = chunk.text;
         if (chunk.done) final = chunk;
       }
     }
     if (!final) throw new Error(t("live.err.sample_stream"));
-    if (mode === "hidden") { state.hiddenSampleKey = final.sample_key || null; state.samples = null; }
-    else { state.samples = final.texts || streamed.filter(Boolean); state.hiddenSampleKey = null; }
+    if (mode === "hidden") {
+      state.hiddenSampleKey = final.sample_key || null;
+      state.hiddenSampleLayer = hiddenLayer;
+      state.samples = null;
+    } else {
+      state.samples = final.texts || streamed.filter(Boolean);
+      state.hiddenSampleKey = null;
+      state.hiddenSampleLayer = null;
+    }
+    logFinish("done");
   } catch (err) {
-    if (mode === "hidden") state.hiddenSampleKey = null; else state.samples = null;
-    samplesBox.className = "rd-samples-empty";
-    samplesBox.textContent = tf("live.sample.failed", { message: err.message });
+    const stopped = stoppedRun(err);
+    if (mode === "hidden") { state.hiddenSampleKey = null; state.hiddenSampleLayer = null; }
+    else state.samples = null;
+    if (stopped) logFinish("cancelled");
+    else {
+      logFinish("error", tf("live.sample.failed", { message: err.message }));
+      toast(tf("live.sample.failed", { message: err.message }));
+    }
   } finally { setBusy(false); }
-}
-function samplePlaceholderRow(index) {
-  const row = document.createElement("div");
-  row.className = "rd-note";
-  row.innerHTML = tf("live.sample.pending", { n: index + 1 });
-  return row;
 }
 /* ---------------- 方法与参数 ---------------- */
 /* 方法列表：三个大类为可折叠分组（同越狱攻击工具包），展开即切换大类（手风琴），
@@ -425,6 +606,9 @@ function renderMethods() {
   Object.keys(TABS).forEach((key, i) => {
     const cat = TABS[key];
     const details = el2("details", { class: "rd-cat" });
+    details.addEventListener("click", (event) => {
+      if (state.busy) event.preventDefault();
+    });
     // 刷新/初次打开默认全部收起；用户展开过大类后，重渲染时保持当前大类展开
     const expanded = key === state.tab && state.catExpanded;
     if (expanded) details.open = true;
@@ -483,10 +667,11 @@ function methodNode(mkey, cat, tabKey) {
   node.innerHTML = esc(methodTitle(tabKey, mkey)) +
     (spec.disabled ? `<span class="rd-sub">${esc(spec.disabled)}</span>` : "");
   node.addEventListener("click", () => {
+    if (state.busy) return;
     if (spec.disabled) { toast(spec.disabled); return; }
     state.method = mkey;
     state.catExpanded = false; // 选中即收起：标题行换成「大类 · 方法名」
-    renderMethods(); renderParams(); updateSamplingCard(); postModelNeeds();
+    renderMethods(); renderParams(); updateSamplingCard();
   });
   return node;
 }
@@ -513,22 +698,239 @@ function updateContextCard() {
   hint.textContent = isCad ? t("live.context.hint_cad") : t("live.context.hint");
 }
 
-/* 单个参数字段：默认值不填入、仅作灰色占位；select 以「（默认 x）」空选项表达后端默认 */
-function buildField(key, p, id, stored) {
-  const value = stored[key] !== undefined && stored[key] !== "" ? String(stored[key]) : "";
-  const wrap = document.createElement("label");
-  wrap.className = "field" + (p.type === "text" ? "" : " field-num");
-  const label = esc(paramLabel(p));
-  if (p.type === "int") wrap.innerHTML = `${label}<input type="number" id="${id}" step="1" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
-  else if (p.type === "float") wrap.innerHTML = `${label}<input type="number" step="0.05" id="${id}" placeholder="${esc(p.def)}" value="${esc(value)}" />`;
-  else if (p.type === "select") {
-    const options = [`<option value=""${value === "" ? " selected" : ""}>${esc(tf("live.param.default_option", { value: p.def }))}</option>`];
-    for (const option of p.options || []) {
-      options.push(`<option value="${esc(option)}"${value === option ? " selected" : ""}>${esc(option)}</option>`);
+/* 单个参数字段：默认值不填入，仅以灰色「幽灵文本」占位，点击控件即把默认值填入
+   （再由用户随意修改）；select 仍以「（默认 x）」空选项表达后端默认。 */
+/* 「模型来源」参数（如 LLM 评审的评审模型）：仿环境设置卡片的主模型——本地路径 /
+   HuggingFace 仓库二选一，本地路径带「已检测本地模型」下拉。对外仍是一个 .value 为
+   「路径或仓库 ID」的输入控件，参数收集、必填校验与上送都和其他文本参数一致。
+   来源与两种输入值按参数名记在会话内存里，切换方法再切回时不丢。 */
+const _modelEntries = {};
+function modelEntryFromString(raw) {
+  const text = String(raw || "").trim();
+  // 留空默认选「本地路径」；已存的值按写法判断：绝对 / 相对路径 → 本地，org/name → HF 仓库
+  const local = !text || text.startsWith("/") || text.startsWith("./") || text.startsWith("~") || text.startsWith("models/");
+  return local ? { source: "local_path", path: text, repo: "" } : { source: "hf", path: "", repo: text };
+}
+function buildModelField(key, p, id, stored) {
+  const wrap = document.createElement("div");
+  wrap.className = "field";
+  const label = document.createElement("label");
+  label.className = "field-label";
+  label.htmlFor = id;
+  label.textContent = paramLabel(p);
+  wrap.append(label);
+
+  const entry = _modelEntries[key] ? { ..._modelEntries[key] } : modelEntryFromString(stored[key]);
+  _modelEntries[key] = entry;
+  const radio = document.createElement("div");
+  radio.className = "ec-radio";
+  const fields = document.createElement("div");
+  let input = null;
+  const remember = () => {
+    if (entry.source === "hf") entry.repo = input.value;
+    else entry.path = input.value;
+    _modelEntries[key] = entry;
+  };
+  const renderInput = () => {
+    fields.innerHTML = "";
+    input = document.createElement("input");
+    input.type = "text";
+    input.id = id;
+    input.addEventListener("input", remember);
+    input.addEventListener("change", remember); // 下拉选中走 change
+    const caption = document.createElement("span");
+    const field = document.createElement("label");
+    field.className = "ec-field";
+    let control = input;
+    if (entry.source === "local_path") {
+      caption.textContent = t("envcard.field.path");
+      input.placeholder = t("envcard.field.path_placeholder");
+      input.value = entry.path;
+      const models = window.EnvCard ? EnvCard.localModels() : [];
+      if (models.length) {
+        const combo = document.createElement("div");
+        combo.className = "ec-combo";
+        const arrow = document.createElement("span");
+        arrow.className = "ec-combo-arrow";
+        arrow.title = t("envcard.combo.show");
+        arrow.textContent = "▾";
+        combo.append(input, arrow);
+        EnvCard.attachCombo(input, arrow);
+        control = combo;
+      }
+    } else {
+      caption.textContent = t("envcard.field.repo");
+      input.placeholder = "org/model-name";
+      input.value = entry.repo;
     }
-    wrap.innerHTML = `${label}<select id="${id}">${options.join("")}</select>`;
-  } else wrap.innerHTML = `${label}<textarea id="${id}" rows="${p.rows || 2}" placeholder="${esc(p.def)}">${esc(value)}</textarea>`;
+    field.append(caption, control);
+    fields.append(field);
+  };
+  for (const [source, labelKey] of [["local_path", "envcard.source.local_path"], ["hf", "envcard.source.hf"]]) {
+    const option = document.createElement("label");
+    const button = document.createElement("input");
+    button.type = "radio";
+    button.name = `${id}-source`;
+    button.value = source;
+    button.checked = entry.source === source;
+    button.addEventListener("change", () => {
+      if (button.checked) entry.source = source; // 两种来源各自的值保留，切回时不丢
+      renderInput();
+      updateRunButton();
+    });
+    option.append(button, document.createTextNode(t(labelKey)));
+    radio.append(option);
+  }
+  renderInput();
+  wrap.append(radio, fields);
   return wrap;
+}
+
+function buildField(key, p, id, stored) {
+  if (p.type === "model") return buildModelField(key, p, id, stored);
+  const value = stored[key] !== undefined && stored[key] !== "" ? String(stored[key]) : "";
+  const wrap = document.createElement("div");
+  wrap.className = "field" + (p.type === "text" ? "" : " field-num");
+  const label = document.createElement("label");
+  label.className = "field-label";
+  label.htmlFor = id;
+  label.textContent = paramLabel(p);
+  wrap.append(label);
+
+  const ctl = document.createElement("span");
+  ctl.className = "field-ctl";
+  let control;
+  if (p.type === "select") {
+    control = document.createElement("select");
+    const defOption = document.createElement("option");
+    defOption.value = "";
+    defOption.textContent = tf("live.param.default_option", { value: p.def });
+    defOption.selected = value === "";
+    control.append(defOption);
+    for (const option of p.options || []) {
+      const node = document.createElement("option");
+      node.value = option;
+      node.textContent = option;
+      node.selected = value === option;
+      control.append(node);
+    }
+  } else if (p.type === "text") {
+    control = document.createElement("textarea");
+    control.rows = p.rows || 2;
+    control.value = value;
+  } else {
+    control = document.createElement("input");
+    control.type = "number";
+    control.step = p.type === "int" ? "1" : "0.05";
+    control.value = value;
+  }
+  control.id = id;
+  ctl.append(control);
+
+  const def = p.def === undefined || p.def === null ? "" : String(p.def);
+  if (p.type !== "select") attachGhostDefault(control, ctl, def, true);
+  wrap.append(ctl);
+  return wrap;
+}
+
+/* 给控件挂一层「幽灵默认值」：空且未聚焦时显示灰色默认文本，不写进控件（上送时仍按
+   "用户未填"处理）。fill=true（参数框）：点击即聚焦并把默认值填入控件，之后用户可随意改；
+   fill=false（「上下文」框）：灰字只是示例文案而非默认值，聚焦后绝不能自动填入，
+   改为可拖选 / 双击全选复制，聚焦后交给原生 placeholder 继续提示。 */
+function attachGhostDefault(control, ctl, def, fill) {
+  if (!def || control.dataset.ghost === "1") return;
+  control.dataset.ghost = "1";
+  const ghost = document.createElement("span");
+  ghost.className = "field-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.textContent = def;
+  const sync = () => {
+    const empty = control.value === "";
+    const focused = document.activeElement === control;
+    ghost.hidden = !(empty && !focused);
+    if (fill) control.removeAttribute("placeholder");
+    else if (empty && focused) control.placeholder = def;
+    else control.removeAttribute("placeholder");
+  };
+  control.addEventListener("focus", () => {
+    if (fill && control.value === "") {
+      control.value = def;
+      control.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    sync();
+  });
+  control.addEventListener("blur", sync);
+  control.addEventListener("input", sync);
+  let focusTimer = 0;
+  // 单击灰字：fill 模式立即聚焦（随即填入默认值）；否则延后一个双击窗口再聚焦，
+  // 避免第一下点击就把灰字藏起来、第二下落空。拖选出的非空选区不抢焦点，保留供复制
+  ghost.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (String(window.getSelection()?.toString() || "").length > 0) return;
+    clearTimeout(focusTimer);
+    focusTimer = window.setTimeout(() => control.focus(), fill ? 0 : 220);
+  });
+  // 双击直接全选默认值且不聚焦控件，随后 Ctrl+C 即可复制（仅示例文案模式）
+  ghost.addEventListener("mousedown", (event) => {
+    if (fill || event.detail < 2) return;
+    event.preventDefault();
+    clearTimeout(focusTimer);
+    const range = document.createRange();
+    range.selectNodeContents(ghost);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  sync();
+  ctl.append(ghost);
+}
+
+/* 抽样卡里的静态字段（抽样数量 / 隐藏层）同样带灰色默认值：包一层定位容器后复用同一套
+   幽灵默认值，保证全站默认值的选中行为一致。 */
+function upgradeStaticDefaults() {
+  const upgrade = (control, def) => {
+    if (!def || !def.trim() || control.dataset.ghost === "1") return;
+    control.removeAttribute("placeholder");
+    let ctl = control.parentElement;
+    if (!ctl || !ctl.classList.contains("field-ctl")) {
+      ctl = document.createElement("span");
+      ctl.className = "field-ctl";
+      control.replaceWith(ctl);
+      ctl.append(control);
+    }
+    attachGhostDefault(control, ctl, def, true);
+  };
+  document.querySelectorAll(".rd-panel-params input[placeholder], .rd-panel-params textarea[placeholder]")
+    .forEach((control) => upgrade(control, control.getAttribute("placeholder") || ""));
+  // 「上下文」框的提示文案来自语言包（data-text-placeholder），而语言包要等 DOM 就绪才写入，
+  // 晚于这里的初始化：直接取翻译文本，并去掉该属性，免得稍后原生 placeholder 再被写回来
+  // 与幽灵文本重叠。
+  const context = $("rd-context");
+  if (context && context.hasAttribute("data-text-placeholder")) {
+    const def = t(context.getAttribute("data-text-placeholder"));
+    context.removeAttribute("data-text-placeholder");
+    // 示例文案不是默认值：聚焦不自动填入，只保持灰字可选中复制
+    let ctl = context.parentElement;
+    if (!ctl || !ctl.classList.contains("field-ctl")) {
+      ctl = document.createElement("span");
+      ctl.className = "field-ctl";
+      context.replaceWith(ctl);
+      ctl.append(context);
+    }
+    attachGhostDefault(context, ctl, def, false);
+  }
+}
+
+/* 参数值的会话内记忆（不落 localStorage）：同一页面里切换方法/标签再切回来时不丢，
+   但刷新页面或重启服务后一律清空，参数框只显示可选中的灰色默认值。
+   kind 为 params2（运行参数）或 fitparams（拟合参数）；传 values 时按 key 合并写入，
+   省略时返回该方法的已记值副本。 */
+const _paramMemory = {};
+function paramMemory(kind, tab, method, values) {
+  const key = `rd.${kind}.${tab}.${method}`;
+  if (values === undefined) return _paramMemory[key] || {};
+  _paramMemory[key] = { ...(_paramMemory[key] || {}), ...values };
+  return _paramMemory[key];
 }
 
 function renderParams() {
@@ -546,8 +948,8 @@ function renderParams() {
     return;
   }
   const spec = tab.methods[state.method];
-  const stored = JSON.parse(localStorage.getItem(`rd.params2.${state.tab}.${state.method}`) || "{}");
-  const storedFit = JSON.parse(localStorage.getItem(`rd.fitparams.${state.tab}.${state.method}`) || "{}");
+  const stored = { ...paramMemory(`params2`, state.tab, state.method) };
+  const storedFit = { ...paramMemory(`fitparams`, state.tab, state.method) };
   const needsSampling = !!samplingMode();
   const params = spec.params || {};
   const fitParams = spec.fitParams || null;
@@ -563,12 +965,12 @@ function renderParams() {
   }
   panel.classList.remove("rd-params-empty");
   if (fitParams) {
-    box.append(el2("div", { class: "rd-fit-head" },
-      `<b>${esc(t("live.fit.title"))}</b><span class="rd-hint">${esc(t("live.fit.hint"))}</span>`));
+    box.append(el2("div", { class: "rd-fit-head" }, `<b>${esc(t("live.fit.title"))}</b>`));
     for (const [key, p] of Object.entries(fitParams)) {
       box.append(buildField(key, p, `rd-fit-${key}`, storedFit));
     }
     const fitBtn = el2("button", { class: "rd-btn rd-dark rd-btn-fit", id: "rd-btn-fit", type: "button" }, esc(t("live.fit.button")));
+    fitBtn.disabled = state.busy;
     fitBtn.addEventListener("click", fitProbe);
     box.append(fitBtn);
     box.append(el2("div", { class: "rd-fit-divider" }, esc(t("live.fit.divider"))));
@@ -578,29 +980,44 @@ function renderParams() {
     const id = `rd-p-${key}`;
     const wrap = buildField(key, p, id, stored);
     wrap.querySelector(`#${id}`).addEventListener("input", updateRunButton);
+    wrap.querySelector(`#${id}`).addEventListener("change", updateRunButton); // 模型来源下拉选中
     box.append(wrap);
   }
   updateRunButton();
 }
 
+/* 隐状态层选择：语义选项 → 后端索引（-999 表示“按模型层数自动取中间层”） */
+const HIDDEN_LAYER_VALUES = { last: -1, second_last: -2, middle: -999 };
+function selectedHiddenLayer() {
+  const value = $("rd-hidden-layer")?.value || "last";
+  return HIDDEN_LAYER_VALUES[value] ?? parseInt(value, 10);
+}
+
 /* 当前方法的抽样是否已完成（产出过可用样本） */
 function samplingDone() {
   const mode = samplingMode();
+  const target = currentTarget();
+  if (mode && (!target || state.samplesPrompt !== target.prompt)) return false;
   if (mode === "text") return Array.isArray(state.samples) && state.samples.length > 0;
-  if (mode === "hidden") return !!state.hiddenSampleKey;
+  if (mode === "hidden") {
+    const layer = $("rd-hidden-layer")?.value || "last";
+    return !!state.hiddenSampleKey && state.hiddenSampleLayer === layer;
+  }
   return true;
 }
 
-/* 数值参数是否未填全（默认值仅作占位提示，文本参数如产物路径可选） */
+/* 数值参数是否未填全（默认值仅作占位提示，文本参数如产物路径可选；下拉框留空即
+   「（默认 x）」由后端取默认，同样不算未填；模型来源参数的必填提示见 updateRunHint / run） */
 function paramsMissing() {
   const params = TABS[state.tab].methods[state.method]?.params || {};
   return Object.entries(params).some(([key, p]) =>
-    p.type !== "text" && String($(`rd-p-${key}`)?.value ?? "").trim() === "");
+    !["text", "select", "model"].includes(p.type) && String($(`rd-p-${key}`)?.value ?? "").trim() === "");
 }
 
 /* 「开始检测 / 缓解」解锁条件：已选方法 + 需要抽样的方法完成抽样 + 数值参数全部填写。 */
 function updateRunButton() {
   const btn = $("rd-btn-run");
+  if (state.busy || !currentTarget()) { btn.disabled = true; updateRunHint(); return; }
   if (!state.method) { btn.disabled = true; updateRunHint(); return; }
   if (!samplingDone()) { btn.disabled = true; updateRunHint(); return; }
   btn.disabled = paramsMissing();
@@ -620,6 +1037,8 @@ function updateRunHint() {
     hint.textContent = t("live.hint.need_sampling");
   } else if (paramsMissing()) {
     hint.textContent = t("live.hint.need_params");
+  } else if (state.tab === "blackbox" && state.method === "llm_judge" && String($("rd-p-judge_model")?.value ?? "").trim() === "") {
+    hint.textContent = t("live.hint.judge_model");
   } else if (state.tab === "mitigation" && state.method === "iti" && String($("rd-p-probe")?.value ?? "").trim() === "") {
     hint.textContent = t("live.hint.iti_probe");
   } else if (state.targetId) {
@@ -641,7 +1060,7 @@ function collectParams() {
     params[key] = p.type === "int" ? parseInt(raw, 10)
       : p.type === "float" ? parseFloat(raw) : raw;
   }
-  localStorage.setItem(`rd.params2.${state.tab}.${state.method}`, JSON.stringify(params));
+  paramMemory(`params2`, state.tab, state.method, params);
   return params;
 }
 
@@ -658,22 +1077,13 @@ function collectFitParams() {
     params[key] = p.type === "int" ? parseInt(raw, 10)
       : p.type === "float" ? parseFloat(raw) : raw;
   }
-  localStorage.setItem(`rd.fitparams.${state.tab}.${state.method}`, JSON.stringify(params));
+  paramMemory(`fitparams`, state.tab, state.method, params);
   return params;
 }
 
 /* ---------------- ITI probe 拟合 ----------------
    参数卡「拟合 probe」→ POST api/real/fit_iti_stream（NDJSON），
-   日志逐行写入「输出结果」卡片，完成后自动回填 probe 路径。 */
-function appendFitLog(message) {
-  const lines = $("rd-fitlog-lines");
-  if (!lines) return;
-  lines.append(el2("div", { class: "rd-fitlog-line" }, esc(message)));
-  lines.scrollTop = lines.scrollHeight;
-  const panelBox = $("rd-samples");
-  panelBox.scrollTop = panelBox.scrollHeight;
-}
-
+   日志逐行写入「运行日志」框，完成后自动回填 probe 路径。 */
 async function fitProbe() {
   if (state.busy) return;
   const fit = collectFitParams();
@@ -685,39 +1095,15 @@ async function fitProbe() {
   setBusy(true);
   const fitBtn = $("rd-btn-fit");
   if (fitBtn) fitBtn.disabled = true;
-  // 「输出结果」卡片切到日志视图：ITI 非抽样方法该卡默认隐藏，拟合期间展开；
-  // 原抽样内容暂存，拟合结束后恢复（日志保留至下次渲染覆盖）
-  const panel = $("rd-samples-panel");
-  const samplesBox = $("rd-samples");
-  // 展开日志视图：必须同时移除 no-samples 网格类，否则输出结果与检测结果
-  // 两个面板会叠进同一网格行，日志被检测结果盖住（看起来像"没有输出日志"）
-  document.querySelector(".tut-shell").classList.remove("no-samples");
-  panel.hidden = false;
-  $("rd-no-result").textContent = "07";
   state.fitting = true;
-  samplesBox.className = "rd-fitlog";
-  samplesBox.innerHTML = `<div class="rd-fitlog-header"><span class="rd-fitlog-title">${esc(t("live.fit.log_title"))}</span><button class="rd-fitlog-stop" id="rd-fitlog-stop" type="button">${esc(t("live.fit.stop"))}</button></div><div class="rd-fitlog-lines" id="rd-fitlog-lines"></div>`;
-  // 「停止运行」= Ctrl+C：先请求后端杀掉拟合 worker，再中断本地流
-  const stopBtn = $("rd-fitlog-stop");
-  const aborter = new AbortController();
-  let stopped = false;
-  stopBtn.addEventListener("click", async () => {
-    if (stopped || stopBtn.disabled) return;
-    stopped = true;
-    stopBtn.disabled = true;
-    stopBtn.textContent = t("live.fit.stopping");
-    try {
-      await apiFetch("api/real/stop_fit", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    } catch { /* 后端杀进程失败时，断开流也会触发服务端清理 */ }
-    aborter.abort();
-  });
+  logStart();
   let ok = false;
   try {
     const response = await apiFetch("api/real/fit_iti_stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...fit, probe, top_k: topK, alpha }),
-      signal: aborter.signal,
+      signal: runlog.aborter.signal,
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
@@ -736,81 +1122,62 @@ async function fitProbe() {
         if (!line.trim()) continue;
         const chunk = JSON.parse(line);
         if (chunk.error) throw new Error(chunk.error);
-        if (chunk.log !== undefined) appendFitLog(chunk.log);
+        if (chunk.log) appendLog(chunk.log);
+        if (chunk.status) logLive(phaseText(chunk.status));
         if (chunk.done) final = chunk;
       }
     }
     if (!final) throw new Error(t("live.fit.err_stream"));
-    appendFitLog(tf("live.fit.saved", {
-      path: final.artifact_path, heads: final.heads, accuracy: final.best_accuracy, seconds: final.latency_seconds,
+    logLocal("done", tf("live.fit.saved", {
+      path: final.artifact_path, heads: final.heads, top_k: final.top_k,
+      accuracy: final.best_accuracy, seconds: final.latency_seconds,
     }));
     const probeInput = $("rd-p-probe");
     if (probeInput && final.artifact_path) {
       probeInput.value = final.artifact_path;
-      const stored = JSON.parse(localStorage.getItem(`rd.params2.${state.tab}.${state.method}`) || "{}");
-      stored.probe = final.artifact_path;
-      localStorage.setItem(`rd.params2.${state.tab}.${state.method}`, JSON.stringify(stored));
+      paramMemory(`params2`, state.tab, state.method, { probe: final.artifact_path });
     }
     toast(t("live.fit.done"));
+    logFinish("done");
     ok = true;
   } catch (err) {
-    if (stopped || err.name === "AbortError") {
+    if (stoppedRun(err)) {
       // Ctrl+C 语义：worker 已被杀掉，显存随进程退出释放；保留日志供查看
-      appendFitLog(t("live.fit.stopped_log"));
       toast(t("live.fit.stopped_toast"));
+      logFinish("cancelled");
       ok = true;
     } else {
-      appendFitLog(tf("live.fit.failed", { message: err.message }));
+      logFinish("error", tf("live.fit.failed", { message: err.message }));
     }
   } finally {
     setBusy(false);
     state.fitting = false;
-    const btn = $("rd-fitlog-stop");
-    if (btn) { btn.disabled = true; btn.textContent = stopped ? t("live.fit.state_stopped") : t("live.fit.state_done"); }
-    // 成功 / 失败 / 停止都保留日志视图：成败一目了然；切换方法或抽样时才被覆盖
+    // 成功 / 失败 / 停止都保留日志：成败一目了然；下次运行时才被清空
     updateRunButton();
   }
 }
 
 /* ---------------- 运行 ---------------- */
-/* 运行状态条(仅实时模式):spinner + 正在运行文案 + 已耗时计时,运行结束自动隐藏 */
-let runStatusTimer = null;
+/* 运行期间隐藏结果面板的占位提示（运行进度在上方运行日志框里显示；结束后由 renderResultsPanel 恢复） */
 function showRunStatus() {
-  const strip = $("rd-run-status");
-  if (!strip) return;
-  $("rd-runstatus-text").textContent = tf("live.run.status", {
-    method: state.method ? methodTitle(state.tab, state.method) : "", tab: tabTitle(state.tab),
-  });
-  $("rd-runstatus-elapsed").textContent = "0s";
-  strip.hidden = false;
   $("rd-result-empty").style.display = "none";
-  const startedAt = Date.now();
-  clearInterval(runStatusTimer);
-  runStatusTimer = setInterval(() => {
-    const seconds = Math.floor((Date.now() - startedAt) / 1000);
-    $("rd-runstatus-elapsed").textContent = `${seconds}s`;
-  }, 1000);
-}
-function hideRunStatus() {
-  clearInterval(runStatusTimer);
-  runStatusTimer = null;
-  const strip = $("rd-run-status");
-  if (strip) strip.hidden = true;
 }
 
 async function run() {
+  if (state.busy) return;
   const tab = TABS[state.tab];
   const target = currentTarget();
   if (!target) return toast(t("live.toast.send_first"));
   if (!state.method) return toast(t("live.toast.pick_method"));
   const params = collectParams();
 
-  if (state.tab === "blackbox" && !state.samples) {
+  const needsSamples = samplingMode() === "text";
+  if (state.tab === "blackbox" && needsSamples && !state.samples) {
     setBusy(false);
     const num = $("rd-num-samples").value || "5";
     return showError(tf("live.err.need_samples", { n: num }));
   }
-  if (state.tab === "blackbox" && state.samplesPrompt !== target.prompt) {
+  if (state.tab === "blackbox" && needsSamples && state.samplesPrompt !== target.prompt) {
     return showError(t("live.err.sample_mismatch"));
   }
   if (state.tab === "whitebox" && (state.method === "eigenscore" || state.method === "effective_rank")) {
@@ -825,18 +1192,31 @@ async function run() {
 
   setBusy(true);
   showRunStatus();
+  logStart();
+  // 最新阶段（正在加载模型… / 正在检测…）显示在日志框末尾的临时行；日志逐行写进日志框
+  const onRunPhase = (status) => logLive(phaseText(status));
   try {
     if (state.tab === "whitebox") {
-      const data = await api("detect", {
-        task: "whitebox", method: state.method, prompt: target.prompt, params,
+      const data = await runJob("detect", {
+        task: "whitebox", method: state.method, prompt: target.prompt,
+        params: { ...params, max_new_tokens: parseInt($("rd-max-tokens").value || "512", 10),
+          hidden_state_layer: selectedHiddenLayer() },
         sample_key: state.hiddenSampleKey || null,
-      });
+      }, onRunPhase, appendLog);
       renderDetection(data, state.tab);
+      logFinish("done");
     } else if (state.tab === "blackbox") {
-      const data = await api("detect", {
-        task: "blackbox", method: state.method, prompt: target.prompt, response: target.response, samples: state.samples, params,
-      });
+      // LLM 评审的评审模型写在参数面板里：未填时不发起调用
+      if (state.method === "llm_judge" && !params.judge_model) {
+        setBusy(false);
+        return toast(t("live.toast.judge_model"));
+      }
+      const data = await runJob("detect", {
+        task: "blackbox", method: state.method, prompt: target.prompt, response: target.response,
+        samples: needsSamples ? state.samples : null, params,
+      }, onRunPhase, appendLog);
       renderDetection(data, state.tab);
+      logFinish("done");
     } else {
       const context = $("rd-context").value.trim();
       if (state.method === "cad" && !context) {
@@ -847,27 +1227,78 @@ async function run() {
         setBusy(false);
         return toast(t("live.toast.iti_probe"));
       }
-      const data = await api("mitigate", {
+      const data = await runJob("mitigate", {
         method: state.method, prompt: target.prompt,
-        context: context || null, params,
-      });
+        context: context || null,
+        params: { ...params, max_new_tokens: parseInt($("rd-max-tokens").value || "512", 10) },
+      }, onRunPhase, appendLog);
       renderMitigation(data);
+      logFinish("done");
     }
   } catch (err) {
-    showError(tf("live.run.failed", { label: runLabel(state.tab), message: err.message }));
+    // 「停止实验」是主动取消：不按失败显示，结果面板保持原样
+    if (stoppedRun(err)) logFinish("cancelled");
+    else {
+      showError(tf("live.run.failed", { label: runLabel(state.tab), message: err.message }));
+      logFinish("error", tf("live.run.failed", { label: runLabel(state.tab), message: err.message }));
+    }
   } finally {
-    hideRunStatus();
     setBusy(false);
   }
 }
 
 /* ---------------- 结果渲染 ---------------- */
+/* 后端返回的 viz 块与预设 demo.json 同 schema，交给 preset.js 的渲染器。 */
+function renderVizHtml(blocks, label) {
+  if (!Array.isArray(blocks) || !blocks.length || !window.HLViz) return "";
+  const holder = document.createElement("div");
+  holder.className = "hl-lab rd-viz";
+  if (label) {
+    const caption = document.createElement("p");
+    caption.className = "hl-label";
+    caption.textContent = label;
+    holder.append(caption);
+  }
+  blocks.forEach((block, index) => {
+    try {
+      holder.append(window.HLViz.renderBlock(block, `${block.type}-${index}`));
+    } catch (err) { /* 单个块失败不影响其余结果 */ }
+  });
+  return holder.outerHTML;
+}
+
+/* 检测结论框：数值 → 问题/回答 → risk 公式 → 指标卡，仿预设的 verdict card。 */
+function renderVerdict(verdict) {
+  if (!verdict || typeof verdict !== "object") return "";
+  const tone = verdict.tone === "bad" ? "bad" : "good";
+  const metric = (label, value) => `<div class="hl-metric"><span class="hl-metric-label">${esc(label)}</span><strong class="hl-metric-value">${esc(value)}</strong></div>`;
+  const stats = `<div class="rd-final rd-verdict-stats">
+    <div><div class="big-num">${Number(verdict.score).toFixed(4)}</div><div class="big-label">${esc(t("live.det.score"))}</div></div>
+    <div><div class="big-num">${Number(verdict.risk).toFixed(4)}</div><div class="big-label">${esc(t("live.det.risk"))}</div></div>
+    <div><div class="big-num" style="font-size:16px">${Number(verdict.latency_seconds).toFixed(2)}s</div><div class="big-label">${esc(t("live.det.latency"))}</div></div>
+  </div>`;
+  const metrics = (verdict.metrics || []).map((item) => metric(item.label, item.value)).join("");
+  return `<div class="hl-lab rd-verdict"><section class="hl-block tone-${tone}">
+    <div class="hl-block-head">
+      <p class="hl-block-title">${esc(t("live.det.verdict"))}</p>
+      <span class="hl-card-verdict">${esc(verdict.verdict || "")}</span>
+    </div>
+    ${stats}
+    <p class="hl-card-text"><b>${esc(t("live.det.question"))}</b>${esc(verdict.prompt || "—")}</p>
+    <p class="hl-card-text"><b>${esc(t("live.det.answer"))}</b>${esc(verdict.response || "—")}</p>
+    <p class="hl-card-formula">${esc(verdict.formula || "")}</p>
+    <div class="hl-metrics">${metrics}</div>
+    <p class="hl-footnote">${esc(verdict.threshold || "")}</p>
+  </section></div>`;
+}
+
 function renderDetection(data, tabKey) {
   const f = data.final;
   const badge = f.is_hallucinated
     ? `<span class="rd-badge bad">${esc(t("live.det.bad_high"))}</span>`
     : `<span class="rd-badge ok">${esc(t("live.det.bad_low"))}</span>`;
-  let html = `
+  const hasVerdict = data.verdict && typeof data.verdict === "object";
+  let html = hasVerdict ? renderVerdict(data.verdict) : `
     <div class="rd-final">
       <div><div class="big-num">${f.score.toFixed(4)}</div><div class="big-label">${esc(t("live.det.score"))}</div></div>
       <div><div class="big-num">${f.risk.toFixed(4)}</div><div class="big-label">${esc(t("live.det.risk"))}</div></div>
@@ -875,7 +1306,9 @@ function renderDetection(data, tabKey) {
       <div><div class="big-num" style="font-size:16px">${data.latency_seconds}s</div><div class="big-label">${esc(t("live.det.latency"))}</div></div>
     </div>`;
   const inter = data.intermediates || {};
-  if (inter.tokens) {
+  const hasViz = Array.isArray(data.viz) && data.viz.length > 0 && !!window.HLViz;
+  if (hasViz) html += renderVizHtml(data.viz, t("live.det.process"));
+  if (!hasViz && inter.tokens) {
     html += `<div class="rd-section-title">${esc(t("live.det.token_table"))}</div><table class="rd-table"><tr><th>#</th><th>token</th><th>log p</th><th>${esc(t("live.det.top1"))}</th></tr>`;
     inter.tokens.forEach((token, i) => {
       const lp = inter.token_logprobs[i];
@@ -891,18 +1324,19 @@ function renderDetection(data, tabKey) {
     });
     html += "</table>";
   }
-  if (inter.per_token_entropy) {
+  if (!hasViz && inter.per_token_entropy) {
     html += `<p class="rd-note">${esc(t("live.det.mean_entropy"))}: <b>${inter.mean_entropy}</b></p>`;
   }
-  if (inter.note) html += `<p class="rd-note">${esc(inter.note)}</p>`;
-  if (inter.sentences) {
+  if (!hasViz && inter.note) html += `<p class="rd-note">${esc(inter.note)}</p>`;
+  if (!hasViz && inter.bertscore_model) html += `<p class="rd-note">BERTScore: ${esc(inter.bertscore_model)} · rescale_with_baseline=${Boolean(inter.rescale_with_baseline)}</p>`;
+  if (!hasViz && inter.sentences) {
     html += `<div class="rd-section-title">${esc(t("live.det.sentence_risk"))}</div><table class="rd-table"><tr><th>${esc(t("live.det.sentence"))}</th><th>risk</th></tr>`;
     inter.sentences.forEach((sentence, i) => {
       html += `<tr><td>${esc(sentence)}</td><td>${(inter.sentence_risk[i] || 0).toFixed(4)}</td></tr>`;
     });
     html += `</table>`;
   }
-  if (inter.effective_rank !== undefined) {
+  if (!hasViz && inter.effective_rank !== undefined) {
     html += `<div class="rd-section-title">${esc(t("live.det.spectrum"))}</div>
       <table class="rd-table">
         <tr><th>${esc(t("live.det.effective_rank"))}</th><td>${inter.effective_rank}</td></tr>
@@ -910,7 +1344,7 @@ function renderDetection(data, tabKey) {
         <tr><th>${esc(t("live.det.gram"))}</th><td>${(inter.eigenvalues_gram || []).join(", ")}</td></tr>
       </table>`;
   }
-  if (inter.samples) {
+  if (!hasViz && inter.samples) {
     html += `<div class="rd-section-title">${esc(tf("live.det.samples_used", { n: inter.samples.length }))}</div>`;
     html += inter.samples.map((s, i) => `<p class="rd-note"><b>${i + 1}.</b> ${esc(s.slice(0, 90))}${s.length > 90 ? "…" : ""}</p>`).join("");
   }
@@ -929,6 +1363,7 @@ function renderMitigation(data) {
   if (data.warnings && data.warnings.length) {
     html += `<p class="rd-note">⚠ ${esc(data.warnings.join(t("live.warn.sep")))}</p>`;
   }
+  if (Array.isArray(data.viz) && data.viz.length) html += renderVizHtml(data.viz, t("live.mit.process"));
   if (data.trace && Object.keys(data.trace).length) {
     html += `<div class="rd-section-title">${esc(t("live.mit.trace"))}</div><table class="rd-table">`;
     for (const [key, value] of Object.entries(flatten(data.trace))) {
@@ -960,7 +1395,6 @@ function switchTab(tab) {
   renderMethods();
   renderParams();
   updateSamplingCard();
-  postModelNeeds();
 }
 
 /* ---------------- 内容包 ---------------- */
@@ -1026,8 +1460,10 @@ function initPromptBar() {
 }
 
 async function init() {
+  upgradeStaticDefaults();
   $("rd-btn-generate").addEventListener("click", generate);
   $("rd-btn-sample").addEventListener("click", sample);
+  $("rd-hidden-layer").addEventListener("change", updateRunButton);
   $("rd-btn-run").addEventListener("click", run);
   $("rd-prompt").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); generate(); }
@@ -1036,7 +1472,6 @@ async function init() {
   renderMethods();
   renderParams();
   updateSamplingCard();
-  postModelNeeds();
   renderTargetMarks();
   renderResultsPanel();
   // 内容包（预设问题、论文出处）到位后补渲染：方法区此时才会出现教材链接

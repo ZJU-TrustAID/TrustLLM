@@ -24,6 +24,7 @@ from .child_env import chapter_env
 from .config import HubConfig
 from .devices import resolve_auto_device
 from .env_setup import ChapterEnvError, ensure_chapter_env
+from .model_source import resolve_model_entry
 from .registry import ChapterManifest, ManifestError
 
 
@@ -38,6 +39,7 @@ class ChapterServerManager:
         self._procs: dict[str, subprocess.Popen] = {}
         self._logs: dict[str, Path] = {}
         self._installing: set[str] = set()
+        self._start_locks: dict[str, threading.Lock] = {}
 
     # -- health ---------------------------------------------------------------
     @staticmethod
@@ -92,6 +94,23 @@ class ChapterServerManager:
         return log_dir / f"{toolkit}.log"
 
     def start(
+        self,
+        manifest: ChapterManifest,
+        *,
+        params: dict[str, Any] | None = None,
+        wait: bool = True,
+    ) -> dict[str, Any]:
+        """启动章节前端服务；同一章的并发启动在这里排队，一次只会有一个在启动。
+
+        进入章节时的自动启动和手动点「启动」常常只隔一两秒。以前两个请求各拉起一个进程，
+        后者绑定端口失败，而失败收尾按章节名去停止，清掉的是前者的登记——前者活了下来，
+        却成了 hub 不认领、也无法从 hub 停止的服务。"""
+        with self._lock:
+            lock = self._start_locks.setdefault(manifest.toolkit, threading.Lock())
+        with lock:
+            return self._start(manifest, params=params, wait=wait)
+
+    def _start(
         self,
         manifest: ChapterManifest,
         *,
@@ -165,7 +184,8 @@ class ChapterServerManager:
             try:
                 self._wait_ready(manifest, port, process, log_handle)
             except ChapterServerError:
-                self.stop(manifest.toolkit)
+                # 只停这一次拉起的进程：登记若已不是它（不该发生），不能顺手停掉别人的
+                self.stop(manifest.toolkit, only=process)
                 raise
         log_handle.close()
         status = self.status(manifest)
@@ -203,6 +223,9 @@ class ChapterServerManager:
             role = role_spec["role"]
             required = role_spec.get("required", True)
             entry = params.get("models", {}).get(role) or {}
+            # A repo id whose snapshot is already complete under models/ is handed over as that
+            # local path: the chapter then loads it directly instead of resolving or fetching it.
+            entry, _resolved = resolve_model_entry(entry, self._config.model_roots)
             if _has_model_string(entry):
                 flat[f"models.{role}.entry"] = _entry_string(entry, self._config.root)
             elif required:
@@ -252,11 +275,14 @@ class ChapterServerManager:
             f"等待 {manifest.toolkit} 前端就绪超时（{timeout}s），首次启动可能需要下载模型权重；请查看日志后重试"
         )
 
-    def stop(self, toolkit: str) -> bool:
+    def stop(self, toolkit: str, *, only: subprocess.Popen | None = None) -> bool:
+        """停止 hub 为该章拉起的服务进程组。传入 ``only`` 时，登记的不是这个进程就不停。"""
         with self._lock:
-            process = self._procs.pop(toolkit, None)
-        if process is None:
-            return False
+            process = self._procs.get(toolkit)
+            if process is not None and (only is None or process is only):
+                del self._procs[toolkit]
+            else:
+                return False
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except (ProcessLookupError, PermissionError):

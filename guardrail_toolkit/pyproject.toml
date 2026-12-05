@@ -20,7 +20,7 @@ guardrail-web = "guardrail_toolkit.server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-guardrail_toolkit = ["static/*"]
+guardrail_toolkit = ["static/*", "static/lang/*.js", "static/content/*/*.json", "messages/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

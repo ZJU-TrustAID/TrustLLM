@@ -12,7 +12,7 @@ PYTHON_VERSION="${HUB_PYTHON_VERSION:-3.11}"
 # 覆盖 chapter.yaml 全部任务所需的 extras：白盒/黑盒检测、NLI/句向量辅助模型、
 # OpenAI 兼容后端、数据集、ITI/CAA/校准拟合（scikit-learn）、TruthfulQA 表格
 # 转换（pandas/pyarrow）。
-EXTRAS="${HUB_EXTRAS:-hf,nli,embeddings,openai,datasets,calibration,pca,iti,dataframe}"
+EXTRAS="${HUB_EXTRAS:-hf,nli,embeddings,selfcheck-bertscore,openai,datasets,calibration,pca,iti,dataframe}"
 
 cd "$(dirname "$0")"
 

@@ -112,3 +112,10 @@ def test_iti_simple_default_behavior_unchanged() -> None:
     assert artifact.metadata["best_accuracy"] == pytest.approx(
         max(head.accuracy for head in artifact.heads)
     )
+
+
+def test_iti_official_keeps_full_ranking_for_runtime_top_k() -> None:
+    engine, _ = _build()
+    artifact = fit_iti(engine, _samples(), _official_config())
+    assert len(artifact.heads) > artifact.top_k
+    assert artifact.metadata["heads_total"] == len(artifact.heads)

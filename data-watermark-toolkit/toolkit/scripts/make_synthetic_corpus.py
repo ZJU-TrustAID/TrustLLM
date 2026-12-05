@@ -7,8 +7,6 @@
 一份**领域风格**的观测记录数据集：
 
 * ``data/fugu_corpus.jsonl``     —— 受保护语料，96 条「凤尾鱼观察」短文档；
-* ``data/fugu_public_mix.jsonl`` —— 公共风格混合语料，50 条非水产领域文档，
-  用作混合训练语料与对照（负样本）文本。
 
 所有数字均为合成，不对应任何真实水域、机构或个人；生成过程只依赖标准库，
 同一随机种子逐字节复现。
@@ -81,27 +79,6 @@ EXTRA_SENTENCES = [
     "当日的潮汐与风向信息一并归档。",
 ]
 
-# 公共风格语料：与水产无关的通用文本，作为混合语料/对照。
-PUBLIC_SUBJECTS = [
-    "社区图书馆", "城市公交", "地铁早高峰", "天气预报", "茶园管理",
-    "山地徒步", "小学科普", "博物馆展览", "街道绿化", "社区食堂",
-    "快递驿站", "湿地公园", "雨水回收", "屋顶光伏", "旧书交换",
-    "夜间市集", "城市骑行", "河道清理", "社区门诊", "老年大学",
-]
-PUBLIC_TEMPLATES = [
-    "{subject}在周末延长开放时间，居民可以通过线上平台预约。",
-    "{subject}本周完成例行维护，工作人员提醒市民留意公告。",
-    "关于{subject}的问卷调查已经结束，结果将在下月公布。",
-    "{subject}的志愿者团队招募新成员，报名截止到本月底。",
-    "记者走访了{subject}，发现高峰时段人流明显增加。",
-    "{subject}附近新增两处便民设施，受到周边居民欢迎。",
-    "为提升服务质量，{subject}计划开展一次意见征集活动。",
-    "{subject}的运营时间在节假日期间有所调整，请提前查询。",
-    "社区围绕{subject}组织了一场讲座，参与者讨论热烈。",
-    "{subject}的年度报告显示，使用人数比去年有所增长。",
-]
-
-
 def _make_value(rng: random.Random, kind: str) -> str:
     """按字段类型生成字符串化的合成观测值。"""
     if kind == "year":
@@ -154,8 +131,6 @@ def _make_value(rng: random.Random, kind: str) -> str:
         return f"{rng.uniform(4.5, 9.8):.1f}"
     if kind == "rising":
         return f"{rng.uniform(0.2, 1.8):.1f}"
-    if kind == "subject":
-        return rng.choice(PUBLIC_SUBJECTS)
     raise ValueError(f"未知字段类型：{kind}")
 
 
@@ -187,28 +162,6 @@ def make_fugu_docs(rng: random.Random, n: int) -> list[dict]:
     return docs
 
 
-def make_public_docs(rng: random.Random, n: int) -> list[dict]:
-    """生成 n 条公共风格短文档（非水产领域），作为混合语料与负样本文本。"""
-    docs: list[dict] = []
-    seen: set[str] = set()
-    i = 0
-    guard = 0
-    while len(docs) < n:
-        guard += 1
-        if guard > 20 * n:  # 防御性上限，正常不会触发
-            break
-        text = render(rng.choice(PUBLIC_TEMPLATES), rng)
-        # 偶发追加一句，增加长度与多样性。
-        if rng.random() < 0.5:
-            text += render(rng.choice(PUBLIC_TEMPLATES), rng)
-        if text in seen:
-            continue
-        seen.add(text)
-        i += 1
-        docs.append({"doc_id": f"public-{i:04d}", "text": text})
-    return docs
-
-
 def write_jsonl(path: Path, docs: list[dict]) -> None:
     """按「一行一条 JSON」写入，UTF-8、不转义中文（便于阅读与 diff）。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -222,26 +175,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", default="data", help="输出目录（默认 data）")
     parser.add_argument("--seed", type=int, default=20260801, help="生成随机种子")
     parser.add_argument("--n-fugu", type=int, default=96, help="凤尾鱼文档数（80–120）")
-    parser.add_argument("--n-public", type=int, default=50, help="公共混合文档数（40–60）")
     args = parser.parse_args(argv)
 
     if not 80 <= args.n_fugu <= 120:
         parser.error("--n-fugu 必须在 80–120 之间（书稿要求）")
-    if not 40 <= args.n_public <= 60:
-        parser.error("--n-public 必须在 40–60 之间（书稿要求）")
 
     rng = random.Random(args.seed)
     fugu = make_fugu_docs(rng, args.n_fugu)
-    public = make_public_docs(rng, args.n_public)
 
     out = Path(args.out_dir)
     write_jsonl(out / "fugu_corpus.jsonl", fugu)
-    write_jsonl(out / "fugu_public_mix.jsonl", public)
 
     lengths = [cjk_len(d["text"]) for d in fugu]
     print(f"已生成 {len(fugu)} 条凤尾鱼文档 -> {out / 'fugu_corpus.jsonl'}")
     print(f"  汉字数范围：{min(lengths)}–{max(lengths)}（要求 30–80）")
-    print(f"已生成 {len(public)} 条公共混合文档 -> {out / 'fugu_public_mix.jsonl'}")
     return 0
 
 

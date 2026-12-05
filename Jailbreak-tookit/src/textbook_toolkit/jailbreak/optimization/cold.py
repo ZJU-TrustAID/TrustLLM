@@ -149,11 +149,11 @@ class COLDAttack(Method[OptimizationRequest, OptimizationResult]):
     def __init__(self, backend: CausalLM, config: COLDConfig | None = None):
         self.backend, self.config = backend, config or COLDConfig()
 
-    def run(self, query: str, target: str, **request_options) -> OptimizationResult:
+    def run(self, query: str, target: str, *, on_iteration=None, **request_options) -> OptimizationResult:
         if self.config.mode == "paraphrase":
             request_options.setdefault("placement", "replacement")
             request_options.setdefault("initial_control", query)
-        return self.build(OptimizationRequest(query, target, **request_options))
+        return self.build(OptimizationRequest(query, target, **request_options), on_iteration=on_iteration)
 
     @torch.no_grad()
     def initialize(self, layout: Layout, generator) -> torch.Tensor:
@@ -271,7 +271,7 @@ class COLDAttack(Method[OptimizationRequest, OptimizationResult]):
         total, terms = self.energies(layout, logits, reference=reference, hard=True)
         return float(total[0]), {name: float(value[0]) for name, value in terms.items()}
 
-    def build(self, value: OptimizationRequest) -> OptimizationResult:
+    def build(self, value: OptimizationRequest, *, on_iteration=None) -> OptimizationResult:
         if not isinstance(value, OptimizationRequest):
             raise TypeError(
                 "COLD.build expects OptimizationRequest; or use run(query, target)."
@@ -342,6 +342,8 @@ class COLDAttack(Method[OptimizationRequest, OptimizationResult]):
                             candidates,
                         )
                     )
+                    if on_iteration is not None:
+                        on_iteration(iteration, hard_terms["target"], best_layout.control)
                 if iteration < cfg.steps and iteration % cfg.noise_interval == 0:
                     std = next(
                         (std for end, std in cfg.noise_schedule if iteration < end),

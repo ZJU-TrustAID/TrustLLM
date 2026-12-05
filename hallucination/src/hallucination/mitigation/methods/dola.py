@@ -159,7 +159,9 @@ class DoLaMethod:
                     "step": step,
                     "premature_layer": premature_layer,
                     "jsd": scores[premature_layer],
+                    "layer_scores": {int(layer): float(value) for layer, value in scores.items()},
                     "chosen_token": token,
+                    "chosen_text": engine.decode([int(token)]),
                 }
             )
             if engine.eos_token_id is not None and token == engine.eos_token_id:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .lang import tr
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 import json
@@ -71,10 +73,10 @@ class HuggingFaceSource(DatasetSource):
         # Log only the public endpoint host; never credentials or query strings.
         from urllib.parse import urlsplit
         detail = f"{self.config.id} / {config or self.config.config or 'default'} / {split} · {urlsplit(endpoint).hostname}"
-        with phase("加载数据集", detail):
+        with phase("msg.loading.dataset", detail):
             loaded = load_dataset(self.config.id, config or self.config.config, **kwargs)
         if hasattr(loaded, "__len__"):
-            print(f"[数据] {split} · {len(loaded)} 条记录", flush=True)
+            print(tr("msg.data.records", p0=split, p1=len(loaded)), flush=True)
         if isinstance(loaded, Mapping) and "train" in loaded:
             loaded = loaded["train"]
         return loaded

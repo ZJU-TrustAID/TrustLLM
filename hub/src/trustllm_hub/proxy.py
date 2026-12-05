@@ -7,7 +7,8 @@ loopback ports that never reach the user. The proxy:
 - forwards method, query, headers and body to ``127.0.0.1:{port}``;
 - rewrites ``frame-ancestors 'none'`` to ``'self'`` in CSP headers (the embedded
   page is same-origin with the hub, so no host-specific exception is needed);
-- returns a friendly 503 page when the chapter server is not running yet.
+- returns a friendly 503 page when the chapter server is not running yet, and a
+  distinct 504 when the chapter answers too slowly.
 """
 from __future__ import annotations
 
@@ -22,13 +23,16 @@ _HOP_BY_HOP = {
     "te", "trailers", "transfer-encoding", "upgrade",
 }
 _MAX_BODY_BYTES = 64 * 1024 * 1024
+# 章节接口里有分钟级的同步调用（模型冷加载 + 推理），读超时与各章 chapter.yaml 的
+# timeout: 3600 对齐；连接超时保持短，服务未启动时快速失败。
+_UPSTREAM_TIMEOUT = httpx.Timeout(3600.0, connect=10.0)
 
 
 class ProxyGateway:
     """Forwards requests to chapter frontend servers on loopback ports."""
 
     def __init__(self) -> None:
-        self._client = httpx.AsyncClient(timeout=httpx.Timeout(120.0))
+        self._client = httpx.AsyncClient(timeout=_UPSTREAM_TIMEOUT)
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -49,6 +53,8 @@ class ProxyGateway:
                 self._client.build_request(request.method, url, headers=headers, content=body),
                 stream=True, follow_redirects=False,
             )
+        except httpx.TimeoutException:
+            return _timeout_page(path)
         except httpx.TransportError:
             return _unavailable_page(path)
 
@@ -77,19 +83,32 @@ class ProxyGateway:
         )
 
 
-def _unavailable_page(path: str) -> Response:
-    if path.startswith("api/") or path == "api":
-        return JSONResponse(
-            status_code=503,
-            content={"error": "chapter-server-not-running", "message": "该章交互服务尚未启动"},
-        )
-    html = """<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+_ERROR_PAGE = """<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <style>body{font:14px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
 display:flex;align-items:center;justify-content:center;height:100vh;margin:0;color:#67718a;background:#fafbfc}
 .box{text-align:center}.box h2{color:#1c2330;font-size:16px}</style></head>
-<body><div class="box"><h2>该章交互服务尚未启动</h2>
-<p>请在右侧抽屉上方的「启动交互服务」按钮处启动该章自带前端。</p></div></body></html>"""
-    return HTMLResponse(html, status_code=503)
+<body><div class="box"><h2>%(title)s</h2>
+<p>%(hint)s</p></div></body></html>"""
+
+
+def _gateway_error_page(path: str, *, status: int, error: str, title: str, hint: str) -> Response:
+    if path.startswith("api/") or path == "api":
+        return JSONResponse(status_code=status, content={"error": error, "message": title})
+    return HTMLResponse(_ERROR_PAGE % {"title": title, "hint": hint}, status_code=status)
+
+
+def _unavailable_page(path: str) -> Response:
+    return _gateway_error_page(
+        path, status=503, error="chapter-server-not-running", title="该章交互服务尚未启动",
+        hint="请在工具栏的「启动」按钮处启动该章自带前端。",
+    )
+
+
+def _timeout_page(path: str) -> Response:
+    return _gateway_error_page(
+        path, status=504, error="chapter-server-timeout", title="该章交互服务响应超时",
+        hint="任务可能仍在后台运行；请稍后刷新页面查看结果。",
+    )
 
 
 def proxy_unavailable_data() -> dict[str, Any]:

@@ -22,7 +22,7 @@ let HL_REFS = { base_url: "", methods: {} };
 let HL_UI = { status_columns: [], status_keywords: { ok: [], mask: [], base: [] } };
 
 /* 本演示不展示的方法(SelfCheck 系列与 CAA)。 */
-const HL_HIDDEN_METHODS = new Set(["selfcheck_ngram", "selfcheck_nli", "selfcheck_bertscore", "caa"]);
+const HL_HIDDEN_METHODS = new Set(["selfcheck_ngram", "selfcheck_bertscore", "caa"]);
 
 /* 三个页签(键引用内容包 demo.json 的目录) */
 const HL_PAGE_DEFS = [
@@ -41,7 +41,7 @@ const HL_PAGE_METHOD_GROUPS = {
   blackbox: [
     { titleKey: "group.external_knowledge", keys: ["factscore"] },
     { titleKey: "group.self_eval", keys: ["p_true", "cove_detector"] },
-    { titleKey: "group.consistency", keys: ["exact_match_consistency", "response_cosine_consistency", "response_semantic_entropy"] },
+    { titleKey: "group.consistency", keys: ["exact_match_consistency", "response_cosine_consistency", "response_semantic_entropy", "selfcheck_nli"] },
   ],
   mitigation: [
     { titleKey: "group.factuality", keys: ["dola", "iti"] },
@@ -129,7 +129,6 @@ const hlState = {
   catOpen: null,
   themeId: "hallucinated",
   methodKey: "",
-  coloring: true,
   sampleCount: 4,
   sampledKey: null, // 已抽样的「方法|目标」组合
   sampling: false,
@@ -302,12 +301,6 @@ function hlBuildShell(root) {
   const paperLink = hlEl("a", "hl-paper-link");
   paperLink.hidden = true;
   paperLink.target = "_blank";
-  /* 链接挂进 summary 时(收起选中态),点击只跳转,不触发手风琴开合。 */
-  paperLink.addEventListener("click", (event) => {
-    if (!paperLink.closest("summary")) return;
-    event.preventDefault();
-    window.open(paperLink.href, "_blank", "noopener");
-  });
   const sideFoot = hlEl("div", "hl-side-foot");
   const runBtn = hlEl("button", "hl-run");
   runBtn.type = "button";
@@ -342,14 +335,6 @@ function hlBuildShell(root) {
   const resultTitle = hlEl("p", "hl-panel-title");
   resultTitle.append(resultTitleNo, document.createTextNode(t("panel.result")));
   resultHead.append(resultTitle);
-  const coloringToggle = hlEl("button", "hl-toggle");
-  coloringToggle.type = "button";
-  coloringToggle.hidden = true;
-  coloringToggle.addEventListener("click", () => {
-    hlState.coloring = !hlState.coloring;
-    hlRenderResult();
-  });
-  resultHead.append(coloringToggle);
   const runError = hlEl("div", "hl-run-error");
   runError.hidden = true;
   const resultTabs = hlEl("div", "hl-result-tabs");
@@ -357,11 +342,24 @@ function hlBuildShell(root) {
   boxResult.append(resultHead, runError, resultTabs, resultBody);
   shell.append(boxResult);
 
+  /* ⑦ 检测/缓解过程（条件卡片）：原先放在检测结果内「检测过程」小标题下的图示块与指标明细，
+     拆成独立卡片放在检测结果之下，只有出结果时显示。标题按方法大类切换，编号随检测结果顺延。 */
+  const boxProcess = hlEl("section", "hl-cardbox hl-box-process");
+  const processTitleNo = hlEl("span", "tab-no", "06");
+  const processTitleText = document.createTextNode(t("panel.process.detection"));
+  const processTitle = hlEl("p", "hl-panel-title");
+  processTitle.append(processTitleNo, processTitleText);
+  const processBody = hlEl("div", "hl-result-body");
+  boxProcess.append(processTitle, processBody);
+  boxProcess.hidden = true;
+  shell.append(boxProcess);
+
   root.append(shell);
   Object.assign(hlRefs, {
     shell, chat, contextCard, popover, addBtn, input, sendBtn,
     cats, paperLink, runBtn, runHint, paramsBody,
-    boxSamples, sampleList, boxResult, coloringToggle, runError, resultTabs, resultBody, resultTitleNo,
+    boxSamples, sampleList, boxResult, runError, resultTabs, resultBody, resultTitleNo,
+    boxProcess, processBody, processTitleNo, processTitleText,
   });
 
   /* 点击弹层以外区域关闭预设问题菜单(同教材组件的 document 监听)。 */
@@ -534,7 +532,6 @@ function hlRenderPopover() {
 function hlRenderSide(d) {
   const ref = d.method ? HL_REFS.methods[d.method.key] : null;
   /* 教材链接是常驻元素:每次渲染先摘下来,再挂到所选方法所属小分类的末尾。 */
-  hlRefs.paperLink.remove();
   for (const cat of hlRefs.cats) {
     const { item, details, count, body } = cat;
     /* 编程式设置 open 会触发 toggle 事件,但处理函数发现状态一致后不做任何事。 */
@@ -556,15 +553,9 @@ function hlRenderSide(d) {
     cat.labelSub.textContent = collapsedSel ? t(selectedGroup.titleKey) : "";
     count.hidden = collapsedSel;
 
+    /* 收起选中态:本大类列表不渲染(收起不可见) */
+    if (collapsedSel) continue;
     body.replaceChildren();
-    /* 收起选中态:教材链接插在本大类(details)之后,显示在高亮标题框与分割线之间;
-       本大类列表不渲染(收起不可见),否则下方循环会把链接挪进隐藏 body。 */
-    if (collapsedSel && ref) {
-      hlRefs.paperLink.hidden = false;
-      hlRefs.paperLink.classList.add("in-summary");
-      cat.details.after(hlRefs.paperLink);
-      continue;
-    }
     for (const group of HL_PAGE_METHOD_GROUPS[item.id]) {
       const groupMethods = group.keys
         .filter((key) => !HL_HIDDEN_METHODS.has(key))
@@ -590,20 +581,9 @@ function hlRenderSide(d) {
         wrap.append(btn);
       }
       body.append(wrap);
-      if (ref && group.keys.filter((k) => !HL_HIDDEN_METHODS.has(k)).includes(hlState.methodKey)) {
-        hlRefs.paperLink.hidden = false;
-        hlRefs.paperLink.classList.remove("in-summary");
-        body.append(hlRefs.paperLink);
-      }
     }
   }
-
-  /* 方法说明卡（链接已在上方挂入小分类末尾） */
-  if (d.method && ref) {
-    hlRefs.paperLink.href = ref.anchor ? `${HL_REFS.base_url}#${ref.anchor}` : HL_REFS.base_url;
-    hlRefs.paperLink.title = ref.paper || t("preset.ref.fallback");
-    hlRefs.paperLink.textContent = tf("preset.ref.link", { section: refSection(ref) });
-  }
+  void ref; // 教材链接已改挂在过程卡片的「方法原理」标题行(见 hlRenderPrinciple)
 
   /* 运行按钮与引导提示 */
   hlRefs.runBtn.textContent = hlState.running
@@ -659,6 +639,7 @@ function hlRenderSamples(d) {
   const show = d.needsSamples && d.sampled;
   hlRefs.boxSamples.hidden = !show;
   hlRefs.resultTitleNo.textContent = show ? "06" : "05"; // 检测结果编号顺延
+  hlRefs.processTitleNo.textContent = show ? "07" : "06"; // 检测/缓解过程再顺延一位
   hlRefs.sampleList.replaceChildren();
   if (!show) return;
   d.samples.slice(0, hlState.sampleCount).forEach((text, index) => {
@@ -671,15 +652,10 @@ function hlRenderSamples(d) {
 /* ---------- ⑥ 检测结果(按记录归档 + 多方法标签切换) ---------- */
 
 function hlRenderResult(d) {
-  const { boxResult, runError, resultTabs, resultBody, coloringToggle } = hlRefs;
+  const { boxResult, runError, resultTabs, resultBody } = hlRefs;
   void boxResult;
   runError.hidden = !hlState.runError;
   runError.textContent = hlState.runError ?? "";
-  coloringToggle.hidden = !d.activeResult;
-  coloringToggle.textContent = tf("preset.coloring", {
-    state: hlState.coloring ? t("preset.coloring.on") : t("preset.coloring.off"),
-  });
-  coloringToggle.setAttribute("aria-pressed", String(hlState.coloring));
 
   resultTabs.replaceChildren();
   resultTabs.hidden = !(d.activeResults.length > 1);
@@ -693,29 +669,43 @@ function hlRenderResult(d) {
     resultTabs.append(tab);
   });
 
+  /* 正在展示的结果所属的大类：以结果自身为准，而不是当前选中的方法——
+     用结果标签在检测/缓解方法之间切换时，当前选中项可能并不是正在展示的那条 */
+  const resultPage = d.activeResult
+    ? (HL_PAGE_DEFS.find((item) => item.id === d.activeResult.pageId) ?? d.page)
+    : d.page;
+
+  /* 过程卡片：标题跟随展示中的结果；没有结果（或该方法没有过程内容）时整卡隐藏 */
+  const { boxProcess, processBody, processTitleNo, processTitleText } = hlRefs;
+  processBody.replaceChildren();
+  const processLabel = t(resultPage.group === "detection" ? "panel.process.detection" : "panel.process.mitigation");
+  processTitleText.textContent = processLabel;
+  processTitleNo.textContent = hlRefs.resultTitleNo.textContent === "06" ? "07" : "06";
+  boxProcess.setAttribute("aria-label", processLabel);
+
   resultBody.replaceChildren();
   if (d.activeResult && d.target) {
-    resultBody.append(hlRenderAnalysis(d.activeResult, d.page));
+    const { body, process } = hlRenderAnalysis(d.activeResult, resultPage);
+    resultBody.append(body);
+    processBody.append(...process);
+    boxProcess.hidden = process.length === 0;
   } else {
     resultBody.append(
       hlEl("p", "hl-result-empty", d.target ? t("preset.result.empty_target") : t("preset.result.empty")),
     );
+    boxProcess.hidden = true;
   }
 }
 
-/* ---------- 分析结果:⑥ 内的单条结果卡片 ---------- */
+/* ---------- 分析结果:⑥ 检测结果内的单条结果卡片 + ⑦ 过程卡片的内容 ----------
+   返回 { body, process }：body = 结论卡 / 词元标注 / 结果说明；
+   process = 图示块与指标明细（原「检测过程」小标题下的部分），放进独立的过程卡片。 */
 
 function hlRenderAnalysis(result, page) {
   const payload = result.payload;
   const body = hlEl("div", "hl-result-body");
-
-  const head = hlEl("div", "hl-sample-head");
-  const headLeft = hlEl("div");
-  headLeft.append(hlEl("h4", null, payload.prompt));
-  const chips = hlEl("div", "hl-sample-chips");
-  chips.append(hlEl("span", "hl-chip", pageNav(page)), hlEl("span", "hl-chip accent", result.title));
-  head.append(headLeft, chips);
-  body.append(head);
+  const process = [];
+  void page; // 问题标题与分类标签行已移除（问题见模型问答，方法见结果标签）；page 留作后续扩展
 
   const marksPair = payload.token_marks && "baseline" in payload.token_marks ? payload.token_marks : null;
   const singleMarks = payload.token_marks && !("baseline" in payload.token_marks) ? payload.token_marks : null;
@@ -724,17 +714,15 @@ function hlRenderAnalysis(result, page) {
     body.append(hlRenderOutputCompare(payload.compare, marksPair));
   } else {
     body.append(hlRenderCompareCards(payload.compare, true));
-    if (singleMarks) body.append(hlRenderTokenMarksBlock(singleMarks));
   }
 
-  if (payload.viz.length > 0) {
-    body.append(hlEl("p", "hl-label", page.group === "detection" ? t("preset.viz.detect") : t("preset.viz.mitigate")));
-  }
-  payload.viz.forEach((block, index) => {
-    body.append(hlRenderVizBlock(block, `${block.type}-${index}`));
-  });
+  /* 方法原理放最上面，标题与「指标明细」同级；之后过程内容统一排成「第 1 步 / 第 2 步 …」装进一个大框。
+     单条回答的词元级标注不单独成块，放在第 1 步内容的下面、仍在过程大框内 */
+  const principle = hlRenderPrinciple(result.methodKey);
+  if (principle) process.push(principle);
+  if (payload.viz.length > 0) process.push(hlRenderSteps(payload.viz, singleMarks));
 
-  if (payload.method_scores.length > 0) body.append(hlRenderScoreTable(payload.method_scores));
+  if (payload.method_scores.length > 0) process.push(hlRenderScoreTable(payload.method_scores));
 
   if (payload.warnings.length > 0) {
     const notice = hlEl("div", "hl-notice");
@@ -744,15 +732,15 @@ function hlRenderAnalysis(result, page) {
     notice.append(text);
     body.append(notice);
   }
-  return body;
+  return { body, process };
 }
 
 /* ---------- 词元标注与图例 ---------- */
 
-function hlRenderTokenLine(marks, coloring) {
+function hlRenderTokenLine(marks) {
   const line = hlEl("p", "hl-tokens");
   marks.tokens.forEach((token, index) => {
-    const span = hlEl("span", coloring ? `hl-tok-${token.cls}` : "hl-tok coloring-off", token.text);
+    const span = hlEl("span", `hl-tok-${token.cls}`, token.text);
     if (token.tip) span.title = token.tip;
     line.append(span);
     void index;
@@ -786,26 +774,20 @@ function hlRenderOutputCompare(compare, marks) {
     const out = hlEl("div", `hl-out-block ${cls}`);
     const caption = hlEl("div", `hl-out-caption ${cls}`);
     caption.append(hlEl("span", null, card.title), hlEl("span", "hl-out-verdict", card.verdict));
-    out.append(caption, hlRenderTokenLine(mark, hlState.coloring), hlRenderLegend(mark));
+    out.append(caption, hlRenderTokenLine(mark), hlRenderLegend(mark));
     grid.append(out);
   }
   block.append(grid, hlEl("p", "hl-footnote", compare.threshold_note));
   return block;
 }
 
-function hlRenderTokenMarksBlock(marks) {
-  const block = hlEl("div", "hl-block");
-  const head = hlEl("div", "hl-block-head");
-  head.append(hlEl("p", "hl-block-title", t("preset.block.token_marks")));
-  block.append(head, hlRenderTokenLine(marks, hlState.coloring), hlRenderLegend(marks));
-  return block;
-}
-
 /* ---------- 对照/检测结论卡片 ---------- */
 
 function hlRenderCompareCards(compare, single) {
-  const block = hlEl("div", "hl-block");
-  block.append(hlEl("p", "hl-block-title", t(single ? "preset.block.detect_verdict" : "preset.block.compare_verdict")));
+  /* 不带外框：只保留结论卡本身，与下方各框同宽。检测结论不加小标题（卡片上方已有方法标签）；
+     缓解对照仍保留「对照结论」小标题 */
+  const block = hlEl("div", "hl-block hl-block-bare");
+  if (!single) block.append(hlEl("p", "hl-block-title", t("preset.block.compare_verdict")));
   const grid = hlEl("div", "hl-compare");
   compare.cards.forEach((card) => {
     const article = hlEl("article", `hl-card tone-${card.tone}${card.active ? " active" : ""}`);
@@ -841,10 +823,38 @@ function hlRenderCompareCards(compare, single) {
   return block;
 }
 
+/* ---------- 方法原理：当前展示结果所用方法的原理说明(词典 preset.principle.<key>) ----------
+   标题行 = 「方法原理」+ 方法名 + 教材链接，与「指标明细」同级；说明文字单独装在一个框里。
+   词典没有该方法时返回 null，整块不显示。 */
+function hlRenderPrinciple(methodKey) {
+  const textKey = `preset.principle.${methodKey}`;
+  if (!hlHasText(textKey)) return null;
+  const block = hlEl("div", "hl-block hl-block-bare");
+  const title = hlEl("p", "hl-block-title hl-principle-head");
+  title.append(document.createTextNode(t("preset.block.principle")));
+  const name = methodKey && hlHasText(`method.${methodKey}`) ? t(`method.${methodKey}`) : "";
+  if (name) title.append(hlEl("span", "hl-principle-method", name));
+  /* 教材链接是常驻元素:跟随展示中的结果,每次挂到标题行末尾 */
+  const ref = HL_REFS.methods[methodKey];
+  if (ref) {
+    const { paperLink } = hlRefs;
+    paperLink.hidden = false;
+    paperLink.href = ref.anchor ? `${HL_REFS.base_url}#${ref.anchor}` : HL_REFS.base_url;
+    paperLink.title = ref.paper || t("preset.ref.fallback");
+    paperLink.textContent = tf("preset.ref.link", { section: refSection(ref) });
+    title.append(paperLink);
+  }
+  const frame = hlEl("div", "hl-block hl-principle");
+  frame.append(hlEl("p", "hl-principle-text", t(textKey)));
+  block.append(title, frame);
+  return block;
+}
+
 /* ---------- 指标明细 ---------- */
 
 function hlRenderScoreTable(rows) {
-  const block = hlEl("div", "hl-block");
+  /* 不带外框（同检测结论）：标题作为区块小标题，指标行与上方各框同宽 */
+  const block = hlEl("div", "hl-block hl-block-bare");
   block.append(hlEl("p", "hl-block-title", t("preset.block.scores")));
   const wrap = hlEl("div", "hl-scores");
   rows.forEach((row) => {
@@ -871,17 +881,66 @@ function hlRenderScoreMeter(kind, label, value) {
 
 /* ---------- 可视化块(13 种,与教材组件一一对应) ---------- */
 
-function hlRenderVizBlock(block, key) {
-  const blockEl = hlEl("div", "hl-block");
-  const head = hlEl("div", "hl-block-head");
-  head.append(hlEl("p", "hl-block-title", block.title));
-  blockEl.append(head);
+/* 过程步骤号：标题里已带「第 N 步 ·」「第 N-M 步 ·」「Step N ·」的沿用作者给的编号（同一部
+   下来源可能有两个「第 1 步」分块），其余按顺序接着编；标题去掉该前缀只留名称。
+   返回 { label, title }，label 为 null 表示标题里没有数字步骤。
+   前缀的写法随语言（词典 preset.step.pattern，服务端标题也按语言给），页面加载时定一次（切换语言会重载）。 */
+const HL_STEP_PREFIX = new RegExp(`^(?:${t("preset.step.pattern")})\\s*[·:：]\\s*`);
+
+function hlStepLabel(title) {
+  const match = HL_STEP_PREFIX.exec(title ?? "");
+  if (!match) return { label: null, title };
+  return { label: tf("preset.step.n", { n: match[1].replace(/\s+/g, "") }), title: title.slice(match[0].length) };
+}
+
+/* 所有过程块装进一个大框：每块 = 步骤号徽标 + 名称 + 内容 + 注释，步骤之间用分隔线。
+   marks(词元级标注)有值时接在第 1 步的内容下面 */
+function hlRenderSteps(blocks, marks) {
+  const frame = hlEl("div", "hl-block hl-steps");
+  let next = 1;
+  blocks.forEach((block, index) => {
+    const parsed = hlStepLabel(block.title);
+    let label = parsed.label;
+    if (label === null) {
+      label = tf("preset.step.n", { n: String(next) });
+      next += 1;
+    } else {
+      const last = parseInt(label.replace(/\D+/g, " ").trim().split(/\s+/).pop(), 10);
+      next = (Number.isFinite(last) ? last : next - 1) + 1;
+    }
+    const step = hlEl("section", "hl-step");
+    step.setAttribute("aria-label", `${label} ${parsed.title}`);
+    const head = hlEl("div", "hl-step-head");
+    if (block.unnumbered) {
+      /* 不占步骤号的补充说明块：只有标题，没有徽标 */
+      head.append(hlEl("p", "hl-step-title", block.title ?? ""));
+    } else {
+      head.append(hlEl("span", "hl-step-badge", label), hlEl("p", "hl-step-title", parsed.title));
+    }
+    step.append(head, hlRenderVizContent(block, `${block.type}-${index}`));
+    if (index === 0 && marks) {
+      const marked = hlEl("div", "hl-step-marks");
+      marked.append(hlRenderTokenLine(marks), hlRenderLegend(marks));
+      step.append(marked);
+    }
+    frame.append(step);
+  });
+  return frame;
+}
+
+/* 单个过程块的内容（不含外框与标题，由 hlRenderSteps 统一包装） */
+function hlRenderVizContent(block, key) {
+  const blockEl = hlEl("div", "hl-step-body");
+  /* 块带 lines 时连等式画在本块内容之前；formula 块只有连等式 */
+  if (block.lines?.length) blockEl.append(hlRenderFormula(block));
   switch (block.type) {
     case "token-bars": blockEl.append(hlRenderBars(block)); break;
     case "layer-curve": blockEl.append(hlRenderCurve(block)); break;
     case "logit-table":
     case "steps-table": blockEl.append(hlRenderTable(block)); break;
     case "cluster-view": blockEl.append(hlRenderClusters(block)); break;
+    case "fact-split": blockEl.append(hlRenderFactSplit(block)); break;
+    case "retrieval-list": blockEl.append(hlRenderRetrieval(block)); break;
     case "claim-table": blockEl.append(hlRenderClaims(block)); break;
     case "qa-chain": blockEl.append(hlRenderQaChain(block)); break;
     case "matrix": blockEl.append(hlRenderMatrix(block)); break;
@@ -892,9 +951,40 @@ function hlRenderVizBlock(block, key) {
     case "sample-badges": blockEl.append(hlRenderSampleBadges(block)); break;
     default: break;
   }
+  /* 块可以带附属内容 parts:每项是一个完整的 viz 块(可带小标题),依次画在本块内容之后 */
+  for (const part of block.parts ?? []) {
+    if (part.title) blockEl.append(hlEl("p", "hl-step-subtitle", part.title));
+    blockEl.append(hlRenderVizContent(part));
+  }
   if (block.note) blockEl.append(hlEl("p", "hl-footnote", block.note));
   void key;
   return blockEl;
+}
+
+/* 连等式:每行一个从公式代入到结果的推导过程。行内 $…$ 是 LaTeX(KaTeX 渲染),其余是纯文本 */
+function hlFormulaLine(line) {
+  const paragraph = hlEl("p", "hl-formula-line");
+  String(line)
+    .split(/(\$[^$]+\$)/)
+    .forEach((part) => {
+      if (!part) return;
+      if (part.startsWith("$") && part.endsWith("$")) {
+        const math = hlEl("span");
+        math.innerHTML = window.katex
+          ? katex.renderToString(part.slice(1, -1), { throwOnError: false })
+          : part;
+        paragraph.append(math);
+      } else {
+        paragraph.append(document.createTextNode(part));
+      }
+    });
+  return paragraph;
+}
+
+function hlRenderFormula(block) {
+  const wrap = hlEl("div", "hl-formula");
+  (block.lines ?? []).forEach((line) => wrap.append(hlFormulaLine(line)));
+  return wrap;
 }
 
 function hlRenderBars(block) {
@@ -1019,24 +1109,76 @@ function hlRenderClusters(block) {
   return grid;
 }
 
+/* 拆解:待核验回答 → 逐条列出的原子事实(FActScore 第 1 步) */
+function hlRenderFactSplit(block) {
+  const wrap = hlEl("div", "hl-factsplit");
+  const source = hlEl("p", "hl-factsplit-source");
+  source.append(hlEl("span", "hl-factsplit-tag", t("preset.factsplit.source")), document.createTextNode(block.source ?? ""));
+  wrap.append(source);
+  const facts = block.facts ?? [];
+  const head = hlEl("p", "hl-factsplit-count", block.count_label ?? tf("preset.factsplit.count", { n: facts.length }));
+  wrap.append(head);
+  if (facts.length === 0) {
+    wrap.append(hlEl("p", "hl-factsplit-empty", t("preset.factsplit.none")));
+    return wrap;
+  }
+  const list = hlEl("ol", "hl-fact-list");
+  for (const fact of facts) list.append(hlEl("li", "hl-fact-item", fact));
+  wrap.append(list);
+  return wrap;
+}
+
+/* 检索:每条原子事实 → 按相似度降序的证据(FActScore 第 2 步);悬停证据看原文 */
+function hlRenderRetrieval(block) {
+  const wrap = hlEl("div", "hl-retrieval");
+  (block.items ?? []).forEach((item) => {
+    const row = hlEl("div", "hl-retrieval-row");
+    row.append(hlEl("p", "hl-retrieval-fact", item.fact ?? ""));
+    const chips = hlEl("div", "hl-chips");
+    const candidates = item.candidates ?? [];
+    if (candidates.length === 0) {
+      chips.append(hlEl("span", "hl-retrieval-empty", t("preset.retrieval.none")));
+    }
+    candidates.forEach((candidate, index) => {
+      const chip = hlEl("span", "hl-chip");
+      chip.append(hlEl("b", null, String(index + 1)));
+      chip.append(document.createTextNode(tf("preset.retrieval.title", { title: candidate.title ?? "" })));
+      chip.append(hlEl("small", null, tf("preset.retrieval.similarity", { value: Number(candidate.similarity).toFixed(2) })));
+      if (candidate.snippet) chip.title = candidate.snippet;
+      chips.append(chip);
+    });
+    row.append(chips);
+    wrap.append(row);
+  });
+  return wrap;
+}
+
+/* 核验:每条原子事实的判定、定案证据与 NLI 概率(FActScore 第 3 步) */
 function hlRenderClaims(block) {
   const wrap = hlEl("div");
   (block.rows ?? []).forEach((row) => {
-    const claim = hlEl("div", "hl-claim");
+    const claim = hlEl("div", `hl-claim claim-${row.label}`);
     claim.style.marginBottom = "10px";
     const headRow = hlEl("div", "hl-cardrow-head");
+    const name = hlEl("span", "hl-claim-name");
+    if (row.index) {
+      name.append(hlEl("span", "hl-claim-index", tf(block.unit ?? "preset.claim.fact_n", { n: row.index })));
+    }
+    name.append(document.createTextNode(row.claim));
     headRow.append(
-      hlEl("span", null, row.claim),
+      name,
       hlEl("span", "hl-claim-label", claimLabel(block, row.label)),
     );
     claim.append(headRow);
     claim.append(hlEl("p", "hl-claim-evidence", tf("preset.claim.evidence", {
-      title: row.evidence_title ?? t("preset.claim.no_evidence"),
+      title: row.evidence_title || t("preset.claim.no_evidence"),
       snippet: row.evidence_snippet || t("preset.claim.none"),
     })));
-    claim.append(hlEl("p", "hl-claim-values", tf("preset.claim.values", {
-      entailment: hlPercent(row.entailment), contradiction: hlPercent(row.contradiction),
-    })));
+    const values = { entailment: hlPercent(row.entailment), contradiction: hlPercent(row.contradiction) };
+    claim.append(hlEl("p", "hl-claim-values", row.neutral == null
+      ? tf("preset.claim.values", values)
+      : tf("preset.claim.values3", { ...values, neutral: hlPercent(row.neutral) })));
+    if (row.compared) claim.append(hlEl("p", "hl-claim-compared", tf("preset.claim.compared", { n: row.compared })));
     wrap.append(claim);
   });
   return wrap;
@@ -1090,7 +1232,8 @@ function hlRenderMatrix(block) {
     tr.append(hlEl("th", null, block.row_labels?.[rowIndex]));
     row.forEach((value, cellIndex) => {
       const td = hlEl("td", "hl-matrix-cell", hlFormatValue(block.format, value));
-      td.style.backgroundColor = `rgba(var(--hl-heat), ${Math.max(0.06, Number(value) * 0.55)})`;
+      const shade = block.weights?.[rowIndex]?.[cellIndex] ?? Number(value);
+      td.style.backgroundColor = `rgba(var(--hl-heat), ${Math.min(1, Math.max(0.06, Number(shade) * 0.55))})`;
       tr.append(td);
       void cellIndex;
     });
@@ -1179,11 +1322,14 @@ function hlRenderPairView(block) {
 function hlRenderSampleBadges(block) {
   const grid = hlEl("div", "hl-cards-grid");
   (block.items ?? []).forEach((item) => {
-    const card = hlEl("div", item.matched ? "hl-badge ok" : "hl-badge bad");
+    /* matched 为 null:本方法不对采样做一致性判定,只展示文本(中性样式、无徽标) */
+    const neutral = item.matched === null || item.matched === undefined;
+    const card = hlEl("div", neutral ? "hl-badge" : item.matched ? "hl-badge ok" : "hl-badge bad");
     card.style.display = "grid";
     card.style.gap = "6px";
     const headRow = hlEl("div", "hl-cardrow-head");
-    headRow.append(hlEl("span", null, item.label), hlEl("span", "hl-badge-verdict", item.matched ? t("preset.badge.match") : t("preset.badge.mismatch")));
+    headRow.append(hlEl("span", null, item.label));
+    if (!neutral) headRow.append(hlEl("span", "hl-badge-verdict", item.matched ? t("preset.badge.match") : t("preset.badge.mismatch")));
     const text = hlEl("p", null, item.text);
     text.style.margin = "0";
     card.append(headRow, text);
@@ -1202,19 +1348,28 @@ async function hlGenerateAnswer() {
   hlState.popoverOpen = false;
   hlRenderPopover();
   const token = ++hlState.runToken;
+  await hlStreamAnswer(d.theme.prompt, d.theme.id, hlMethodAnswer(d.theme, hlState.methodKey), token);
+  if (hlState.runToken === token) hlRenderAll();
+}
+
+/* 某个方法在某个场景上核验的回答:场景自己的回答,或内容包为该方法另备的(如 FActScore 的长回答) */
+function hlMethodAnswer(theme, methodKey) {
+  return theme?.method_responses?.[methodKey] ?? theme?.response ?? "";
+}
+
+/* 把一条回答逐字流式写入对话并登记为记录,返回记录 id;被更新的操作打断时返回 null */
+async function hlStreamAnswer(prompt, themeId, text, token) {
   const userId = hlState.nextMessageId++;
   const assistantId = hlState.nextMessageId++;
   const recordId = `rec-${hlState.records.length + 1}-${Date.now()}`;
   hlState.messages.push(
-    { id: userId, role: "user", text: d.theme.prompt },
-    { id: assistantId, role: "assistant", text: "", themeId: d.theme.id, streaming: true },
+    { id: userId, role: "user", text: prompt },
+    { id: assistantId, role: "assistant", text: "", themeId, streaming: true },
   );
   hlRenderChat();
   hlRenderComposer(hlDerived());
-
-  const text = d.theme.response;
   for (let index = 1; index <= text.length; index += 1) {
-    if (hlState.runToken !== token) return;
+    if (hlState.runToken !== token) return null;
     const item = hlState.messages.find((msg) => msg.id === assistantId);
     if (item) item.text = text.slice(0, index);
     const entry = hlMsgNodes.get(assistantId);
@@ -1224,15 +1379,15 @@ async function hlGenerateAnswer() {
     }
     await hlSleep(26);
   }
-  if (hlState.runToken !== token) return;
-  hlState.records.push({ id: recordId, themeId: d.theme.id, prompt: d.theme.prompt, response: text });
+  if (hlState.runToken !== token) return null;
+  hlState.records.push({ id: recordId, themeId, prompt, response: text });
   hlState.targetId = null; // 新回答生成后回到默认「检测最新」
   const done = hlState.messages.find((msg) => msg.id === assistantId);
   if (done) {
     done.streaming = false;
     done.recordId = recordId;
   }
-  hlRenderAll();
+  return recordId;
 }
 
 /* 抽样:需采样的一致性方法先点「抽样」,完成后 ⑤ 输出结果框才显示采样回答。 */
@@ -1254,13 +1409,22 @@ async function hlSampleAnswers() {
 
 /* 第二步:对当前目标回答运行所选方法,取预置结果按记录归档;同方法重跑覆盖。 */
 async function hlRunMethod() {
-  const d = hlDerived();
+  let d = hlDerived();
   if (!hlState.data || !d.method || !d.target || d.busy) return;
   const token = ++hlState.runToken;
   hlState.running = true;
   hlState.runError = "";
   hlRenderSide(d);
   try {
+    /* 所选方法核验的是另一条回答时(如 FActScore 的长回答),先把它作为新回答重放进对话,再检测它,
+       让对话气泡、结果卡与过程块里的回答保持一致 */
+    const theme = hlState.data.themes.find((item) => item.id === d.target.themeId);
+    const answer = hlMethodAnswer(theme, d.method.key);
+    if (answer && answer !== d.target.response) {
+      const recordId = await hlStreamAnswer(d.target.prompt, d.target.themeId, answer, token);
+      if (hlState.runToken !== token) return;
+      if (recordId) d = hlDerived();
+    }
     await hlSleep(320); // 模拟在线计算(不调用模型)
     if (hlState.runToken !== token) return;
     const payload = hlState.data.results[`${d.method.key}|${d.target.themeId}`];
@@ -1322,3 +1486,23 @@ async function hlRunMethod() {
   }
   hlRenderAll();
 })();
+
+/* 实时工作台复用预设的 viz 渲染器：块 schema 与 demo.json 完全一致。
+   实时结果逐块渲染,每块单独成框,标题前带步骤徽标(与预设的过程大框一致);
+   key 形如「<类型>-<序号>」,序号是块在 viz 数组里的位置。 */
+function hlRenderVizBlock(block, key) {
+  const order = Number(String(key).split("-").pop());
+  const parsed = hlStepLabel(block.title);
+  const blockEl = hlEl("div", "hl-block");
+  const head = hlEl("div", "hl-step-head");
+  if (block.unnumbered) {
+    head.append(hlEl("p", "hl-step-title", block.title ?? ""));
+  } else {
+    const badge = parsed.label ?? tf("preset.step.n", { n: String((Number.isFinite(order) ? order : 0) + 1) });
+    head.append(hlEl("span", "hl-step-badge", badge), hlEl("p", "hl-step-title", parsed.title ?? ""));
+  }
+  blockEl.append(head, hlRenderVizContent(block, key));
+  return blockEl;
+}
+
+window.HLViz = { renderBlock: hlRenderVizBlock };

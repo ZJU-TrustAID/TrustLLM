@@ -79,8 +79,8 @@ COMPONENTS: dict[str, Component] = {
         ),
         checks=(
             "entry_object", "absolute_path", "path_not_empty", "dir_exists", "config_json",
-            "tokenizer_config", "repo_format", "base_url_present", "api_key_env_present",
-            "model_present",
+            "tokenizer_config", "repo_format", "local_snapshot", "base_url_present",
+            "api_key_env_present", "model_present",
         ),
     ),
 }

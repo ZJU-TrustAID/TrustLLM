@@ -1,6 +1,8 @@
 """Local Qwen generation over the loopback vLLM service."""
 from __future__ import annotations
 
+from .lang import tr
+
 import json
 import time
 from urllib.error import HTTPError, URLError
@@ -35,11 +37,11 @@ class LocalQwen:
             pass
         return {"model": self.model, "model_name": "Qwen3.5-9B", "state": state}
 
-    def generate(self, text, *, max_new_tokens=512, seed=None):
+    def generate(self, text, *, max_new_tokens=512, seed=None, on_progress=None):
         if not isinstance(text, str) or not text.strip():
-            raise ValueError("Qwen 输入不能为空")
+            raise ValueError(tr("msg.qwen.input.must.not.be.empty"))
         if type(max_new_tokens) is not int or not 32 <= max_new_tokens <= 2048:
-            raise ValueError("生成长度必须为 32–2048 之间的整数")
+            raise ValueError(tr("msg.generation.length.must.be.an.integer.between.32.and.2048"))
         payload = {
             "model": self.model,
             "messages": [{"role": "user", "content": text}],
@@ -50,17 +52,43 @@ class LocalQwen:
         }
         if seed is not None:
             payload["seed"] = int(seed)
+        if on_progress is not None:
+            payload['stream'] = True
+            payload['stream_options'] = {'include_usage': True}
         request = Request(self.base_url + "/chat/completions", data=json.dumps(payload).encode(),
                           headers={"Content-Type": "application/json"})
         started = time.perf_counter()
         try:
             with self._opener.open(request, timeout=self.timeout) as response:
-                data = json.load(response)
+                if on_progress is None:
+                    data = json.load(response)
+                else:
+                    content, finish, usage, done = '', None, {}, False
+                    for line in response:
+                        line = line.decode('utf-8').strip()
+                        if not line.startswith('data:'):
+                            continue
+                        chunk = line[5:].strip()
+                        if chunk == '[DONE]':
+                            done = True
+                            break
+                        chunk = json.loads(chunk)
+                        if chunk.get('error'):
+                            raise RuntimeError('Generation stream failed')
+                        if chunk.get('usage'): usage = chunk['usage']
+                        for choice in chunk.get('choices', []):
+                            text_delta = choice.get('delta', {}).get('content') or ''
+                            content += text_delta
+                            if text_delta: on_progress(len(content))
+                            if choice.get('finish_reason'): finish = choice['finish_reason']
+                    if not done or finish not in ('stop', 'length'):
+                        raise RuntimeError('Generation stream ended before completion')
+                    data = {'choices':[{'message':{'content':content},'finish_reason':finish}], 'usage':usage}
         except HTTPError as exc:
-            message = "Qwen 请求被拒绝，请检查输入长度与生成设置" if exc.code == 400 else "Qwen 服务推理失败，请检查模型服务日志"
+            message = tr("msg.qwen.rejected.the.request.check.the.input.length.and.generation.s") if exc.code == 400 else tr("msg.qwen.inference.failed.check.the.model.service.logs")
             raise RuntimeError(message) from exc
         except (URLError, TimeoutError, OSError) as exc:
-            raise RuntimeError("Qwen 服务尚未就绪或请求超时，请稍后重试") from exc
+            raise RuntimeError(tr("msg.qwen.is.not.ready.or.the.request.timed.out.try.again.later")) from exc
         try:
             choice = data["choices"][0]
             content = choice["message"]["content"]
@@ -70,7 +98,7 @@ class LocalQwen:
             if finish_reason not in ("stop", "length"):
                 raise ValueError("unexpected finish reason")
         except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise RuntimeError("Qwen 未返回有效的文本回答，未执行输出审计") from exc
+            raise RuntimeError(tr("msg.qwen.did.not.return.a.valid.text.answer.no.output.audit.was.run")) from exc
         return {
             "model": self.model,
             "response": content,
@@ -111,7 +139,7 @@ class ManagedQwen(LocalQwen):
         import logging
         with self._lock:
             if self._closing.is_set():
-                raise RuntimeError("服务正在停止")
+                raise RuntimeError(tr("msg.the.service.is.stopping"))
             if self.lifecycle_status()["state"] == "ready":
                 return
             self.state = "loading"
@@ -125,14 +153,14 @@ class ManagedQwen(LocalQwen):
                 self.state = "error"
                 raise
 
-    def generate(self, text, *, max_new_tokens=512, seed=None):
+    def generate(self, text, *, max_new_tokens=512, seed=None, on_progress=None):
         # Validate before loading, including when used outside the web server.
         if not isinstance(text, str) or not text.strip():
-            raise ValueError("Qwen 输入不能为空")
+            raise ValueError(tr("msg.qwen.input.must.not.be.empty"))
         if type(max_new_tokens) is not int or not 32 <= max_new_tokens <= 2048:
-            raise ValueError("生成长度必须为 32–2048 之间的整数")
+            raise ValueError(tr("msg.generation.length.must.be.an.integer.between.32.and.2048"))
         self._ensure_loaded()
-        return super().generate(text, max_new_tokens=max_new_tokens, seed=seed)
+        return super().generate(text, max_new_tokens=max_new_tokens, seed=seed, on_progress=on_progress)
 
     def unload(self, reason="manual"):
         if reason == "shutdown":

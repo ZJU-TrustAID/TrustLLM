@@ -9,11 +9,22 @@
 - 清单英文覆盖层：hub 启动时读取各章的 `chapter.en.yaml`，只允许可翻译字段（标题、简介，以及模型角色与参数的标题、文本类默认值、枚举选项标签），按 role / key 匹配，对不上即启动报错。`GET /api/chapters` 按请求语言返回（`?lang=` 或请求头 `X-TrustLLM-Lang`），并带 `languages` 标明该章自己提供文案的语言。
 - `hub.config.json` 新增 `default_lang`（缺省 `zh`），经 `/api/hub-info` 下发，浏览器没有语言偏好时使用。
 - 章节参数的枚举选项支持显示名（`option_labels`）。
+- `/api/hub-info` 新增 `models_root`（`model_dirs[0]` 的绝对路径），供总览页提示文案展示共享模型目录。
+- `GET /api/models/resolve?repo=<仓库 ID>`：只查目录、不下载，返回该 HuggingFace 仓库在共享模型目录下是否已有完整副本（`local`，以及命中时的 `path` 或未下载时的 `target`）。
 
 ### Changed
 
+- 启动章节前端服务与一键运行之前，hub 先按 `models/<org>/<name>`（兼容平铺的 `models/<name>`）查本地完整副本：命中就把该角色改传本地路径，章节直接加载、不再下载；一键运行的 `status.json` 以 `model_resolution` 记录这次改写，会话 `config.yaml` 记录真正加载的路径。未命中时仍传仓库 ID，由章节在首次真实运行时下载。
+- `GET /api/models/local` 扫描两层（`models/<name>` 与 `models/<org>/<name>`，后者显示为 `org/name`），只列完整副本。
+- `POST /api/models/validate` 对 HuggingFace 条目增加恒为通过的信息项「本地副本」（已下载到 … / 未下载，首次运行时下载到 …）。
+- 总览页选「HuggingFace 仓库」且该模型在共享目录下已有完整副本时，提示改为显示本地路径。各章的接入方式见仓库根 `MODEL_SNAPSHOT.md`。
+- 总览页「模型与运行环境」新增提示：首次没有本地模型可选「HuggingFace 仓库」，首次运行时下载到 `models_root`，之后在「本地路径」下拉框中直接选择；本地路径输入框的示例路径改为按 `models_root` 生成，不再写死其他机器的绝对路径。各章的下载与下拉实现见仓库根 `MODEL_SNAPSHOT.md`。
 - 语言切换改用与各章共享的运行库 `static/lang.js`，词典拆到 `static/lang/zh.js`、`lang/en.js`，页面静态文案改用 `data-text*` 标注；地址里的 `?lang=` 会被记住。
 - 没有英文覆盖层的章节，英文标题与简介由 `static/lang/chapters.en.js` 兜底；各章补上 `chapter.en.yaml` 后从中删除对应条目。
+
+### Fixed
+
+- 同一章节的并发启动在服务端排队，一次只会有一个在启动。进入章节时的自动启动（`frontend.autostart: true`）与手动点「启动」常常只隔一两秒；以前两个请求各拉起一个进程，后一个绑定端口失败，失败收尾又按章节名清掉了前一个的登记——前一个活了下来，hub 却不再认领它（状态显示就绪、「停止」按钮灰掉、无法从 hub 停止）。启动失败的收尾现在只停自己拉起的进程。回归测试见 `tests/test_chapter_server.py`。
 
 ## [1.0.2] - 2026-11-23
 

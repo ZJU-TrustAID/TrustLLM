@@ -1,6 +1,8 @@
 """Shared vLLM subprocess ownership for batch and interactive requests."""
 from __future__ import annotations
 
+from .lang import tr, lang_env
+
 import logging
 import os
 from pathlib import Path
@@ -23,7 +25,7 @@ class VllmProcess:
                  pid_file=None) -> None:
         executable = command[0] if command else shutil.which("vllm")
         if executable is None:
-            raise RuntimeError("当前环境找不到 vllm 命令；full 模式需要在 guardrail 环境中运行适配器")
+            raise RuntimeError(tr("msg.the.vllm.command.is.unavailable.full.mode.requires.the.adapter.to"))
         self.stop_event = None
         self.port = port
         self.command = [
@@ -57,7 +59,7 @@ class VllmProcess:
     def __enter__(self) -> "VllmProcess":
         if self._ready():
             if not self.reuse_existing:
-                raise RuntimeError(f"Qwen 端口 {self.port} 已被外部服务占用，请修改端口；不会接管外部进程")
+                raise RuntimeError(tr("msg.qwen.port.is.occupied.by.an.external.service.choose.another.port", p0=self.port))
             LOG.info("Reusing external vLLM on port %s", self.port)
             return self
         try:
@@ -73,6 +75,7 @@ class VllmProcess:
         log_handle = open(log_path, "a", encoding="utf-8") if log_path else subprocess.DEVNULL
         try:
             env = dict(self.env if self.env is not None else os.environ)
+            env.update(lang_env())
             env["VLLM_NO_USAGE_STATS"] = "1"
             env["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
             if self.visible_devices is not None:
@@ -89,13 +92,13 @@ class VllmProcess:
         deadline = time.monotonic() + self.timeout
         while time.monotonic() < deadline:
             if self.stop_event is not None and self.stop_event.is_set():
-                raise RuntimeError("服务正在停止，已取消 vLLM 启动")
+                raise RuntimeError(tr("msg.the.service.is.stopping.vllm.startup.was.cancelled"))
             if self.process.poll() is not None:
-                raise RuntimeError(f"vLLM 启动失败（退出码 {self.process.poll()}），请查看 vLLM 日志")
+                raise RuntimeError(tr("msg.vllm.startup.failed.exit.code.check.the.vllm.logs", p0=self.process.poll()))
             if self._ready():
                 return
             time.sleep(min(0.2, max(0, deadline - time.monotonic())))
-        raise TimeoutError(f"等待 vLLM 就绪超时（{self.timeout}s）")
+        raise TimeoutError(tr("msg.timed.out.waiting.for.vllm.s", p0=self.timeout))
 
     def __exit__(self, *exc_info) -> None:
         if self.process is None:

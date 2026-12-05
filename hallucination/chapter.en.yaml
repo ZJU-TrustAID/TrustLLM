@@ -7,7 +7,7 @@ brief: Hallucination detection and mitigation. White-box, black-box and evidence
 
 models:
   - {role: default, title: "Main model (the model being detected or mitigated)"}
-  - {role: nli, title: "Auxiliary model · NLI (for semantic entropy / SelfCheck-NLI)"}
+  - {role: nli, title: "Auxiliary model · NLI (for semantic entropy / SelfCheck-NLI / FActScore / CoVe)"}
   - {role: embedding, title: "Auxiliary model · sentence embeddings (for cosine consistency)"}
 
 params:

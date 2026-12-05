@@ -168,6 +168,10 @@ alignment dry-run --config my_sft.yaml
 替换模型 ID、数据集名称和训练参数即可描述自己的实验；`training` 字段会原样传给 runner，具体参数支持与含义由接入的后端负责。
 模型通过 Hugging Face 的 `source`、`id` 和 `revision` 指定；`revision` 可以填写分支名、tag 或 commit hash。
 
+网页／Hub 训练获取的 HF 模型默认下载到集成仓库根目录的 `models/<组织>/<模型>/`，独立使用时为本工具包的 `models/`，然后从该目录加载。非 `main` revision 使用 `revision-<名称>-<哈希>/` 子目录，与 unlearning 共用命名规则。普通命令行配置继续使用 Hugging Face 缓存（支持原有 `cache_dir`）；只有显式设置模型的 `local_dir` 时才下载到指定目录，网页／Hub 生成的配置会带上这个字段。配置预览、`resolve` 和 `dry-run` 不下载权重。
+
+启动训练时先检查上述下载目录：配置、tokenizer 和权重文件齐全（分片权重须覆盖索引列出的全部文件）就直接本地加载，不调用 HF 下载接口、不检查远程更新；目录缺失或不完整时调用下载器下载或补全。不查找 `models/<模型名>/` 这类省略组织名的目录。指定非 `main` revision 时只检查对应版本子目录。此检查验证文件存在、非空及 JSON/分片清单结构，不校验权重内容或模型身份；训练输出路径保持原有规则。
+
 需要教师/参考模型的 LoRA 阶段可以配置：
 
 ```yaml

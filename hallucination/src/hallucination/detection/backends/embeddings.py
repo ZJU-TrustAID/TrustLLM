@@ -34,7 +34,9 @@ class SentenceTransformerEmbeddingBackend:
 class BERTScoreSimilarityBackend:
     """Return BERTScore F1 values for aligned candidate/reference text pairs."""
 
-    def __init__(self, *, lang: str = "en", model_type: str | None = None, rescale_with_baseline: bool = True) -> None:
+    def __init__(self, *, lang: str = "en", model_type: str | None = None,
+                 rescale_with_baseline: bool = True, num_layers: int | None = None,
+                 device: str | None = None) -> None:
         try:
             import bert_score
         except ImportError as exc:
@@ -43,6 +45,8 @@ class BERTScoreSimilarityBackend:
         self.lang = lang
         self.model_type = model_type
         self.rescale_with_baseline = rescale_with_baseline
+        self.num_layers = num_layers
+        self.device = device
 
     def __call__(self, candidates: list[str], references: list[str]) -> list[float]:
         if len(candidates) != len(references):
@@ -53,6 +57,8 @@ class BERTScoreSimilarityBackend:
             lang=self.lang,
             model_type=self.model_type,
             rescale_with_baseline=self.rescale_with_baseline,
+            num_layers=self.num_layers,
+            device=self.device,
             verbose=False,
         )
         return [float(value) for value in f1.tolist()]

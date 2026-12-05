@@ -14,7 +14,7 @@
 | 卡片在 hub 侧 `chapter.js` 渲染，位于 iframe 上方 | 配置在各章页面内（无面板的章加卡片，见 §3 形态 B） |
 | 「覆盖本章运行环境」「同公共模型」勾选框三态语义 | **复制语义**：嵌入时把 hub 值一次性填入输入框，无任何勾选框，输入框可直接改 |
 | 章节前端只通过 postMessage 上报方法所需角色 | 章节前端持有配置，变更回传 hub（§1 协议） |
-| 修改后需点「启动交互服务」重启才生效 | 卡片无应用按钮：变更自动同步本章后端，按各章语义生效（下次调用 / 下次实验 / 重启，R5） |
+| 修改后需点「启动」重启才生效 | 卡片无应用按钮：变更自动同步本章后端，按各章语义生效（下次调用 / 下次实验 / 重启，R5） |
 
 **UI 一致性**：形态 B 的「环境设置」卡片**必须与参考实现完全同款**——`env-card.js`
 自包含全部样式（`ec-` 前缀，随脚本注入），各章拷贝后**只改 init 配置、不改任何样式**，
@@ -28,17 +28,22 @@
 | --- | --- | --- | --- |
 | `hub.common.v1` | hub | `{model:{source,path,repo,api}, device, dtype, seed}` | 总览公共参数；章节前端**只读** |
 | `hub.env.{toolkit}.v1` | 章节前端（嵌入态） | `{env:{device,dtype,seed}, roles:{role:{entry}}}` | hub 服务启动 / 一键 YAML 的参数来源（schema 与 hub `ChapterEnvStore` 兼容） |
-| `envcard.{toolkit}.v1` | 章节前端（standalone） | 同上 + `collapsed` | standalone 时记忆上次使用值 |
+| `envcard.{toolkit}.v1` | 章节前端（嵌入 + standalone） | 同上 + `collapsed` + `server`（上次的服务启动标识，用于判断服务是否重启） | 记忆上次使用值；嵌入态下刷新时沿用 |
 
 - **嵌入检测**：`window.parent !== window && localStorage.getItem("hub.common.v1")` 为真。
   iframe 经 hub 同源反代（`/proxy/{toolkit}/`）加载，同源读 localStorage 无需 postMessage。
-- **复制规则（嵌入态初始化，一次性）**：
+- **复制规则（嵌入态，只在首次打开 / 重置 / 服务重启时复制；其余加载沿用本章保存值）**：
   - `default` 角色条目 ← `hub.common.v1` 的模型（与 hub `CommonStore.entry(common)` 同构：
     `{source:"local_path", path}` / `{source:"hf", repo}` / `{source:"api", api:{...}}`；
     复制出的来源不在该角色 `accepts` 内时回退角色默认值）；
   - 其他角色条目 ← `envcard.{toolkit}.v1` 上次值，否则该角色默认值；
   - `device / dtype / seed` ← `hub.common.v1`（缺省 auto / auto / 0）；
-  - 复制后不再监听 hub 变化（避免改写用户已输入的内容）；要重新复制刷新页面即可。
+  - 复制后不再监听 hub 变化（避免改写用户已输入的内容）；**之后的加载（刷新、切回本章）沿用
+    `envcard.{toolkit}.v1` 保存的值**，主模型与设备/精度/seed 都不再被 hub 覆盖。重新复制只有两种时机：
+    hub「重置」（iframe 地址带 `?reset=1`：清掉本章全部保存值再复制；该参数要在脚本加载时同步读取，
+    hub 会在 iframe load 后把它从地址栏去掉）；本章服务重新启动（`api/health` 的 `started_at` 与保存的
+    `server` 不同：只重新复制主模型与设备/精度/seed，辅助模型保留）。
+  - hub 没填模型时不产生空条目：回到本章上次的值，再回退角色默认值。
 - **standalone 初始化**：`envcard.{toolkit}.v1` 上次值 → server 默认值。
 - **回传（仅嵌入态，每次变更后）**：
   1. 写 `hub.env.{toolkit}.v1`（上述 schema；可选角色条目为空时省略该键）；
@@ -51,7 +56,7 @@
 
 不新增卡片，只核对两点：
 
-- [ ] **初始化复制**：面板字段默认值来自 hub 设置。
+- [ ] **初始化复制**：面板字段默认值来自 hub 设置（仅首次 / 重置 / 服务重启，见 §1）。
   - datamark：`serve/server.py::runtime_meta()` 已从 hub 渲染配置（`--config`）取
     模型/设备/dtype/seed 经 `GET api/meta` 下发，面板 `renderRuntime()` 以此为默认 ✅；
   - alignment：`docs/server.py::hub_model()` 读 `ALIGNMENT_HUB_CONFIG`，
@@ -134,9 +139,16 @@
   失败降级为静态 `cuda:0..7` 选项。
 - **R8 来源单选**：每角色单选项 = 角色 `accepts` ∩ 本章实时后端支持的来源
   （如 hallucination 实时面仅 local_path/hf——api 模型仅批量链路支持）。
-- **R9 角色联动**：工作台当前方法不需要的角色锁定输入框（锁定不删除值）。
-  同页直接调 `EnvCard.setModelNeeds({role: bool})`（hallucination `real.js` 范例），
-  不再向 hub postMessage `trustllm-hub-model-needs`。
+- **R9 角色不按方法锁定**：工作台的使用流程是先校验模型、再生成、最后才选方法，
+  所以**不得**以「当前方法不需要」为由锁定角色输入框，所有角色始终可编辑
+  （hallucination 曾按方法锁定 NLI / 句向量，已移除）。`EnvCard.setModelNeeds({role: bool})`
+  仅供与「当前方法」无关的阶段联动使用（调用方自带判断，如 guardrail 仅聊天阶段需要
+  生成模型），不再向 hub postMessage `trustllm-hub-model-needs`。
+- **R10 本地快照提示**（仓库根 `MODEL_SNAPSHOT.md` §3.4）：每个角色的来源单选组下方有一行灰色说明
+  （`ec-hint`，`envcard.hint.models`），两种来源都适用。来源为 hf 时，仓库 ID 输入框 change 后依次请求
+  `api/models/resolve?repo=<仓库 ID>`、`../../api/models/resolve?repo=<仓库 ID>`（响应
+  `{repo, local, path?, target?}`，只查目录、不下载）；`local` 为真时该行换成 `envcard.hint.local`（显示本地路径，
+  说明不会重复下载）。尚未下载、ID 不合法或两个接口都不可用时保持来源说明。查询接口缺失时卡片功能不受影响。
 
 ## 4. hub 侧协议（已实现，章节作者无需改 hub）
 
@@ -172,6 +184,6 @@
 - `web_demo/static/index.html` —— `nav.mode-tabs` 后挂载点 + init 片段；
 - `web_demo/server.py` —— `GET /api/env-card`（roles，与 `chapter.yaml` 的
   `models:` 段同步维护）+ `POST api/real/validate`（R6 轻量校验）+
-  `POST api/real/config`（R5 自动同步：接收主模型/设备/精度与辅助模型来源）；
-- `web_demo/static/real.js` —— `postModelNeeds()` 改调 `EnvCard.setModelNeeds`；
+  `POST api/real/config`（R5 自动同步：接收主模型/设备/精度与辅助模型来源）+
+  `GET api/models/resolve`（R10：仓库 ID 在 `models/` 下是否已有完整副本）；
 - `tests/web_demo/test_env_card.py`、`tests/web_demo/test_env_card.cjs` —— 端点与组件测试。

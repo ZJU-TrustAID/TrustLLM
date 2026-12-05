@@ -23,8 +23,8 @@ const datasets = {
   prompts: {id: 'HuggingFaceH4/ultrachat_200k', split: 'train_gen', type: 'huggingface'},
 };
 
-const labels = {idle: '尚未运行', running: '训练中', stopping: '正在停止', succeeded: '训练完成', failed: '训练失败', stopped: '已停止'};
-const descriptions = {idle: '配置就绪后可启动训练', running: '正在接收训练日志', stopping: '等待训练进程退出后可重新启动', succeeded: '训练进程正常结束', failed: '请查看运行日志', stopped: '可重新启动训练'};
+const labels = {idle: t("ui.not.started"), running: t("ui.training.281"), stopping: t("ui.stopping.282"), succeeded: t("ui.training.complete"), failed: t("ui.training.failed"), stopped: t("ui.stopped")};
+const descriptions = {idle: t("ui.start.training.once.your.configuration.is.ready"), running: t("ui.receiving.training.logs"), stopping: t("ui.wait.for.the.training.process.to.exit.before.restarting"), succeeded: t("ui.training.process.exited.normally"), failed: t("ui.check.the.run.logs"), stopped: t("ui.training.can.be.started.again")};
 function activeJob() { return ['running', 'stopping'].includes(job.status); }
 function locked() { return pending || !connected || activeJob(); }
 function errorMessage(message = '') {
@@ -32,17 +32,17 @@ function errorMessage(message = '') {
   $('action-error').hidden = !message;
 }
 async function api(path, data) {
-  const response = await fetch(path, data === undefined ? {} : {
+  const response = await apiFetch(path, data === undefined ? {} : {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data),
   });
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `请求失败：HTTP ${response.status}`);
+  if (!response.ok) throw new Error(body.error || `${t("ui.request.failed.http")}${response.status}`);
   return body;
 }
 function datasetRoles() {
-  return workflow === 'sft' ? [['sft', 'SFT · 指令数据集']] : workflow === 'dpo'
-    ? [['preference', 'DPO · 偏好数据集']]
-    : [['sft', 'SFT · 指令数据集'], ['preference', 'Reward Model · 偏好数据集'], ['prompts', 'PPO · 提示数据集']];
+  return workflow === 'sft' ? [['sft', t("ui.sft.instruction.dataset")]] : workflow === 'dpo'
+    ? [['preference', t("ui.dpo.preference.dataset")]]
+    : [['sft', t("ui.sft.instruction.dataset")], ['preference', t("ui.reward.model.preference.dataset")], ['prompts', t("ui.ppo.prompt.dataset")]];
 }
 function renderDatasets() {
   const roles = datasetRoles();
@@ -50,9 +50,9 @@ function renderDatasets() {
   $('dataset-fields').innerHTML = roles.map(([key, title]) => {
     const item = datasets[key];
     return `<div class="dataset-card"><h3>${title}</h3>
-      <label class="field dataset-id"><span class="dataset-field-label">数据源</span><input aria-label="数据源" title="${esc(item.id)}" data-dataset="${key}" data-field="id" value="${esc(item.id)}" placeholder="Hugging Face ID 或本地 JSON 路径" required></label>
+      <label class="field dataset-id"><span class="dataset-field-label">${t("ui.dataset.source")}</span><input aria-label="${t("ui.dataset.source")}" title="${esc(item.id)}" data-dataset="${key}" data-field="id" value="${esc(item.id)}" placeholder="${t("ui.hugging.face.id.or.local.json.path")}" required></label>
       <div class="dataset-fields">
-        <label class="field"><span class="dataset-field-label">来源</span><select aria-label="来源" data-dataset="${key}" data-field="type"><option value="huggingface">Hugging Face</option><option value="json">本地 JSON / JSONL</option></select></label>
+        <label class="field"><span class="dataset-field-label">${t("ui.source")}</span><select aria-label="${t("ui.source")}" data-dataset="${key}" data-field="type"><option value="huggingface">Hugging Face</option><option value="json">${t("ui.local.json.jsonl")}</option></select></label>
         <label class="field"><span class="dataset-field-label">Split</span><input aria-label="Split" data-dataset="${key}" data-field="split" value="${esc(item.split)}" required></label>
       </div>
     </div>`;
@@ -67,7 +67,7 @@ function readDatasets() {
 }
 function payload() {
   const data = {
-    workflow, model_source: $('model-source').value, model: $('model').value.trim(),
+    lang: lang(), workflow, model_source: $('model-source').value, model: $('model').value.trim(),
     revision: $('revision').value.trim(),
     gpus: [...document.querySelectorAll('#gpu-list input:checked')].map(input => Number(input.value)),
     output_root: $('output-root').value.trim(), output_auto: !manualOutput, epochs: Number($('epochs').value),
@@ -107,7 +107,7 @@ function showPreview() {
     } catch (error) {
       if (version !== outputPreviewVersion || manualOutput) return;
       $('output-root').value = '';
-      $('output-hint').textContent = '请完善模型和训练参数以生成路径：' + error.message;
+      $('output-hint').textContent = t("ui.complete.the.model.and.training.settings.to.generate.a.path") + error.message;
     }
   }, 250);
 }
@@ -118,8 +118,8 @@ function renderControls() {
   $('start').disabled = busy;
   $('validate').disabled = busy;
   $('stop').disabled = pending || !connected || job.status !== 'running';
-  $('start').textContent = job.status === 'running' ? '训练中…' : '启动训练';
-  $('stop').textContent = job.status === 'stopping' ? '正在停止…' : '停止训练';
+  $('start').textContent = job.status === 'running' ? t("ui.training") : t("ui.start.training");
+  $('stop').textContent = job.status === 'stopping' ? t("ui.stopping") : t("ui.stop.training");
   for (const id of ['environment-fields', 'dataset-controls', 'common-fields', 'lora-fields', 'output-fields']) $(id).disabled = busy;
   document.querySelectorAll('[data-workflow]').forEach(button => { button.disabled = busy; });
   document.querySelectorAll('[data-method]').forEach(fieldset => { fieldset.disabled = busy || fieldset.dataset.method !== workflow; });
@@ -145,10 +145,10 @@ async function loadGpus() {
     const gpus = await api('api/gpus');
     $('gpu-list').innerHTML = gpus.length ? gpus.map(gpu => {
       const checked = hadInputs ? selected.includes(String(gpu.index)) : false;
-      return `<label class="gpu-card ${checked ? 'selected' : ''}"><input type="checkbox" value="${esc(gpu.index)}" ${checked ? 'checked' : ''}><span><b>GPU ${esc(gpu.index)} · ${esc(gpu.name)}</b><small>空闲 ${esc(gpu.memory_free_mb)} MiB · 使用率 ${esc(gpu.utilization_gpu)}%</small></span></label>`;
-    }).join('') : '<p class="empty-state">未检测到 NVIDIA GPU</p>';
+      return `<label class="gpu-card ${checked ? 'selected' : ''}"><input type="checkbox" value="${esc(gpu.index)}" ${checked ? 'checked' : ''}><span><b>GPU ${esc(gpu.index)} · ${esc(gpu.name)}</b><small>${t("ui.free")}${esc(gpu.memory_free_mb)}${t("ui.mib.utilization")}${esc(gpu.utilization_gpu)}%</small></span></label>`;
+    }).join('') : `<p class="empty-state">${t("ui.no.nvidia.gpu.detected")}</p>`;
   } catch {
-    $('gpu-list').textContent = 'GPU 查询失败，请检查 nvidia-smi。';
+    $('gpu-list').textContent = t("ui.gpu.query.failed.check.nvidia.smi");
   } finally {
     $('refresh-gpus').disabled = false;
     showPreview();
@@ -160,18 +160,18 @@ function renderJob() {
   $('run-state').title = descriptions[job.status] || '';
   $('run-state').querySelector('strong').textContent = label;
   $('run-state').querySelector('small').textContent = descriptions[job.status] || '';
-  $('header-status').textContent = connected ? `本地控制台 · ${label}` : '服务连接中断 · 正在重试';
+  $('header-status').textContent = connected ? `${t("ui.local.console")}${label}` : t("ui.connection.lost.retrying");
   $('header-status').hidden = connected;
   $('log-kicker').textContent = label;
   $('result-strip').className = `result-strip ${job.status}`;
-  $('result-text').textContent = `${label}${job.return_code == null ? '' : ` · 退出码 ${job.return_code}`}`;
-  $('job-id').textContent = job.id ? `${job.id} · ${(job.workflow || '').toUpperCase()} · GPU ${job.gpus?.join(', ') || '继承环境'}` : '暂无任务';
+  $('result-text').textContent = `${label}${job.return_code == null ? '' : `${t("ui.exit.code")}${job.return_code}`}`;
+  $('job-id').textContent = job.id ? `${job.id} · ${(job.workflow || '').toUpperCase()} · GPU ${job.gpus?.join(', ') || t("ui.inherited.settings")}` : t("ui.no.job.yet");
   $('run-details').hidden = !job.id;
   $('result-job').textContent = job.id || '—';
   const elapsed = job.started_at ? Math.max(0, Math.floor((job.finished_at || Date.now() / 1000) - job.started_at)) : 0;
-  $('result-duration').textContent = `${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒`;
+  $('result-duration').textContent = `${Math.floor(elapsed / 60)}${t("ui.min")}${elapsed % 60}${t("ui.sec")}`;
   $('result-config').textContent = job.config_path || '—';
-  $('result-output').textContent = job.output_dir ? `${job.output_dir}${job.status === 'succeeded' ? '' : '（计划目录）'}` : '—';
+  $('result-output').textContent = job.output_dir ? `${job.output_dir}${job.status === 'succeeded' ? '' : t("ui.planned.directory")}` : '—';
   renderControls();
 }
 async function refreshStatus() {
@@ -189,14 +189,14 @@ async function refreshStatus() {
       logOffset = 0;
       visibleLogLines = [];
       progressLineIndexes = new Map();
-      $('log-output').textContent = job.id ? '' : '启动训练后，运行日志会显示在这里。';
+      $('log-output').textContent = job.id ? '' : t("ui.training.logs.will.appear.here.after.you.start.a.run");
     }
     renderJob();
     const response = await api(`api/train/logs?offset=${logOffset}`);
     if (pending || version !== requestVersion || response.job_id !== logJobId) return;
     if (response.lines?.length) {
       for (const line of response.lines) {
-        if (line.startsWith('[阶段 ')) progressLineIndexes = new Map();
+        if (line.startsWith('[stage ')) progressLineIndexes = new Map();
         if (!line.trim() || /^\s*\{['"]loss['"]\s*:/.test(line)) continue;
         const progress = line.match(/^\s*(?:(.+?):\s*)?\d{1,3}%\|/);
         const progressKey = progress ? (progress[1]?.trim() || '__tqdm__') : null;
@@ -230,11 +230,11 @@ async function perform(action) {
   requestVersion += 1;
   renderControls();
   errorMessage();
-  $('action-message').textContent = {start: '正在启动训练…', stop: '正在请求停止…', validate: '正在校验配置…'}[action];
+  $('action-message').textContent = {start: t("ui.starting.training"), stop: t("ui.requesting.stop"), validate: t("ui.validating.configuration")}[action];
   try {
     const result = await api(`api/train/${action}`, action === 'stop' ? {} : payload());
     if (action === 'validate') {
-      $('action-message').textContent = `配置校验通过 · ${result.stages.length} 个阶段`;
+      $('action-message').textContent = `${t("ui.configuration.valid")}${result.stages.length}${t("ui.stage.s")}`;
     } else {
       job = result;
       $('action-message').textContent = '';
@@ -311,7 +311,7 @@ async function loadLocalModels() {
   const paths = ['../../api/models/local', '/api/models/local', 'api/models/local'];
   for (const path of paths) {
     try {
-      const response = await fetch(path, {cache: 'no-store'});
+      const response = await apiFetch(path, {cache: 'no-store'});
       if (!response.ok) continue;
       const value = await response.json();
       if (Array.isArray(value)) { hubModels = value; localModelsLoaded = true; return; }
@@ -322,8 +322,8 @@ async function syncLocalModelSource() {
   const local = $('model-source').value === 'local';
   $('revision-field').hidden = local;
   $('revision').disabled = local;
-  $('model-label').textContent = local ? '本地 checkpoint（可手动输入或从总览选择）' : '模型路径或 ID';
-  $('model').placeholder = local ? '/data3/trustllm/models/Qwen2.5-7B-Instruct' : '/path/to/model 或 org/model';
+  $('model-label').textContent = local ? t("ui.local.checkpoint.enter.a.path.or.select.from.the.overview") : t("ui.model.path.or.id");
+  $('model').placeholder = local ? '/data3/trustllm/models/Qwen2.5-7B-Instruct' : t("ui.path.to.model.or.org.model");
   if (!local) { renderModelOptions([]); return; }
   const inherited = overviewModel();
   if (inherited) $('model').value = inherited;
@@ -358,8 +358,8 @@ $('clear-log').addEventListener('click', () => {
 $('copy-config').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText($('config-preview').textContent);
-    $('action-message').textContent = '已复制当前配置';
-  } catch { errorMessage('复制失败，请从配置预览中手动复制。'); }
+    $('action-message').textContent = t("ui.current.configuration.copied");
+  } catch { errorMessage(t("ui.copy.failed.copy.the.configuration.manually.from.the.preview")); }
 });
 async function poll() {
   await refreshStatus();

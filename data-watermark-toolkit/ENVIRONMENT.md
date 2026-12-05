@@ -69,7 +69,7 @@ env -u LD_LIBRARY_PATH -u PYTHONPATH -u PYTHONHOME \
   serve/server.py --port 18785
 ```
 
-独立调试需选择未使用的端口。旧的 `toolkit/scripts/start_toolkit.sh` 仍含个人机器的默认 Python 与 `.gpubase` 路径，不作为跨机器的通用启动方式。
+独立调试可运行 `bash toolkit/scripts/start_toolkit.sh`。启动器默认使用 `python3`，也可通过 `TOOLKIT_PYTHON` 指定解释器。默认从端口 8765 起尝试绑定，并以启动日志为准。
 
 ## 新机器安装与离线缓存
 

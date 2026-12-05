@@ -6,7 +6,7 @@
 ``notes/03-toolkit-spec.md`` §2，例如::
 
     {"seed": 42,
-     "dataset": {"path": "data/fugu_corpus.jsonl", "mix_path": "data/fugu_public_mix.jsonl"},
+     "dataset": {"path": "data/fugu_corpus.jsonl"},
      "model": {"kind": "mock", "params": {"memory_strength": 1.0, "noise": 0.35}},
      "methods": {"canary_memory": {"n_docs": 12, "repeat": 3}},
      "audit": {"fpr": 0.01, "n_queries": 200, "n_negative_models": 96}}
@@ -98,7 +98,7 @@ class DataMarkConfig:
 
     :param seed: 主随机种子（决定所有子种子）。
     :param dataset_path: 受保护语料路径（jsonl，每行 ``{"doc_id","text"}``）。
-    :param mix_path: 公共混合语料路径（混合训练 / 对照文本）。
+    :param mix_path: 兼容旧调用的字段，运行时忽略。
     :param key_path: 水印密钥文件路径。
     :param create_key_if_missing: 密钥文件不存在时是否自动创建。
     :param model_kind: ``mock``（默认，纯标准库）/ ``hf`` / ``api``。
@@ -114,7 +114,7 @@ class DataMarkConfig:
 
     seed: int = 42
     dataset_path: str = "data/fugu_corpus.jsonl"
-    mix_path: str = "data/fugu_public_mix.jsonl"
+    mix_path: str = ""
     key_path: str = "work/fugu.key"
     create_key_if_missing: bool = True
     model_kind: str = "mock"
@@ -200,8 +200,7 @@ def _deep_merge(base: dict, override: dict) -> dict:
 _DEFAULTS: dict = {
     "seed": 42,
     "fraction": 0.5,
-    "dataset": {"path": "data/fugu_corpus.jsonl",
-                "mix_path": "data/fugu_public_mix.jsonl"},
+    "dataset": {"path": "data/fugu_corpus.jsonl"},
     "key": {"path": "work/fugu.key", "create_if_missing": True},
     "model": {"kind": "mock", "name": "mock-teaching-v1", "device": "cpu",
               "params": {"memory_strength": 1.0, "noise": 0.35}},
@@ -278,12 +277,12 @@ def load_config(path: str) -> DataMarkConfig:
     _validate(raw, path)
 
     dataset = raw["dataset"]
+    dataset.pop("mix_path", None)
     key_cfg = raw["key"]
     model = raw["model"]
     cfg = DataMarkConfig(
         seed=int(raw["seed"]),
         dataset_path=str(resolve_path(dataset["path"], path)),
-        mix_path=str(resolve_path(dataset["mix_path"], path)),
         key_path=str(resolve_path(key_cfg["path"], path)),
         create_key_if_missing=bool(key_cfg.get("create_if_missing", True)),
         model_kind=str(model.get("kind", "mock")),
@@ -308,7 +307,7 @@ def config_to_dict(cfg: DataMarkConfig) -> dict:
     return {
         "seed": cfg.seed,
         "fraction": cfg.fraction,
-        "dataset": {"path": cfg.dataset_path, "mix_path": cfg.mix_path},
+        "dataset": {"path": cfg.dataset_path},
         "key": {"path": cfg.key_path, "create_if_missing": cfg.create_key_if_missing},
         "model": {"kind": cfg.model_kind, "name": cfg.model_name,
                   "device": cfg.model_device, "params": dict(cfg.model_params)},

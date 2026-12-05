@@ -130,6 +130,17 @@ def training_examples(method: str, base: Path, manifest: dict,
             if len(examples) == 3:
                 break
     elif method == "fictitious_knowledge":
+        if manifest.get("protocol_version"):
+            for sample in manifest.get("material_examples", []):
+                found = next(((i, text) for i, text in texts if text == sample.get("text")), None)
+                if found:
+                    i, text = found
+                    fields = [item for item in sample.get("fields", []) if len(item) == 2
+                              and item[0] not in ("原始数据", "原始观测文本", "训练文本")]
+                    if not any(value == text for _, value in fields):
+                        fields.append(["独立水印训练文本", text])
+                    add(i, text, fields, sample.get("id"))
+            return examples
         for fact in manifest.get("facts", []):
             sentence = f"{fact['entity']}的{fact['attribute']}为{fact['answer']}。"
             original = corpus.get(fact.get("carrier_doc"), "")

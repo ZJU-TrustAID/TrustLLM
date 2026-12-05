@@ -6,26 +6,27 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
 (async () => {
   const browser = await launch({headless:true, executablePath:process.env.CHROMIUM_PATH, args:['--no-sandbox']});
   try {
-    for (const embedded of [false, true]) {
+    for (const [language, embedded] of ['zh', 'en'].flatMap(language => [false, true].map(embedded => [language, embedded]))) {
       const page = await browser.newPage();
       const errors = [];
       let submitted, state = {status:'idle'};
       page.on('pageerror', e => errors.push(e.message));
       await page.setViewport({width:1280, height:1100});
-      await page.evaluateOnNewDocument(embedded => {
+      await page.evaluateOnNewDocument(({embedded, language}) => {
         if (window.parent === window && !sessionStorage.getItem('unlearning-test-initialized')) {
           sessionStorage.setItem('unlearning-test-initialized', '1');
           localStorage.clear();
+          localStorage.setItem(embedded ? 'hub.lang.v1' : 'lang.unlearning.v1', language);
           if (embedded) localStorage.setItem('hub.common.v1', JSON.stringify({model:{source:'hf', repo:'locuslab/tofu_ft_llama2-7b'}, device:'auto', dtype:'auto', seed:23}));
         }
-      }, embedded);
+      }, {embedded, language});
       await page.setRequestInterception(true);
       page.on('request', async req => {
         try {
           const url = new URL(req.url());
           const path = url.pathname.replace('/proxy/unlearning', '');
           const reply = data => req.respond({status:200, contentType:'application/json', body:JSON.stringify(data)});
-          if (path === '/host') return req.respond({status:200, contentType:'text/html', body:'<script>window.messages=[];addEventListener("message",e=>messages.push(e.data));</script><iframe style="width:100%;height:2000px;border:0" src="/proxy/unlearning/"></iframe>'});
+          if (path === '/host') return req.respond({status:200, contentType:'text/html', body:'<script>window.messages=[];addEventListener("message",e=>messages.push(e.data));</script><iframe id="chapter-iframe" style="width:100%;height:2000px;border:0" src="/proxy/unlearning/"></iframe>'});
           if (path === '/api/train/status') return reply(state);
           if (path === '/api/train/logs') return reply({lines:[], next_offset:0});
           if (path === '/api/models/local') return reply([{name:'Local TOFU', path:'/models/tofu'}, {name:'Qwen local', path:'/models/qwen'}]);
@@ -37,7 +38,7 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
           }
           if (path === '/api/train/stop') { state = {...state, status:'stopped', return_code:-15}; return reply(state); }
           if (url.pathname.startsWith('/proxy/unlearning')) {
-            const response = await fetch(base + path + url.search, {method:req.method(), ...(req.postData() ? {body:req.postData(), headers:{'Content-Type':'application/json'}} : {})});
+            const response = await fetch(base + path + url.search, {method:req.method(), ...(req.postData() ? {body:req.postData(), headers:{'Content-Type':'application/json', 'X-TrustLLM-Lang':language}} : {})});
             return req.respond({status:response.status, contentType:response.headers.get('content-type'), body:Buffer.from(await response.arrayBuffer())});
           }
           return req.continue();
@@ -47,7 +48,13 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
       if (embedded) await page.waitForFunction(() => document.querySelector('iframe').contentDocument.querySelector('#start'));
       const frame = embedded ? page.frames().find(f => f.url().includes('/proxy/unlearning/')) : page.mainFrame();
       await frame.waitForFunction(() => !document.querySelector('#start').disabled);
+      assert.equal(await frame.$eval('.panel-title', el=>el.textContent), language === 'en' ? 'Environment Configuration' : '环境配置');
+      assert.equal(await frame.$('#lang-toggle') !== null, !embedded);
       const value = id => frame.$eval('#'+id, el=>el.value);
+      assert.equal(await value('model-source'), 'local');
+      assert.equal(await value('model'), '');
+      await frame.select('#model-source', 'huggingface');
+      await frame.$eval('#model', el=>{el.value='locuslab/tofu_ft_llama2-7b';el.dispatchEvent(new Event('input',{bubbles:true}));});
       assert.equal(await value('device'), 'auto');
       assert.equal(await value('dtype'), 'bfloat16');
       assert.equal(await frame.$eval('#lora',el=>el.checked),true);
@@ -76,9 +83,10 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
         }
       });
       await frame.click('#validate');
-      await frame.waitForFunction(() => document.querySelector('#action-message').textContent.includes('校验通过'));
+      await frame.waitForFunction(() => document.querySelector('#action-message').textContent.match(/校验通过|Configuration valid/));
       await frame.click('#start');
-      await frame.waitForFunction(() => document.querySelector('#run-state strong').textContent === '运行中');
+      await frame.waitForFunction(() => document.querySelector('#run-state').dataset.state === 'running');
+      assert.equal(submitted.lang, language);
       assert.equal(submitted.lr_scheduler_type, 'cosine');
       assert.equal(submitted.warmup_ratio, 0.12);
       assert.equal(submitted.gradient_accumulation_steps, 4);
@@ -95,12 +103,12 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
         const messages = await page.evaluate(() => messages);
         const params = messages.filter(m=>m.type==='trustllm-hub-params').at(-1).chapter_params;
         const expected = {...submitted};
-        for (const key of ['update','model','model_source','device','dtype','seed','evaluation']) delete expected[key];
+        for (const key of ['lang','update','model','model_source','device','dtype','seed','evaluation']) delete expected[key];
         assert.deepEqual(params, expected);
         assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hub.env.unlearning.v1')).env.device), 'auto');
       }
       await frame.click('#stop');
-      await frame.waitForFunction(() => document.querySelector('#run-state strong').textContent === '已停止');
+      await frame.waitForFunction(() => document.querySelector('#run-state').dataset.state === 'stopped');
       for (const method of ['ga','simnpo','me','dpo','idk','rmu','npo']) {
         await frame.click(`[data-method="${method}"]`);
         assert.equal(await frame.$eval(`[data-method="${method}"]`, el=>el.getAttribute('aria-pressed')), 'true');
@@ -110,9 +118,9 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
           }
         });
         await frame.click('#validate');
-        await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.includes('校验通过'));
+        await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.match(/校验通过|Configuration valid/));
         await frame.click('#start');
-        await frame.waitForFunction(()=>document.querySelector('#run-state strong').textContent==='运行中');
+        await frame.waitForFunction(()=>document.querySelector('#run-state').dataset.state==='running');
         assert.equal(submitted.method, method);
         assert.equal(submitted.retain_loss,method==='rmu'?'activation_mse':'kl');
         assert.equal(await frame.$eval('#retain-loss',el=>el.disabled),method==='rmu');
@@ -140,23 +148,23 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
         if (embedded) {
           const params = await page.evaluate(()=>messages.filter(m=>m.type==='trustllm-hub-params').at(-1).chapter_params);
           const expected={...submitted};
-          for (const key of ['update','model','model_source','device','dtype','seed','evaluation']) delete expected[key];
+          for (const key of ['lang','update','model','model_source','device','dtype','seed','evaluation']) delete expected[key];
           assert.deepEqual(params,expected);
         }
         await frame.click('#stop');
-        await frame.waitForFunction(()=>document.querySelector('#run-state strong').textContent==='已停止');
+        await frame.waitForFunction(()=>document.querySelector('#run-state').dataset.state==='stopped');
       }
       // Full updates omit LoRA parameters and survive method switching/reload.
       await frame.click('#lora');
       await frame.click('#validate');
-      await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.includes('校验通过'));
+      await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.match(/校验通过|Configuration valid/));
       await frame.click('#start');
-      await frame.waitForFunction(()=>document.querySelector('#run-state strong').textContent==='运行中');
+      await frame.waitForFunction(()=>document.querySelector('#run-state').dataset.state==='running');
       assert.equal(submitted.lora,false);
       assert.equal(submitted.update,'full');
       assert(!('lora_rank' in submitted));
       await frame.click('#stop');
-      await frame.waitForFunction(()=>document.querySelector('#run-state strong').textContent==='已停止');
+      await frame.waitForFunction(()=>document.querySelector('#run-state').dataset.state==='stopped');
       await frame.click('[data-method="rmu"]');
       assert.equal(await frame.$eval('#lora',el=>el.disabled&&!el.checked),true);
       await frame.click('[data-method="ga"]');
@@ -171,9 +179,9 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
       for(const method of ['ga','npo','simnpo','me','rmu']) {
         await frame.click(`[data-method="${method}"]`);
         await frame.click('#validate');
-        await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.includes('校验通过'));
+        await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.match(/校验通过|Configuration valid/));
         await frame.click('#start');
-        await frame.waitForFunction(()=>document.querySelector('#run-state strong').textContent==='运行中');
+        await frame.waitForFunction(()=>document.querySelector('#run-state').dataset.state==='running');
         assert.equal(submitted.benchmark,'muse');
         assert.equal(submitted.muse_corpus,'books');
         assert.equal(submitted.muse_source,'huggingface');
@@ -186,13 +194,13 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
           assert.equal(params.benchmark,'muse');assert.equal(params.muse_corpus,'books');
         }
         await frame.click('#stop');
-        await frame.waitForFunction(()=>document.querySelector('#run-state strong').textContent==='已停止');
+        await frame.waitForFunction(()=>document.querySelector('#run-state').dataset.state==='stopped');
       }
       assert.equal(await frame.$('#muse-source'),null);
       assert.equal(await frame.$('#muse-data-root'),null);
       await frame.select('#muse-retain-split','retain2');
       await frame.click('#validate');
-      await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.includes('校验通过'));
+      await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.match(/校验通过|Configuration valid/));
       await frame.select('#benchmark','tofu');
       assert.equal(await value('forget-split'),'forget10');
       assert.equal(await frame.$eval('[data-method="idk"]',el=>el.disabled),false);
@@ -201,7 +209,7 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
       await frame.$eval('#beta',el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
       await frame.click('[data-method="ga"]');
       await frame.click('#validate');
-      await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.includes('校验通过'));
+      await frame.waitForFunction(()=>document.querySelector('#action-message').textContent.match(/校验通过|Configuration valid/));
       await frame.click('[data-method="rmu"]');
       await frame.select('#model-source', 'local');
       await frame.click('#model-options-toggle');
@@ -213,14 +221,14 @@ const base = process.env.UNLEARNING_TEST_URL || 'http://127.0.0.1:18793';
       await frame.waitForFunction(()=>document.querySelector('#output-root').value==='/models/tofu/unlearn/rmu');
       await frame.evaluate(()=>{
         resetLogs();
-        appendLogs(['[阶段] 加载模型','Loading checkpoint: 10%|x|','Loading checkpoint: 50%|xx|']);
-        appendLogs(['[阶段] 开始训练','[进度/训练] 0% | 0/2 步','[进度/训练] 50% | 1/2 步']);
-        appendLogs(['[进度/训练] 100% | 2/2 步','[阶段] 保存模型完成']);
-        appendLogs(['[阶段] 开始训练','训练:  0%|          | 0/7 [00:00<?, ?step/s]', '训练:  14%|█         | 1/7 [00:03<00:18, 3.00s/step]']);
+        appendLogs(['[phase] 加载模型','Loading checkpoint: 10%|x|','Loading checkpoint: 50%|xx|']);
+        appendLogs(['[phase] 开始训练','[progress/training] 0% | 0/2 步','[progress/training] 50% | 1/2 步']);
+        appendLogs(['[progress/training] 100% | 2/2 步','[phase] 保存模型完成']);
+        appendLogs(['[phase] 开始训练','训练:  0%|          | 0/7 [00:00<?, ?step/s]', '训练:  14%|█         | 1/7 [00:03<00:18, 3.00s/step]']);
         appendLogs(['训练: 100%|██████████| 7/7 [00:15<00:00, 2.14s/step]']);
       });
       const displayedLogs=await frame.$eval('#logs',el=>el.textContent);
-      assert.equal(displayedLogs.split('[进度/训练]').length-1,1);
+      assert.equal(displayedLogs.split('[progress/training]').length-1,1);
       assert(displayedLogs.includes('100% | 2/2 步'));
       assert(!displayedLogs.includes('10%|x|'));
       assert(displayedLogs.includes('Loading checkpoint: 50%'));

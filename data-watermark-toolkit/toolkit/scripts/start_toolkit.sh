@@ -1,12 +1,13 @@
 #!/bin/bash
-# 启动 DataMark Toolkit 参数化实验服务（本机 GPU）
-set -e
-cd "$(dirname "$0")/.."
-export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
-export PYTHONPATH="/data2/renxiao/toolkit/.gpubase${PYTHONPATH:+:$PYTHONPATH}"
-export HF_HOME="${HF_HOME:-$PWD/work/hf_cache}"
-export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+# Standalone and Hub use the same bilingual workbench.
+set -euo pipefail
+project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+export HF_HOME="${HF_HOME:-$project_dir/toolkit/work/hf_cache}"
+export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}" TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}" MKL_NUM_THREADS="${MKL_NUM_THREADS:-8}"
-PY="${TOOLKIT_PYTHON:-/home/renxiao/anaconda3/envs/wbench/bin/python}"
-PORT="${PORT:-8765}"
-exec "$PY" scripts/toolkit_server.py --port "$PORT"
+
+if [[ -n "${TOOLKIT_PYTHON:-}" && ! -v DATAMARK_PYTHON ]]; then
+    export DATAMARK_PYTHON=""
+fi
+exec "${TOOLKIT_PYTHON:-python3}" -u "$project_dir/serve/server.py" \
+    --port "${PORT:-8765}" --next-available-port "$@"

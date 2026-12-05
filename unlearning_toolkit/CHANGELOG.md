@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add Chinese/English console and guide text, request-scoped language, localized training progress and Hub reports, and an English chapter manifest.
+- Follow Hub language even before environment settings are saved; keep action labels on one line.
+
+
 - Stream unbuffered training logs with loading-stage heartbeats, actual optimization progress and ETA; refresh progress lines in place and preserve polling offsets across log rollover.
 
 - Automatically adapt TOFU QA formatting to tokenizer chat templates, share masking/generation rules across training and evaluation, and preserve checkpoint fallback formats.

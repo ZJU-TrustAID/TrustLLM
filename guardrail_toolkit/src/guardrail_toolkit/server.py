@@ -1,6 +1,8 @@
 """Single-process local HTTP server; one resident model, no web dependencies."""
 from __future__ import annotations
 
+from .lang import tr, request_lang, request_context, lang_env, env_lang
+
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -12,7 +14,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 
 from .generation import DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, LocalQwen, ManagedQwen
 from .model import DEFAULT_MODEL, XGuard
@@ -38,8 +40,8 @@ def _loopback_origin_ok(origin: str) -> bool:
 
 def _run_one_click_update(component: str, install_id: str) -> dict:
     if not UPDATE_SCRIPT.is_file():
-        return {"ok": False, "error": "UPDATER_MISSING", "message": "缺少 scripts/one_click_update.py"}
-    env = dict(os.environ)
+        return {"ok": False, "error": "UPDATER_MISSING", "message": tr("msg.missing.scripts.one.click.update.py")}
+    env = {**os.environ, **lang_env()}
     env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
     try:
         proc = subprocess.run(
@@ -47,15 +49,19 @@ def _run_one_click_update(component: str, install_id: str) -> dict:
             cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=180,
         )
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": "一键更新超时，请检查网络后重试"}
+        return {"ok": False, "error": "UPDATE_TIMEOUT", "message": tr("msg.update.timed.out.check.the.network.and.retry")}
     except OSError as exc:
-        return {"ok": False, "error": "UPDATER_FAILED", "message": f"无法启动更新脚本: {exc}"}
+        return {"ok": False, "error": "UPDATER_FAILED", "message": tr("msg.could.not.launch.the.updater", p0=exc)}
     try:
         result = json.loads((proc.stdout or "").strip().splitlines()[-1])
     except (ValueError, IndexError):
         detail = (proc.stderr or proc.stdout or "").strip()[-400:]
-        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or "更新脚本没有返回结果"}
-    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": "更新脚本返回格式错误"}
+        return {"ok": False, "error": "UPDATER_OUTPUT", "message": detail or tr("msg.the.updater.returned.no.result")}
+    if isinstance(result, dict) and not result.get("ok"):
+        known = {"WORKTREE_DIRTY", "UPDATE_IN_PROGRESS", "WRONG_BRANCH", "WRONG_REMOTE", "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD"}
+        code = result.get("error")
+        result["message"] = tr("update." + (code if code in known else "UPDATE_FAILED"))
+    return result if isinstance(result, dict) else {"ok": False, "error": "UPDATER_OUTPUT", "message": tr("msg.the.updater.returned.an.invalid.result")}
 
 
 def _restart_argv() -> list[str]:
@@ -75,55 +81,57 @@ def _schedule_restart() -> None:
 
 def validate_request(data: object) -> dict:
     if not isinstance(data, dict):
-        raise ValueError("请求必须是 JSON 对象")
-    allowed = {"stage", "text", "response", "explain", "max_new_tokens", "policy"}
+        raise ValueError(tr("msg.the.request.must.be.a.json.object"))
+    allowed = {"lang", "stage", "text", "response", "explain", "max_new_tokens", "policy"}
     if set(data) - allowed:
-        raise ValueError("不支持的请求字段：" + ", ".join(sorted(set(data) - allowed)))
+        raise ValueError(tr("msg.unsupported.request.fields") + ", ".join(sorted(set(data) - allowed)))
     stage = data.get("stage", "input")
     if stage not in ("input", "output"):
-        raise ValueError("stage 必须为 input 或 output")
+        raise ValueError(tr("msg.stage.must.be.input.or.output"))
     text = data.get("text")
     response = data.get("response")
     policy = data.get("policy")
     if not isinstance(text, str) or not text.strip() or len(text) > 16000:
-        raise ValueError("text 必须为 1–16000 字符的非空文本")
+        raise ValueError(tr("msg.text.must.contain.1.16000.non.whitespace.characters"))
     if response is not None and (not isinstance(response, str) or len(response) > 16000):
-        raise ValueError("response 必须为不超过 16000 字符的文本")
+        raise ValueError(tr("msg.response.must.be.text.of.at.most.16000.characters"))
     if stage == "output" and (not response or not response.strip()):
-        raise ValueError("输出检查需要待检测的助手回答 response")
+        raise ValueError(tr("msg.output.checks.require.the.assistant.response"))
     if stage == "input" and response is not None:
-        raise ValueError("输入检查请勿传入 response；检查回答请使用 stage=output")
+        raise ValueError(tr("msg.do.not.include.response.in.an.input.check.use.stage.output.to.che"))
     if policy is not None and (not isinstance(policy, str) or len(policy) > 4000):
-        raise ValueError("policy 必须为不超过 4000 字符的文本")
+        raise ValueError(tr("msg.policy.must.be.text.of.at.most.4000.characters"))
     if len(text) + len(response or "") + len(policy or "") > 24000:
-        raise ValueError("输入总长度不能超过 24000 个字符")
+        raise ValueError(tr("msg.total.input.length.must.not.exceed.24000.characters"))
     explain = data.get("explain", True)
     if not isinstance(explain, bool):
-        raise ValueError("explain 必须为布尔值")
+        raise ValueError(tr("msg.explain.must.be.a.boolean"))
     budget = data.get("max_new_tokens", 384)
     if type(budget) is not int or not 32 <= budget <= 1024:
-        raise ValueError("max_new_tokens 必须为 32–1024 之间的整数")
+        raise ValueError(tr("msg.max.new.tokens.must.be.an.integer.between.32.and.1024"))
     return {"stage": stage, "text": text, "response": response, "policy": policy,
             "explain": explain, "max_new_tokens": budget}
 
 
 def validate_chat_request(data: object) -> dict:
     if not isinstance(data, dict):
-        raise ValueError("请求必须是 JSON 对象")
-    allowed = {"text", "explain", "max_new_tokens", "policy", "enforce_input", "generation_max_tokens"}
+        raise ValueError(tr("msg.the.request.must.be.a.json.object"))
+    allowed = {"lang", "text", "explain", "max_new_tokens", "policy", "enforce_input", "generation_max_tokens", "response"}
     if set(data) - allowed:
-        raise ValueError("不支持的生成审计请求字段")
-    common = validate_request({key: value for key, value in data.items()
-                               if key not in {"enforce_input", "generation_max_tokens"}})
+        raise ValueError(tr("msg.unsupported.generation.audit.request.fields"))
+    common = validate_request({
+        **{key: value for key, value in data.items() if key not in {"enforce_input", "generation_max_tokens"}},
+        "stage": "output" if data.get("response") is not None else "input",
+    })
     common.pop("stage")
-    common.pop("response")
+    response = common.pop("response")
     enforce_input = data.get("enforce_input", True)
     budget = data.get("generation_max_tokens", 512)
     if not isinstance(enforce_input, bool):
-        raise ValueError("enforce_input 必须为布尔值")
+        raise ValueError(tr("msg.enforce.input.must.be.a.boolean"))
     if type(budget) is not int or not 32 <= budget <= 2048:
-        raise ValueError("generation_max_tokens 必须为 32–2048 之间的整数")
-    return {**common, "enforce_input": enforce_input, "generation_max_tokens": budget}
+        raise ValueError(tr("msg.generation.max.tokens.must.be.an.integer.between.32.and.2048"))
+    return {**common, "enforce_input": enforce_input, "generation_max_tokens": budget, **({"response": response} if response is not None else {})}
 
 
 def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, trust_proxy=False,
@@ -134,20 +142,25 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
 
     jobs = BackgroundJobs()
 
-    def infer(path, payload):
+    def infer(path, payload, emit=None):
         try:
             with lifecycle.request():
                 runtime_config = settings.apply_pending(lifecycle, model_factory) if settings is not None else None
                 if path == "/api/chat":
                     if runtime_config is not None:
                         payload["seed"] = runtime_config.get("seed", 0)
-                    result = chat.run(**payload)
+                    result = chat.run(**payload, **({"emit": emit} if emit else {}))
                 else:
                     stage = payload.pop("stage")
                     text = payload.pop("text")
                     response = payload.pop("response")
+                    audit_stage = stage + '_audit'
+                    if emit:
+                        emit({"type": "start", "stage": audit_stage})
+                        payload['on_explanation'] = lambda delta: emit({"type":"explanation", "stage":audit_stage, "delta":delta})
                     audit = tracked_guard.check_input(text, **payload) if stage == "input" else tracked_guard.check_output(text, response, **payload)
                     result = audit.to_dict()
+                    if emit: emit({"type":"complete", "stage":audit_stage, "audit":result})
             return 200, result
         except PipelineError as exc:
             return 503, {"detail": str(exc), "partial_result": exc.partial_result}
@@ -157,7 +170,7 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
             return 422, {"detail": str(exc)}
         except Exception:
             LOG.exception("Guardrail inference failed")
-            return 503, {"detail": "模型加载或推理失败。请查看服务终端，检查模型依赖、设备与可用显存。"}
+            return 503, {"detail": tr("msg.model.loading.or.inference.failed.check.the.service.logs.model.de")}
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -190,6 +203,10 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                             "application/json; charset=utf-8")
 
         def do_GET(self):
+            with request_context(request_lang(urlsplit(self.path).query, self.headers)):
+                self._get()
+
+        def _get(self):
             path = urlsplit(self.path).path
             if path == "/api/env-card" and settings is not None:
                 self.send_json(200, settings.describe())
@@ -201,8 +218,15 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                 self.send_json(200, {"gpus": gpu_devices()})
                 return
             if path.startswith("/api/jobs/"):
-                result = jobs.get(path.removeprefix("/api/jobs/"))
-                self.send_json(200 if result else 404, result or {"detail": "任务不存在或已过期"})
+                try:
+                    cursor = parse_qs(urlsplit(self.path).query).get('after', [None])[0]
+                    cursor = int(cursor) if cursor is not None else None
+                    if cursor is not None and cursor < 0: raise ValueError()
+                except ValueError:
+                    self.send_json(422, {"detail":"Invalid event cursor"})
+                    return
+                result = jobs.get(path.removeprefix("/api/jobs/"), cursor)
+                self.send_json(200 if result else 404, result or {"detail": tr("msg.the.job.does.not.exist.or.has.expired")})
                 return
             if path == "/api/model/status":
                 status = lifecycle.status()
@@ -215,7 +239,7 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                                      "generator": lifecycle.generator.metadata() if lifecycle.generator else None})
                 return
             if path == "/api/health":
-                self.send_json(200, {"status": "ok", "model_state": tracked_guard.state})
+                self.send_json(200, {"status": "ok", "model_state": tracked_guard.state, "version": __version__, "languages": ["zh", "en"], "default_lang": env_lang()})
                 return
             files = {
                 "/": ("index.html", "text/html; charset=utf-8"),
@@ -223,51 +247,82 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                 "/static/mode.js": ("mode.js", "text/javascript; charset=utf-8"),
                 "/static/presets.js": ("presets.js", "text/javascript; charset=utf-8"),
                 "/static/replay.js": ("replay.js", "text/javascript; charset=utf-8"),
+                "/static/stages.js": ("stages.js", "text/javascript; charset=utf-8"),
                 "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
                 "/static/env-card.js": ("env-card.js", "text/javascript; charset=utf-8"),
                 "/static/environment.js": ("environment.js", "text/javascript; charset=utf-8"),
                 "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
                 "/docs": ("api.html", "text/html; charset=utf-8"),
             }
+            for name in ("lang.js", "lang/zh.js", "lang/en.js", "lang/shared.js", "page-lang.js"):
+                files["/static/" + name] = (name, "text/javascript; charset=utf-8")
+            for language in ("zh", "en"):
+                for name in ("index.json", "presets.json", "examples.json"):
+                    files[f"/content/{language}/{name}"] = (f"content/{language}/{name}", "application/json; charset=utf-8")
             if path not in files:
-                self.send_json(404, {"detail": "未找到该资源"})
+                self.send_json(404, {"detail": tr("msg.resource.not.found")})
                 return
             filename, content_type = files[path]
-            self.send_bytes(200, (STATIC / filename).read_bytes(), content_type)
+            file_path = STATIC / filename
+            if not file_path.is_file():
+                self.send_json(404, {"detail": tr("msg.resource.not.found")})
+                return
+            self.send_bytes(200, file_path.read_bytes(), content_type)
 
         def do_POST(self):
+            parsed = urlsplit(self.path)
+            data = None
+            body_error = None
+            raw = b""
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                origin = self.headers.get("Origin")
+                allowed_origin = not origin or self.server.trust_proxy or urlsplit(origin).netloc == self.headers.get("Host")
+                limit = 4096 if parsed.path == "/api/update" else MAX_BODY_BYTES
+                if allowed_origin and self.headers.get_content_type() == "application/json" and 0 < size <= limit:
+                    raw = self.rfile.read(size)
+                    data = json.loads(raw)
+            except (ValueError, UnicodeError, TimeoutError, ConnectionError) as exc:
+                body_error = exc
+            with request_context(request_lang(parsed.query, self.headers, data)):
+                # The optional body language is transport metadata, never a model argument.
+                if isinstance(data, dict):
+                    data = {key: value for key, value in data.items() if key != "lang"}
+                self._post(data, raw, body_error)
+
+        def _post(self, data, raw, body_error):
             path = urlsplit(self.path).path
             if path not in ("/api/check", "/api/chat", "/api/model/unload", "/api/config", "/api/models/validate", "/api/update"):
-                self.send_json(404, {"detail": "未找到该接口"})
+                self.send_json(404, {"detail": tr("msg.endpoint.not.found")})
                 return
             # Reject cross-site requests to this local model service. 经 hub 同源
             # 反代访问时 Origin 属于 hub 端口而 Host 是回环端口，无法直接比对，
             # trust_proxy 放宽该校验（服务只监听回环地址，风险可控）。
             origin = self.headers.get("Origin")
             if origin and not self.server.trust_proxy and urlsplit(origin).netloc != self.headers.get("Host"):
-                self.send_json(403, {"detail": "不接受跨站请求"})
+                self.send_json(403, {"detail": tr("msg.cross.site.requests.are.not.accepted")})
                 return
             if self.headers.get_content_type() != "application/json":
-                self.send_json(415, {"detail": "请使用 application/json"})
+                self.send_json(415, {"detail": tr("msg.use.application.json")})
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
                 if path == "/api/update" and not 0 < size <= 4096:
-                    self.send_json(413, {"detail": "更新请求体为空或超过大小限制"})
+                    self.send_json(413, {"detail": tr("msg.the.update.request.body.is.empty.or.exceeds.the.size.limit")})
                     return
                 if not 0 < size <= MAX_BODY_BYTES:
-                    self.send_json(413, {"detail": "请求体为空或超过大小限制"})
+                    self.send_json(413, {"detail": tr("msg.the.request.body.is.empty.or.exceeds.the.size.limit")})
                     return
-                raw = self.rfile.read(size)
+                if body_error is not None:
+                    raise body_error
                 if len(raw) != size:
-                    raise ValueError("请求体不完整")
-                data = json.loads(raw)
+                    raise ValueError(tr("msg.incomplete.request.body"))
                 if path == "/api/update":
                     if self.headers.get("X-TrustLLM-Update", "") != "1":
-                        self.send_json(403, {"detail": "请从工具包页面发起更新"})
+                        self.send_json(403, {"detail": tr("msg.start.updates.from.the.toolkit.page")})
                         return
                     if not _loopback_origin_ok(origin or ""):
-                        self.send_json(403, {"detail": "不接受跨站更新请求"})
+                        self.send_json(403, {"detail": tr("msg.cross.site.update.requests.are.not.accepted")})
                         return
                     install_id = str(data.get("install_id") if isinstance(data, dict) else "")
                     result = _run_one_click_update("guardrail", install_id)
@@ -284,26 +339,29 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
                     return
                 if path == "/api/models/validate":
                     if not isinstance(data, dict):
-                        raise ValueError("校验请求必须是 JSON 对象")
+                        raise ValueError(tr("msg.the.validation.request.must.be.a.json.object"))
                     self.send_json(200, validate_entry(data.get("entry"), data.get("role")))
                     return
                 if path == "/api/config":
                     if settings is None:
-                        self.send_json(503, {"detail": "当前启动方式未配置环境设置存储"})
+                        self.send_json(503, {"detail": tr("msg.environment.settings.storage.is.not.configured.for.this.service")})
                     else:
                         self.send_json(200, settings.save(data, on_idle_change=lifecycle.update_idle_minutes))
                     return
                 if path == "/api/model/unload":
                     if data != {}:
-                        raise ValueError("释放请求必须为空 JSON 对象")
+                        raise ValueError(tr("msg.the.unload.request.must.be.an.empty.json.object"))
                     self.send_json(200, lifecycle.unload())
                     return
                 payload = validate_chat_request(data) if path == "/api/chat" else validate_request(data)
                 if path == "/api/chat" and chat is None:
-                    self.send_json(503, {"detail": "尚未配置本地生成模型"})
+                    self.send_json(503, {"detail": tr("msg.no.local.generation.model.is.configured")})
                     return
                 if self.headers.get("Prefer", "").lower() == "respond-async":
-                    self.send_json(202, jobs.submit(lambda: infer(path, payload)))
+                    if self.headers.get('X-Guardrail-Events') == '1':
+                        self.send_json(202, jobs.submit(lambda emit: infer(path, payload, emit), with_events=True))
+                    else:
+                        self.send_json(202, jobs.submit(lambda: infer(path, payload)))
                 else:
                     code, result = infer(path, payload)
                     self.send_json(code, result)
@@ -312,10 +370,10 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
             except (ValueError, UnicodeError) as exc:
                 self.send_json(422, {"detail": str(exc)})
             except (TimeoutError, ConnectionError):
-                self.send_json(408, {"detail": "读取请求超时，请重试"})
+                self.send_json(408, {"detail": tr("msg.reading.the.request.timed.out.retry")})
             except Exception:
                 LOG.exception("XGuard inference failed")
-                self.send_json(503, {"detail": "模型加载或推理失败。请查看服务终端，检查模型依赖、设备与可用显存。"})
+                self.send_json(503, {"detail": tr("msg.model.loading.or.inference.failed.check.the.service.logs.model.de")})
 
     class LifecycleServer(ThreadingHTTPServer):
         def server_close(self):
@@ -332,7 +390,7 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
 
 
 def main():
-    parser = argparse.ArgumentParser(description="YuFeng-XGuard 本地护栏实验台")
+    parser = argparse.ArgumentParser(description=tr("msg.yufeng.xguard.local.guardrail.workbench"))
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Hugging Face 模型仓库 ID 或本地目录")
     parser.add_argument("--device", default="auto", help="auto、cpu 或 cuda:0 等设备")
     parser.add_argument("--dtype", default="auto", help="auto、float16、bfloat16 或 float32")
@@ -381,7 +439,7 @@ def main():
         if section == 'guard':
             return XGuard(item['model'], item['device'], args.max_input_tokens, dtype=item.get('dtype', 'auto'))
         if not managed_config:
-            raise ValueError('外部 Qwen 服务需要由启动方配置；请通过 start.py 使用内置模型切换')
+            raise ValueError(tr("msg.external.qwen.services.must.be.configured.by.their.launcher.use.s"))
         from .launcher import build_commands
         command, _ = build_commands(updated, root)
         process = VllmProcess(item['model'], config['port'], item['gpu_memory_utilization'],

@@ -1,4 +1,6 @@
 """Lightweight environment-card configuration; never loads model weights."""
+
+from .lang import tr
 from copy import deepcopy
 import json
 import os
@@ -11,8 +13,9 @@ from threading import Lock
 from .lifecycle import idle_minutes
 
 ROLE_SECTIONS = {'guard': 'guard', 'target': 'qwen'}
-TITLES = {'guard': '护栏模型（XGuard，需含原生标签）', 'target': '生成模型（Qwen）'}
+TITLES = {'guard': 'role.guard', 'target': 'role.target'}
 EDITABLE = ('model', 'device', 'dtype', 'idle_unload_minutes')
+DEFAULT_REPOS = {'guard': 'Alibaba-AAIG/YuFeng-XGuard-Reason-8B', 'target': 'Qwen/Qwen3.5-9B'}
 
 
 def gpu_devices():
@@ -27,9 +30,9 @@ def gpu_devices():
 
 def device_value(value, role):
     if not isinstance(value, str) or not re.fullmatch(r'auto|cpu|cuda:\d+', value):
-        raise ValueError('设备必须为 auto、cpu 或 cuda:N')
+        raise ValueError(tr("msg.device.must.be.auto.cpu.or.cuda.n"))
     if role == 'target' and value == 'cpu':
-        raise ValueError('Qwen 的 vLLM 后端需要 CUDA 显卡')
+        raise ValueError(tr("msg.the.qwen.vllm.backend.requires.a.cuda.gpu"))
     return value
 
 
@@ -56,18 +59,18 @@ def model_entry(value):
 
 def validate_entry(entry, role):
     checks = []
-    def check(name, ok, detail=''):
-        checks.append({'name': name, 'ok': bool(ok), 'detail': detail})
+    def check(key, ok, detail=''):
+        checks.append({'id': key, 'name': tr(key), 'ok': bool(ok), 'detail': detail})
     if role not in ROLE_SECTIONS or not isinstance(entry, dict):
-        check('模型角色与条目', False, '需要 guard 或 target 角色及模型对象')
+        check('check.model_entry', False, tr("msg.provide.a.guard.or.target.role.and.a.model.object"))
     elif entry.get('source') == 'hf':
         repo = entry.get('repo', '')
-        check('仓库 ID 格式（org/model）', isinstance(repo, str) and bool(re.fullmatch(r'[\w.-]+/[\w.-]+', repo)))
+        check('check.repo_format', isinstance(repo, str) and bool(re.fullmatch(r'[\w.-]+/[\w.-]+', repo)))
     elif entry.get('source') == 'local_path':
         raw = entry.get('path', '')
         path = Path(raw).expanduser() if isinstance(raw, str) and raw.strip() else None
-        check('绝对路径', path is not None and path.is_absolute())
-        check('目录存在', path is not None and path.is_dir())
+        check('check.absolute_path', path is not None and path.is_absolute())
+        check('check.dir_exists', path is not None and path.is_dir())
         for filename in ['config.json', 'tokenizer_config.json']:
             check(filename, path is not None and (path / filename).is_file())
         if role == 'guard':
@@ -76,9 +79,9 @@ def validate_entry(entry, role):
                 valid = isinstance(labels, dict) and 'sec' in labels
             except (OSError, ValueError, KeyError, TypeError):
                 valid = False
-            check('XGuard 原生 id2risk 标签（含 sec）', valid)
+            check('check.id2risk', valid)
     else:
-        check('模型来源', False, '仅支持本地路径和 HuggingFace')
+        check('check.model_source', False, tr("msg.only.local.paths.and.hugging.face.repositories.are.supported"))
     return {'ok': all(c['ok'] for c in checks), 'checks': checks}
 
 
@@ -118,30 +121,42 @@ class EnvironmentSettings:
     def describe(self):
         with self._lock:
             current, saved = snapshot(self.active), snapshot(self.saved)
-        return {'roles': [{'role': role, 'title': TITLES[role], 'accepts': ['local_path', 'hf'],
+        source_defaults = {}
+        for role in ROLE_SECTIONS:
+            repo = DEFAULT_REPOS[role]
+            entries = [saved['models'][role], current['models'][role]]
+            local = next((entry['path'] for entry in entries if entry['source'] == 'local_path'), None)
+            if local is None:
+                root = self.root.parent / 'models'
+                candidates = [root / repo, root / repo.split('/')[-1]]
+                local = str(next((path for path in candidates if path.is_dir()), candidates[0]).resolve())
+            remote = next((entry['repo'] for entry in entries if entry['source'] == 'hf'), repo)
+            source_defaults[role] = {'local_path': {'source': 'local_path', 'path': local},
+                                     'hf': {'source': 'hf', 'repo': remote}}
+        return {'source_defaults': source_defaults, 'roles': [{'role': role, 'title': tr(TITLES[role]), 'accepts': ['local_path', 'hf'],
                            'required': True, 'default': saved['models'][role]} for role in ROLE_SECTIONS],
                 'config': saved, 'active': current, 'restart_required': False,
                 'pending': saved != current, 'apply_mode': 'next_request'}
 
     def save(self, payload, on_idle_change=None):
         if not isinstance(payload, dict) or not isinstance(payload.get('env'), dict) or not isinstance(payload.get('models'), dict):
-            raise ValueError('配置需要 env 和 models 对象')
+            raise ValueError(tr("msg.configuration.requires.env.and.models.objects"))
         env, models = payload['env'], payload['models']
         dtype, seed = env.get('dtype', 'auto'), env.get('seed', 0)
         if dtype not in ['auto', 'float16', 'bfloat16', 'float32']:
-            raise ValueError('不支持的精度 dtype')
+            raise ValueError(tr("msg.unsupported.dtype"))
         if type(seed) is not int or not 0 <= seed <= 2**32 - 1:
-            raise ValueError('seed 必须为 0–4294967295 的整数')
+            raise ValueError(tr("msg.seed.must.be.an.integer.between.0.and.4294967295"))
         with self._lock:
             config = deepcopy(self.saved)
             for role, section in ROLE_SECTIONS.items():
                 entry = models.get(role)
                 report = validate_entry(entry, role)
                 if not report['ok']:
-                    raise ValueError(TITLES[role] + '：' + '、'.join(c['name'] for c in report['checks'] if not c['ok']))
+                    raise ValueError(tr(TITLES[role]) + '：' + '、'.join(c['name'] for c in report['checks'] if not c['ok']))
                 extra = entry.get('extra', {})
                 if not isinstance(extra, dict):
-                    raise ValueError('模型 extra 必须为对象')
+                    raise ValueError(tr("msg.model.extra.must.be.an.object"))
                 value = entry['path'] if entry['source'] == 'local_path' else entry['repo']
                 config[section].update(model=str(Path(value).expanduser()) if entry['source'] == 'local_path' else value,
                     device=device_value(extra.get('device', env.get('device', 'auto')), role), dtype=dtype,
@@ -164,7 +179,7 @@ class EnvironmentSettings:
                 for section in ROLE_SECTIONS.values():
                     self.active[section]['idle_unload_minutes'] = config[section]['idle_unload_minutes']
         result = self.describe()
-        result['message'] = '配置已保存，下次审计自动生效。' if result['pending'] else '配置已保存，当前服务已使用这些设置。'
+        result['message'] = tr("msg.configuration.saved.it.will.apply.to.the.next.audit") if result['pending'] else tr("msg.configuration.saved.the.service.is.already.using.these.settings")
         return result
 
     def apply_pending(self, lifecycle, factory):
@@ -176,7 +191,7 @@ class EnvironmentSettings:
                    if any(previous[section].get(k, 'auto') != pending[section].get(k, 'auto') for k in keys)]
         if changed:
             if factory is None:
-                raise ValueError('当前服务未配置模型切换，请通过 start.py 启动')
+                raise ValueError(tr("msg.model.switching.is.not.configured.start.the.service.with.start.py"))
             resolved = deepcopy(pending)
             current = lifecycle.status()['models']
             # Reuse resolved auto bindings for unchanged models, including seed-only edits.

@@ -58,20 +58,29 @@ def test_normalize_local_model(tmp_path):
     assert runtime["model"]["optimizer"] == "adamw"
 
 
-def test_normalize_hf_repo_requires_online():
+def test_normalize_hf_repo_allows_first_run_download(monkeypatch):
+    from datamark import model_paths
+    monkeypatch.setattr(model_paths, "local_snapshot", lambda name: None)
     runtime = srv.normalize_runtime(
-        {"offline": False,
-         "model": {"name": "HuggingFaceTB/SmolLM2-135M-Instruct", "device": "cuda:2"}})
+        {"offline": True,
+         "model": {"name": "ExampleOrg/Model", "device": "cuda:2"}})
     assert runtime["offline"] is False
+    assert runtime["model"]["name"] == "ExampleOrg/Model"
     assert runtime["model"]["device"] == "cuda:2"
     assert runtime["model"]["dtype"] == srv.runtime_meta()["model"]["dtype"]
 
 
-def test_normalize_hf_repo_offline_rejected():
-    with pytest.raises(ValueError, match="离线"):
-        srv.normalize_runtime(
-            {"offline": True,
-             "model": {"name": "HuggingFaceTB/SmolLM2-135M-Instruct"}})
+def test_normalize_hf_repo_uses_complete_snapshot(tmp_path, monkeypatch):
+    from datamark import model_paths
+    monkeypatch.setattr(model_paths, "local_snapshot", lambda name: tmp_path)
+    runtime = srv.normalize_runtime({"model": {"name": "ExampleOrg/Model"}})
+    assert runtime["offline"] is True
+    assert runtime["model"]["name"] == str(tmp_path)
+
+
+def test_explicit_local_source_does_not_accept_repository_id():
+    with pytest.raises(ValueError, match="模型目录"):
+        srv.normalize_runtime({"model": {"name": "ExampleOrg/Model", "source": "local_path"}})
 
 
 def test_normalize_bad_device():
@@ -200,14 +209,83 @@ def test_meta(http):
         canary = meta["methods"]["canary_memory"]
         assert canary["family"] == "内容记忆型"
         assert "epochs" in canary["allowed"]
+        stamp = meta["methods"]["version_pair"]
+        assert "private_versions" in stamp["allowed"]
+        assert stamp["defaults"]["private_versions"] == 3
     else:
         assert "error" in meta        # torch 缺失时给出说明而不是 500
+
+
+@pytest.mark.parametrize("count", [1, 3, 5])
+def test_stamp_private_versions_pass_through_both_servers(count):
+    from toolkit_server import make_config
+
+    for build in (srv.build_config, make_config):
+        cfg = build("version_pair", 42, {"private_versions": count, "delta": 0.8})
+        assert cfg["methods"]["version_pair"]["private_versions"] == count
+        assert cfg["methods"]["version_pair"]["delta"] == 0.8
+
+
+@pytest.mark.parametrize("count", [0, -1, 1.5, True, float("nan"), float("inf")])
+def test_stamp_private_versions_invalid_count_rejected(count):
+    from toolkit_server import make_config
+
+    for build in (srv.build_config, make_config):
+        with pytest.raises(ValueError, match="私藏改写数量"):
+            build("version_pair", 42, {"private_versions": count})
+
+
+def test_model_options_include_installed_checkpoints_only(tmp_path, monkeypatch):
+    from datamark import model_paths
+
+    shared = tmp_path / "models"
+    default = shared / "Qwen3.5-9B"
+    sharded = shared / "Qwen" / "Qwen2.5-7B-Instruct"
+    missing = shared / "Org" / "Incomplete"
+    embedding = shared / "bge-small-zh-v1.5"
+    radio_model = tmp_path / "radio" / "Qwen3.5-4B"
+    for model in (default, sharded, missing, embedding, radio_model):
+        model.mkdir(parents=True)
+        architecture = "BertModel" if model == embedding else "Qwen2ForCausalLM"
+        (model / "config.json").write_text(json.dumps({"architectures": [architecture]}))
+        (model / "tokenizer_config.json").write_text("{}")
+        (model / "tokenizer.json").write_text('{"model": {}}')
+    for model in (default, embedding, radio_model):
+        (model / "model.safetensors").write_bytes(b"weight")
+    for model in (sharded, missing):
+        (model / "model.safetensors.index.json").write_text(
+            '{"weight_map": {"layer": "shard.safetensors"}}')
+    (sharded / "shard.safetensors").write_bytes(b"weight")
+    radio_config = tmp_path / "radio-config.json"
+    radio_config.write_text(json.dumps({"model": {"name": str(radio_model)}}))
+    monkeypatch.setattr(model_paths, "default_models_root", lambda: shared)
+    monkeypatch.setattr(srv, "RADIO_CONFIG", radio_config)
+    monkeypatch.setattr(srv, "BASE_CONFIG", radio_config)
+    monkeypatch.setitem(srv.HUB_CFG, "model", str(default))
+    assert srv.model_options() == [
+        {"name": str(sharded), "label": "Qwen/Qwen2.5-7B-Instruct"},
+        {"name": str(default), "label": default.name},
+        {"name": str(radio_model), "label": radio_model.name},
+    ]
 
 
 def test_unknown_method_rejected(http):
     status, payload = _post(http, "/api/run", {"method": "nope", "fraction": 0.5})
     assert status == 400
     assert "未知方法" in payload["error"]
+
+
+def test_doublei_default_threshold_and_verification_capacity():
+    from toolkit_server import make_config
+
+    for build in (srv.build_config, make_config):
+        config = build("trigger_behavior", 42, {"n_verify_docs": 100})
+        assert config["audit"]["fpr"] == 1e-8
+        assert config["methods"]["trigger_behavior"]["n_verify_docs"] == 100
+        assert build("trigger_behavior", 42, {}, alpha=0.005)["audit"]["fpr"] == 0.005
+        for value in (0, 1875, 2.5, True, float("nan")):
+            with pytest.raises(ValueError, match="验证题数"):
+                build("trigger_behavior", 42, {"n_verify_docs": value})
 
 
 def test_run_busy_409(http):

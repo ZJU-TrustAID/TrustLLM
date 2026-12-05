@@ -38,7 +38,8 @@
     ".ec-radio{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 8px;font-size:12.5px}",
     ".ec-radio label{display:flex;align-items:center;gap:5px;color:var(--ink,#17211f)}",
     ".ec-role{border:1px solid var(--line,#d8dfd9);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#fff}",
-    ".ec-role-title{font-size:13px;font-weight:650;color:var(--ink,#17211f);margin-bottom:8px}",
+    ".ec-role-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:10px}",
+    ".ec-role-title{font-size:13px;font-weight:650;color:var(--ink,#17211f);margin:0}",
     ".ec-role-title .ec-opt{color:var(--muted,#65736e);font-weight:400}",
     ".ec-locked{margin:6px 0 0;color:var(--muted,#65736e);font-size:12px}",
     ".ec-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:4px}",
@@ -412,9 +413,10 @@
     var locked = isLocked(spec.role);
     var block = h("div", { class: "ec-role" });
 
+    var head = h("div", { class: "ec-role-head" });
     var title = h("div", { class: "ec-role-title" }, document.createTextNode(spec.title || spec.role));
     if (!spec.required) title.appendChild(h("span", { class: "ec-opt", text: tr("envcard.optional") }));
-    block.appendChild(title);
+    head.appendChild(title);
 
     var radio = h("div", { class: "ec-radio" });
     sourcesFor(spec).forEach(function (source) {
@@ -428,7 +430,8 @@
       var labelKey = SOURCE_LABEL_KEYS[source];
       radio.appendChild(h("label", null, input, document.createTextNode(labelKey ? tr(labelKey) : source)));
     });
-    block.appendChild(radio);
+    head.appendChild(radio);
+    block.appendChild(head);
 
     var fields = h("div", { class: "ec-role-fields" });
     block.appendChild(fields);
@@ -572,7 +575,7 @@
     envSection.appendChild(els.envRow);
 
     var modelSection = h("div", { class: "ec-section" });
-    modelSection.appendChild(h("p", { class: "ec-heading", text: tr("envcard.models.heading") }));
+    if (cfg.roles.length > 1) modelSection.appendChild(h("p", { class: "ec-heading", text: tr("envcard.models.heading") }));
     els.rolesWrap = h("div", { class: "ec-roles" });
     cfg.roles.forEach(function (spec) {
       var block = renderRoleBlock(spec);

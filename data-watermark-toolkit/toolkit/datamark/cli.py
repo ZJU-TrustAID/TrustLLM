@@ -68,7 +68,6 @@ def cmd_init(args: argparse.Namespace) -> int:
     dm.key  # 触发密钥加载 / 创建
     print(f"[init] 已载入配置：{args.config}")
     print(f"[init] 受保护语料：{dm.config.dataset_path}（{len(dm.dataset)} 条）")
-    print(f"[init] 公共混合语料：{dm.config.mix_path}（{len(dm.public_mix)} 条）")
     print(f"[init] 配置快照：{resolved}")
     print(f"[init] 水印密钥：{dm.config.key_path}")
     print("[init] 完成。下一步：datamark embed --config "

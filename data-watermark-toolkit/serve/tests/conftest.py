@@ -17,8 +17,7 @@ def install_corpus():
     def install(toolkit):
         target = toolkit / "data"
         target.mkdir(parents=True, exist_ok=True)
-        for name in ("fugu_corpus.jsonl", "fugu_public_mix.jsonl"):
-            shutil.copyfile(source / name, target / name)
-        return {"path": "data/fugu_corpus.jsonl", "mix_path": "data/fugu_public_mix.jsonl"}
+        shutil.copyfile(source / "fugu_corpus.jsonl", target / "fugu_corpus.jsonl")
+        return {"path": "data/fugu_corpus.jsonl"}
 
     return install

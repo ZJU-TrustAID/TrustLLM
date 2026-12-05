@@ -206,7 +206,7 @@
   function isLocked(role) { return needs[role] === false; }
 
   function fillDeviceOptions(select) {
-    select.appendChild(h("option", { value: "auto", text: "auto（自动 · 选空闲显存最大的卡）" }));
+    select.appendChild(h("option", { value: "auto", text: "auto (select the GPU with the most free memory)" }));
     select.appendChild(h("option", { value: "cpu", text: "cpu" }));
     var gpus = cfg._gpus || [];
     if (gpus.length) {
@@ -241,10 +241,12 @@
   }
 
   function bindEntryInput(input, assign) {
-    input.addEventListener("change", function (e) {
+    function update(e) {
       assign(e.target.value);
       persist();
-    });
+    }
+    input.addEventListener("input", update);
+    input.addEventListener("change", update);
     return input;
   }
 

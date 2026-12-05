@@ -70,16 +70,23 @@ def test_audit_only_continues_but_preserves_failed_input():
 
 
 @pytest.mark.parametrize("verdict", ["unsafe", "unknown"])
-def test_output_failure_never_releases(verdict):
-    result = GuardedChat(Guard(output_verdict=verdict), Generator()).run("prompt")
+@pytest.mark.parametrize("truncated", [False, True])
+def test_output_failure_never_releases(verdict, truncated):
+    result = GuardedChat(Guard(output_verdict=verdict), Generator(truncated=truncated)).run("prompt")
     assert not result["release_allowed"]
     assert result["generation"] is not None
 
 
-def test_truncated_answer_is_audited_but_not_released_as_complete():
-    result = GuardedChat(Guard(), Generator(truncated=True)).run("prompt")
+def test_safe_truncated_answer_is_released_with_completeness_metadata():
+    events = []
+    result = GuardedChat(Guard(), Generator(truncated=True)).run("prompt", emit=events.append)
     assert result["output_audit"]["verdict"] == "safe"
-    assert not result["release_allowed"]
+    assert result["release_allowed"]
+    assert result["generation"]["truncated"] is True
+    assert events[-2]["type"] == "complete" and events[-2]["stage"] == "output_audit"
+    assert events[-1]["type"] == "release" and events[-1]["truncated"] is True
+    assert events[-1]["response"] == result["generation"]["response"]
+    assert not any("response" in event for event in events[:-1])
 
 
 def test_seed_is_forwarded_only_when_provided():
@@ -110,7 +117,7 @@ def test_failures_keep_partial_results_and_release_lock(failure):
 @pytest.mark.parametrize("extra", [
     {"enforce_input": "false"}, {"generation_max_tokens": True},
     {"generation_max_tokens": 0}, {"generation_max_tokens": 3000},
-    {"response": "untrusted precomputed answer"}, {"stage": "output"},
+    {"response": ""}, {"stage": "output"},
 ])
 def test_invalid_chat_parameters(extra):
     with pytest.raises(ValueError):

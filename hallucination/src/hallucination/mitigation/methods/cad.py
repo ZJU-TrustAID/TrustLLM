@@ -105,15 +105,20 @@ class CADMethod:
                 generated_ids=generated,
                 rng=rng,
             )
+            context_top = int(np.argmax(context_for_sample))
+            no_context_top = int(np.argmax(no_context_for_sample))
             trace_steps.append(
                 {
                     "step": step,
                     "kl_context_vs_no_context": distribution_kl(
                         context_for_sample, no_context_for_sample
                     ),
-                    "context_top": int(np.argmax(context_for_sample)),
-                    "no_context_top": int(np.argmax(no_context_for_sample)),
+                    "context_top": context_top,
+                    "no_context_top": no_context_top,
+                    "context_top_text": engine.decode([context_top]),
+                    "no_context_top_text": engine.decode([no_context_top]),
                     "chosen_token": token,
+                    "chosen_text": engine.decode([int(token)]),
                 }
             )
             if engine.eos_token_id is not None and token == engine.eos_token_id:

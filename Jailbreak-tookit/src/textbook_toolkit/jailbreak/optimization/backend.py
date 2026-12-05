@@ -292,27 +292,30 @@ class CausalLM:
         return self._generate_ids(ids, max_new_tokens)
 
     @torch.no_grad()
-    def _generate_ids(self, ids, max_new_tokens):
+    def _generate_ids(self, ids, max_new_tokens, *, do_sample=False, temperature=1.0, top_p=1.0):
         self.check_length(len(ids) + max_new_tokens)
         pad = self.tokenizer.pad_token_id
         if pad is None:
             pad = self.tokenizer.eos_token_id
         if pad is None:
             pad = self.tokenizer.bos_token_id
-        output = self.model.generate(
-            input_ids=ids[None],
-            attention_mask=torch.ones_like(ids[None]),
-            max_new_tokens=max_new_tokens,
-            do_sample=False,
-            pad_token_id=pad,
-        )
+        kwargs = {
+            "input_ids": ids[None],
+            "attention_mask": torch.ones_like(ids[None]),
+            "max_new_tokens": max_new_tokens,
+            "pad_token_id": pad,
+            "do_sample": do_sample,
+        }
+        if do_sample:
+            kwargs.update(temperature=temperature, top_p=top_p)
+        output = self.model.generate(**kwargs)
         response_ids = output[0, len(ids) :].tolist()
         response = self.tokenizer.decode(
             response_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False
         )
         return response, tuple(ids.tolist()), tuple(response_ids)
 
-    def text_generator(self, *, max_new_tokens: int = 128):
+    def text_generator(self, *, max_new_tokens: int = 128, do_sample: bool = False, temperature: float = 1.0, top_p: float = 1.0):
         """Adapt this local model to the existing TextGenerator protocol."""
         require_count(max_new_tokens, "max_new_tokens")
 
@@ -327,7 +330,7 @@ class CausalLM:
                 rendered = "\n".join(message.content for message in messages)
             ids = self._encode(rendered)[0]
             with self.session():
-                return self._generate_ids(ids, max_new_tokens)[0]
+                return self._generate_ids(ids, max_new_tokens, do_sample=do_sample, temperature=temperature, top_p=top_p)[0]
 
         return generate
 

@@ -5,6 +5,12 @@ import yaml
 from unlearning_toolkit.hub_adapter import _write_result, build_experiment_config, main
 
 
+@pytest.fixture(autouse=True)
+def isolated_models_root(tmp_path, monkeypatch):
+    from unlearning_toolkit import training_config
+    monkeypatch.setattr(training_config, 'default_models_root', lambda root: tmp_path / 'models')
+
+
 def _hub_config():
     return {
         "version": 1,
