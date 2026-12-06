@@ -15,14 +15,17 @@ setup:
 frontend:
   languages: [zh, en]
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
-  autostart: true        # 服务不持有模型权重；真实请求各起一次 worker
+  autostart: true        # 模型由 worker 持有；默认每次请求结束释放，可选常驻到倒计时结束
   server:
     # 复用 MarkSec 自带工具包 API；启动器读取 hub 渲染的配置（模型/设备/端口）。
     command: ["{conda}", "run", "--no-capture-output", "-n", "marksec", "python", "-m", "src.api.serve",
               "--config", "{config}"]
     port: 8783           # 端口约定：8781 hallucination / 8782 guardrail / 8783 marksec
-    ready_path: /health  # MarkSec 的健康路由是 /health（非 /api/health）
+    ready_path: /api/health
     timeout: 3600
+    env:
+      # 默认使用 HuggingFace 镜像；机器已设置 HF_ENDPOINT 时保留现有值。
+      HF_ENDPOINT: "https://hf-mirror.com"
     # hub 公共模型参数渲染成启动器配置（端口由 config_port_key 注入 web.port）。
     config:
       model: "{models.default.entry}"

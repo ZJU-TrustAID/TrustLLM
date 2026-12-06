@@ -44,7 +44,7 @@ models:
     title: 实验底座模型（嵌入水印 + 微调可疑模型共用）
     accepts: [local_path, hf]   # 不接受 api：嵌入与检测需要本地权重
     required: true
-    default: {source: hf, repo: "HuggingFaceTB/SmolLM2-135M-Instruct"}   # CPU 可跑；GPU 上可换 Qwen3.5 等本地权重
+    default: {source: hf, repo: "Qwen/Qwen2.5-0.5B-Instruct"}
 
 params:   # 与内置实验台控件对应；随机种子由顶栏公共参数 seed 提供，不再重复列出
   - {key: method, type: enum, options: [canary_memory, version_pair, fictitious_knowledge, token_statistics, trigger_behavior],

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reuse complete legacy `models/<name>` snapshots for default HF revisions when the canonical directory is missing or incomplete. Keep downloads in the canonical destination and isolate non-main revisions and custom paths.
+
 - Add Chinese/English console and guide text, request-scoped language, localized training progress and Hub reports, and an English chapter manifest.
 - Follow Hub language even before environment settings are saved; keep action labels on one line.
 

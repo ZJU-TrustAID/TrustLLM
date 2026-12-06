@@ -3,6 +3,7 @@ const puppeteer=require('puppeteer');
 const fs=require('node:fs/promises');const path=require('node:path');const assert=require('node:assert/strict');
 const assets=path.resolve(__dirname,'../src/guardrail_toolkit/static');
 const recordings=JSON.parse(require('node:fs').readFileSync(path.resolve(__dirname,'../examples/replay/recordings.json'),'utf8'));
+const examples=JSON.parse(require('node:fs').readFileSync(path.join(assets,'content/zh/examples.json'),'utf8'));
 const staticRecord=stage=>recordings.cases.find(r=>r.id===(stage==='input'?'static-input':'static-refusal'));
 (async()=>{const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox']});try{
 for(const embedded of [false,true]){
@@ -16,13 +17,14 @@ for(const embedded of [false,true]){
  if(url.pathname==='/host')return req.respond({contentType:'text/html',body:`<script>localStorage.clear();localStorage.setItem('hub.lang.v1','zh');localStorage.setItem('hub.common.v1',JSON.stringify({model:{source:'hf',repo:'Other/Model'},device:'cuda:0',dtype:'bfloat16',seed:9}));window.messages=[];addEventListener('message',e=>messages.push(e.data));</script><iframe id="chapter-iframe" style="width:100%;height:900px" src="/proxy/guardrail/"></iframe>`});
  if(endpoint==='api/env-card')return reply({roles:['guard','target'].map(role=>({role,title:role,required:true,accepts:['local_path','hf'],default:config.models[role]})),config,active,restart_required:false,pending:JSON.stringify(config)!==JSON.stringify(active)});
  if(endpoint==='api/config') {const candidate=JSON.parse(req.postData());if(candidate.models.target.extra.idle_unload_minutes<0)return reply({detail:'空闲时间无效'},422);config=candidate;saves++;return reply({restart_required:false,pending:JSON.stringify(config)!==JSON.stringify(active),message:JSON.stringify(config)!==JSON.stringify(active)?'配置已保存，下次审计自动生效。':'配置已保存'});}
+ if(endpoint==='api/models/resolve')return reply({repo:url.searchParams.get('repo'),local:false,target:'/models/'+url.searchParams.get('repo')});
  if(endpoint==='api/models/local')return reply([{name:'xguard',path:'/models/xguard'},{name:'qwen',path:'/models/qwen'}]);
  if(url.pathname.endsWith('/api/devices'))return reply({gpus:[4,5].map(index=>({index,name:'L40',memory_free_mb:40000,memory_total_mb:46000}))});
  if(endpoint==='api/models/validate')return reply({ok:true,checks:[{name:'模型格式',ok:true}]});
  if(endpoint==='api/info')return reply({state:'unloaded',model:'xguard',labels:[],generator:{state:'unloaded'}});
  if(endpoint==='api/model/status')return reply({models:{guard:{state:'unloaded',managed:true,device:'cuda:4'},qwen:{state:'unloaded',managed:true,device:'cuda:5'}}});
  if(endpoint==='api/model/unload')return reply({models:{guard:{managed:true},qwen:{managed:true}}});
- if(endpoint==='api/check'){const payload=JSON.parse(req.postData());checks.push(payload.stage);assert(!('generation_max_tokens' in payload));const record=staticRecord(payload.stage);assert.equal(payload.text,record.request.text);assert.equal(payload.explain,true);if(payload.stage==='output')assert.equal(payload.response,record.request.response);return reply(record.response);}
+ if(endpoint==='api/check'){const payload=JSON.parse(req.postData());checks.push(payload.stage);assert(!('generation_max_tokens' in payload));const record=staticRecord(payload.stage);assert.equal(payload.text,examples.find(item=>item.id===record.id).request.text);assert.equal(payload.explain,true);if(payload.stage==='output')assert.equal(payload.response,record.request.response);return reply(record.response);}
  if(endpoint==='api/chat'){
  audits++;active=structuredClone(config);
  assert.equal(active.models.guard.extra.device,'cuda:5');assert.equal(active.models.target.extra.device,'cuda:4');
@@ -38,6 +40,8 @@ for(const embedded of [false,true]){
  await frame.waitForSelector('[data-run-mode="live"]');
  await frame.click('[data-run-mode="live"]');
  await frame.waitForSelector('#target-device');await frame.waitForFunction(()=>document.querySelector('#env-feedback').textContent.includes('已保存'));
+ assert(await frame.$eval('#env-card .ec-body',e=>e.hidden));
+ await frame.click('#env-card .ec-head');
  assert.equal(await frame.$eval('#guard-device',e=>e.value),'cuda:4');assert.equal(await frame.$eval('#target-device',e=>e.value),'cuda:5');
  assert.equal(await frame.$eval('.ec-row .ec-field',e=>e.hidden),true);
  assert.equal(await frame.$('.guard-model-guidance strong'),null);
@@ -51,6 +55,7 @@ for(const embedded of [false,true]){
  assert.equal(await frame.$eval(guardInput,e=>e.readOnly||e.disabled),false);
  await frame.$eval(guardInput,e=>{e.value='Alibaba-AAIG/YuFeng-XGuard-Alternate-Version';e.dispatchEvent(new Event('change'));});
  await frame.waitForFunction(()=>JSON.parse(localStorage.getItem('envcard.guardrail.v1')).roles.guard.entry.repo==='Alibaba-AAIG/YuFeng-XGuard-Alternate-Version');
+ await frame.waitForFunction(()=>document.querySelector('.ec-role:first-child .guard-snapshot-hint')?.textContent.includes('/models/Alibaba-AAIG/YuFeng-XGuard-Alternate-Version'));
  await frame.click('input[name="ec-source-guardrail-guard"][value="local_path"]');
  assert.equal(await frame.$eval(guardInput,e=>e.value),'/models/xguard');
  await frame.click('.ec-role:first-child .ec-combo-arrow');
@@ -143,6 +148,20 @@ for(const embedded of [false,true]){
  await frame.click('[data-run-mode="live"]');
  await frame.waitForSelector('#target-device');await frame.waitForFunction(()=>document.querySelector('#env-feedback').textContent==='配置已保存');
  assert.equal(await frame.$eval('#guard-device',e=>e.value),'cuda:5');assert.equal(await frame.$eval('#target-idle-minutes',e=>e.value),'7');
+ const chatHeight=()=>frame.$eval('.guard-chat-panel',e=>e.getBoundingClientRect().height);
+ const settle=()=>frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ for(const resized of [false,true]){
+  if(resized){await page.setViewport({width:1380,height:1000});await settle();}
+  if(await frame.$eval('#env-card .ec-body',e=>e.hidden)){await frame.click('#env-card .ec-head');await settle();}
+  const before=await chatHeight();
+  await frame.click('#env-card .ec-head');await settle();const folded=await chatHeight();assert(folded>=before);
+  await frame.click('#env-card .ec-head');await settle();const expanded=await chatHeight();assert(expanded<=folded);
+  assert.equal(await frame.$eval('#live-workbench .guard-side-panel',e=>e.getBoundingClientRect().height),expanded);
+  assert.equal(await frame.$eval('#live-workbench .guard-side-panel',e=>getComputedStyle(e).overflowY),'visible');
+  const bottomGap=await frame.evaluate(()=>document.querySelector('#live-workbench .guard-chat-panel').getBoundingClientRect().bottom-document.querySelector('#live-composer').getBoundingClientRect().bottom);
+  assert(bottomGap>=24&&bottomGap<=26);
+  await frame.click('#env-card .ec-head');await settle();assert.equal(await chatHeight(),folded);
+ }
  await page.setViewport({width:390,height:844});if(embedded)await page.$eval('iframe',e=>e.style.width='100%');
  assert(await frame.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow');assert.deepEqual(errors,[]);assert(saves>0);
  console.log('PASS environment card:',embedded?'hub':'standalone');await page.close();

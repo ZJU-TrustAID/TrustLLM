@@ -4,7 +4,7 @@ import hashlib
 from .lang import tr
 from pathlib import Path
 import re
-from .model_snapshot import is_complete_model
+from .model_snapshot import find_local_snapshot
 
 
 def default_models_root():
@@ -37,9 +37,10 @@ def materialize_models(models):
         destination = str(Path(model['local_dir']).expanduser().resolve())
         key = (model['id'], model.get('revision') or 'main', destination)
         if key not in downloaded:
-            if is_complete_model(destination):
-                print(f"Using local model {key[0]} ({key[1]}): {destination}", flush=True)
-                downloaded[key] = destination
+            local_snapshot = find_local_snapshot(model['id'], destination, model.get('revision'))
+            if local_snapshot is not None:
+                print(f"Using local model {key[0]} ({key[1]}): {local_snapshot}", flush=True)
+                downloaded[key] = str(local_snapshot)
             else:
                 from huggingface_hub import snapshot_download
                 print(f"Downloading {key[0]} ({key[1]}) to {destination}", flush=True)

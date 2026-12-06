@@ -119,6 +119,34 @@
     const source=EnvCard.state().models[role].source;
     rememberSource(role,{source,[source==='hf'?'repo':'path']:event.target.value});
   },true);
+  const hintVersions={},hintTimers={};
+  function queueSnapshotHint(role,block){
+    clearTimeout(hintTimers[role]);
+    const version=hintVersions[role]=(hintVersions[role]||0)+1;
+    hintTimers[role]=setTimeout(async()=>{
+      block.querySelector('.guard-snapshot-hint')?.remove();
+      if(!block.isConnected)return;
+      const entry=EnvCard.state().models[role];
+      if(entry?.source!=='hf')return;
+      const repo=block.querySelector('.ec-role-fields input')?.value.trim();
+      if(!/^[\w.-]+\/[\w.-]+$/.test(repo||''))return;
+      try{
+        const response=await apiFetch('api/models/resolve?repo='+encodeURIComponent(repo));
+        if(!response.ok)return;
+        const status=await response.json();
+        if(version!==hintVersions[role]||!block.isConnected)return;
+        const path=status.local?status.path:status.target;if(!path)return;
+        const hint=document.createElement('p');hint.className='guard-snapshot-hint';
+        hint.textContent=t(status.local?'flow.snapshot.local':'flow.snapshot.pending').replace('{path}',path);
+        block.querySelector('.ec-role-fields').after(hint);
+      }catch{/* Source hints never block model configuration. */}
+    },250);
+  }
+  for(const type of ['input','change'])mount.addEventListener(type,event=>{
+    const block=event.target.closest('.ec-role');
+    if(!ready||!block||(!event.target.closest('.ec-role-fields')&&!event.target.closest('.ec-radio')))return;
+    const role=roles[[...mount.querySelectorAll('.ec-role')].indexOf(block)];queueSnapshotHint(role,block);
+  },true);
   function attachBindings() {
     // Keep every ec-* style unchanged; add role-specific fields with the same components.
     const sharedDevice = mount.querySelector('.ec-row .ec-field');
@@ -158,6 +186,7 @@
       device.addEventListener('change',()=>{bindings[role].device=device.value;attachBindings();sync().catch(()=>{});});
       idle.addEventListener('change',()=>{bindings[role].idle_unload_minutes=idle.value === '' ? null : Number(idle.value);sync().catch(()=>{});});
       block.append(row);
+      queueSnapshotHint(role,block);
     });
   }
   function setNeeds(dynamic) {
@@ -200,7 +229,7 @@
       }
     }
     // Preserve the shared environment card's source selection and saved drafts.
-    write(storeKey, {collapsed:false, ...saved, env:{...data.config.env,...saved.env}});
+    write(storeKey, {collapsed:true, ...saved, env:{...data.config.env,...saved.env}});
     for (const role of roles) bindings[role] = {...data.config.models[role].extra, ...previous[role]};
     try {
       const response = await apiFetch('api/devices');

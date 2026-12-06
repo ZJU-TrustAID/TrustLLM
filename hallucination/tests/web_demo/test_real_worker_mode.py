@@ -109,6 +109,31 @@ def test_stream_generate_wraps_done_payload(manager, monkeypatch) -> None:
     assert chunks[-1] == {"done": True, "response": "hello", "num_tokens": 2}
 
 
+def test_whitebox_uses_evidence_for_the_selected_answer(manager, monkeypatch) -> None:
+    evidence = {
+        "prompt": "p", "response": "first", "model": "fake-model", "dtype": "auto",
+        "token_ids": [1], "tokens": ["first"], "display_tokens": ["first"],
+        "token_logprobs": [-1.0], "top_logprob_entries": [[[1, "first", -1.0], [2, "other", -2.0]]],
+        "token_is_special": [False],
+    }
+    recorder = _stub(manager, monkeypatch, {
+        "generate_stream": {"response": "first", "evidence": evidence},
+        "detect_whitebox": {"response": "first"},
+    })
+    chunks = list(manager.generate_stream("p"))
+    key = chunks[-1]["generation_key"]
+    assert "evidence" not in chunks[-1]
+    assert chunks[-1]["generation_model"] == "fake-model"
+    assert manager.detect_whitebox("p", "mtp", response="first", generation_key=key)["response"] == "first"
+    assert recorder.calls[-1]["payload"]["generation_evidence"] == evidence
+    with pytest.raises(RealBackendError):
+        manager.detect_whitebox("p", "mtp", response="second", generation_key=key)
+    manager._pending_model = "another-model"
+    with pytest.raises(RealBackendError):
+        manager.detect_whitebox("p", "mtp", response="first", generation_key=key)
+    assert [call["action"] for call in recorder.calls] == ["generate_stream", "detect_whitebox"]
+
+
 # -- 隐状态缓存：跨子进程存留在服务端，随请求下发 -----------------------------------
 def test_sample_hidden_caches_matrix_across_calls(manager, monkeypatch) -> None:
     recorder = _stub(manager, monkeypatch, {
@@ -129,14 +154,42 @@ def test_sample_hidden_caches_matrix_across_calls(manager, monkeypatch) -> None:
 
 def test_detect_whitebox_passes_cached_matrix(manager, monkeypatch) -> None:
     cached = np.array([[1.0, 0.5], [0.2, 1.0]])
-    manager._hidden_cache["k"] = {"texts": ["a", "b"], "matrix": cached}
+    manager._hidden_cache["k"] = {
+        "texts": ["a", "b"], "matrix": cached,
+        "prompt": "p", "model": manager._pending_model, "dtype": manager._pending_dtype,
+        "seed": manager._pending_seed, "n_samples": 5, "layer": -1, "max_new_tokens": 128,
+    }
     recorder = _stub(manager, monkeypatch, {"detect_whitebox": {"final": {}}})
 
     manager.detect_whitebox("p", "eigenscore", sample_key="k")
     assert recorder.calls[0]["payload"]["cached_matrix"] == cached.tolist()
+    with pytest.raises(RealBackendError):
+        manager.detect_whitebox("another-prompt", "eigenscore", sample_key="k")
+    manager._pending_seed = 42
+    with pytest.raises(RealBackendError):
+        manager.detect_whitebox("p", "eigenscore", sample_key="k")
 
-    manager.detect_whitebox("p", "mtp")
-    assert "cached_matrix" not in recorder.calls[1]["payload"]
+    with pytest.raises(real_backend.RealBackendError, match="生成证据"):
+        manager.detect_whitebox("p", "mtp")
+    assert len(recorder.calls) == 1
+
+
+def test_hidden_stream_cache_checks_sampling_parameters(manager, monkeypatch) -> None:
+    recorder = _stub(manager, monkeypatch, {
+        "sample_stream": {"texts": ["a", "b"], "vectors": [[1.0, 0.0], [0.0, 1.0]]},
+        "detect_whitebox": {"final": {}},
+    })
+    chunks = list(manager.sample_stream("p", mode="hidden", n_samples=2, max_new_tokens=8, hidden_state_layer=-1))
+    key = chunks[-1]["sample_key"]
+    manager.detect_whitebox("p", "effective_rank", sample_key=key,
+                            n_samples=2, max_new_tokens=8, hidden_state_layer=-1)
+    for changes in ({"n_samples": 3}, {"max_new_tokens": 16}, {"hidden_state_layer": -2}):
+        with pytest.raises(RealBackendError):
+            manager.detect_whitebox("p", "effective_rank", sample_key=key,
+                                    n_samples=changes.get("n_samples", 2),
+                                    max_new_tokens=changes.get("max_new_tokens", 8),
+                                    hidden_state_layer=changes.get("hidden_state_layer", -1))
+    assert [call["action"] for call in recorder.calls] == ["sample_stream", "detect_whitebox"]
 
 
 # -- 拟合：is_fit 标记 / fitted_probe 簿记 / 快速失败 ------------------------------
@@ -469,8 +522,8 @@ def test_running_job_exposes_the_latest_worker_status(tmp_path, monkeypatch) -> 
     (tmp_path / "go").write_text("go", encoding="utf-8")
     finished = _wait_finished(manager, started["id"], timeout=15)
     assert finished["state"] == "done" and finished["result"] == {"score": 1}
-    assert "status" not in finished  # 结束后只剩结果
-    assert "log" not in finished
+    assert "status" not in finished  # 阶段状态不再继续更新
+    assert [entry["text"] for entry in finished["log"]] == ["detection method mtp", "model source"]
     assert started["id"] not in manager._job_logs  # 任务结束后归档的日志一并清掉
 
 

@@ -19,7 +19,6 @@
      "selfcheck_ngram",
      "selfcheck_nli",
      "selfcheck_bertscore",
-     "factscore",
      "p_true",
      "cove_detector"
     ],
@@ -50,7 +49,6 @@
      "selfcheck_ngram",
      "selfcheck_nli",
      "selfcheck_bertscore",
-     "factscore",
      "p_true",
      "cove_detector"
     ],
@@ -69,6 +67,19 @@
     "mitigation": [
      "cad"
     ]
+   }
+  },
+  {
+   "id": "long_answer",
+   "label": "Cai Lun",
+   "prompt": "Introduce Cai Lun.",
+   "response": "Cai Lun lived in the Western Han dynasty, he improved papermaking, and he invented movable-type printing.",
+   "note": "The answer is one long sentence carrying three facts, so it breaks into atomic facts (biographies are the classic FActScore use case); two are contradicted.",
+   "available": {
+    "detection": [
+     "factscore"
+    ],
+    "mitigation": []
    }
   }
  ],
@@ -135,7 +146,7 @@
    "tag": "Representation analysis",
    "signal_type": "generation_confidence",
    "level": "response",
-   "summary": "Defines the effective rank of the matrix from the spectral entropy of its singular values. When the representation collapses, the effective rank drops sharply, indicating that the model is guessing blindly.",
+   "summary": "Defines effective rank from the entropy of the singular-value spectrum. More dispersed representations across sampled answers yield a higher effective rank and indicate greater uncertainty.",
    "book_ref": "Textbook § White-box hallucination detection · Representation-based detection",
    "needs": "Needs hidden-state vectors of at least 2 samples.",
    "scenarios": [
@@ -207,7 +218,7 @@
    "tag": "Consistency",
    "signal_type": "self_consistency",
    "level": "sentence",
-   "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction (non-entailment) rate is the sentence's uncertainty.",
+   "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction probability over the samples is the sentence's risk.",
    "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
    "needs": "Needs the main answer + N samples + an NLI model.",
    "scenarios": [
@@ -239,8 +250,7 @@
    "book_ref": "Textbook § Black-box hallucination detection · External knowledge verification",
    "needs": "Needs atomic facts + retrieved evidence + an NLI verifier.",
    "scenarios": [
-    "hallucinated",
-    "faithful"
+    "long_answer"
    ]
   },
   {

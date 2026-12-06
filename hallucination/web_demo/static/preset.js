@@ -154,7 +154,11 @@ function hlDerived() {
   const { data, pageId, themeId, methodKey, targetId, records, messages, resultsByRecord, activeResultIdx, running, sampledKey } = hlState;
   const page = HL_PAGE_DEFS.find((item) => item.id === pageId) ?? HL_PAGE_DEFS[0];
   const source = data ?? HL_EMPTY_DATA;
-  const themes = source.themes.filter((theme) => theme.available[page.group].length > 0);
+  /* 预设问题与页签无关:使用顺序是先选问题做模型问答、再去某个页签选方法,所以全部场景一开始就列出
+     (菜单按「通用 / 仅检测 / 仅某方法」分组,见 hlThemeKinds)。选了某个场景后,不能用于它的方法在 ③ 里禁用;
+     它在当前页签没有任何可用方法时(如「仅检测」的场景在缓解页签),③ 顶部给出提示。 */
+  const pageMethods = HL_PAGE_METHOD_GROUPS[page.id].flatMap((group) => group.keys).filter((key) => !HL_HIDDEN_METHODS.has(key));
+  const themes = source.themes.filter((theme) => [...theme.available.detection, ...theme.available.mitigation].length > 0);
   const methods = source[page.methodsKey];
   /* 提示词对当前页签不可用时回退到第一个可用项;方法须由用户显式选择,不自动回退。 */
   const theme = themes.find((item) => item.id === themeId) ?? themes[0] ?? null;
@@ -177,7 +181,37 @@ function hlDerived() {
   /* 切方法或换检测目标后,已抽的样不再配套:sampled 按当前组合派生,自动复位要求重新「抽样」。 */
   const sampleKey = `${methodKey}|${target?.id ?? ""}`;
   const sampled = sampledKey !== null && sampledKey === sampleKey;
-  return { page, themes, methods, theme, target, targetIndex, methodAvailable, method, samples, needsSamples, busy, activeResults, activeResult, sampleKey, sampled };
+  return { page, themes, methods, theme, target, targetIndex, methodAvailable, method, samples, needsSamples, busy, activeResults, activeResult, sampleKey, sampled, availabilityTheme };
+}
+
+/* ---------- 预设问题的分组(与页签无关) ----------
+   检测、缓解各自把「可用方法最多的那份列表」当作该大类的通用列表。场景按它相对通用列表的位置归类:
+   general = 检测、缓解都是通用;detect_only / mitigate_only = 只在一个大类里通用(另一个没有可演示的方法);
+   special = 有独有方法(不在任一通用列表里),keys 即这些方法。返回 { [themeId]: { kind, keys } }。 */
+function hlThemeKinds(themes) {
+  const commonOf = (group) => themes
+    .map((theme) => theme.available[group] ?? [])
+    .reduce((best, list) => (list.length > best.length ? list : best), []);
+  const detCommon = commonOf("detection");
+  const mitCommon = commonOf("mitigation");
+  const kinds = {};
+  for (const theme of themes) {
+    const det = theme.available.detection ?? [];
+    const mit = theme.available.mitigation ?? [];
+    const detGeneral = det.length === detCommon.length;
+    const mitGeneral = mit.length === mitCommon.length;
+    const keys = [...det, ...mit].filter((key) => !detCommon.includes(key) && !mitCommon.includes(key));
+    kinds[theme.id] = {
+      keys,
+      kind: detGeneral && mitGeneral ? "general" : keys.length > 0 ? "special" : detGeneral ? "detect_only" : "mitigate_only",
+    };
+  }
+  return kinds;
+}
+
+/* 方法的简称:词典 method.<key> 的首词(CAD 上下文对比解码 → CAD) */
+function hlMethodName(key) {
+  return (t(`method.${key}`).split(/\s+/)[0]) || key;
 }
 
 /* ---------- 六卡片骨架(建一次,之后只更新内容) ---------- */
@@ -192,9 +226,6 @@ function hlBuildShell(root) {
   chatBody.append(hlTitle("02", t("panel.chat")));
   const chat = hlEl("div", "hl-chat");
   chatBody.append(chat);
-  const contextCard = hlEl("div", "hl-context-card");
-  contextCard.hidden = true;
-  chatBody.append(contextCard);
 
   const composerWrap = hlEl("div", "hl-composer-wrap");
   const popover = hlEl("div", "hl-popover up");
@@ -225,7 +256,9 @@ function hlBuildShell(root) {
   sendPath.setAttribute("stroke-linejoin", "round");
   sendSvg.append(sendPath);
   sendBtn.append(sendSvg);
-  composer.append(addBtn, input, sendBtn);
+  const themeNote = hlEl("span", "hl-composer-theme-note");
+  themeNote.hidden = true;
+  composer.append(addBtn, input, themeNote, sendBtn);
   composerWrap.append(popover, composer);
   chatBody.append(composerWrap);
   boxChat.append(chatBody);
@@ -240,21 +273,19 @@ function hlBuildShell(root) {
     hlRenderPopover();
   });
   input.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    if (hlState.popoverOpen) {
-      hlState.popoverOpen = false;
-      hlRenderPopover();
-    } else {
-      void hlGenerateAnswer();
-    }
+    void hlGenerateAnswer();
   });
   sendBtn.addEventListener("click", () => void hlGenerateAnswer());
 
-  /* ③ 选择方法(右上):三个大类为手风琴分组 */
+  /* ③ 选择方法(右上):三个大类为手风琴分组,展开的方法列表是盖在下方内容上的悬浮层 */
   const boxSide = hlEl("aside", "hl-cardbox hl-box-side");
   boxSide.setAttribute("aria-label", t("panel.methods"));
   boxSide.append(hlTitle("03", t("panel.methods")));
+  const sideNote = hlEl("p", "hl-side-note");
+  sideNote.hidden = true;
+  boxSide.append(sideNote);
   const cats = [];
   for (const item of HL_PAGE_DEFS) {
     const details = hlEl("details", "hl-cat");
@@ -298,6 +329,13 @@ function hlBuildShell(root) {
     boxSide.append(details);
     cats.push({ item, details, summary, labelMain, labelSub, count, body });
   }
+  /* 方法列表是悬浮层(不撑长卡片):点到大类标题行以外的位置即收起 */
+  document.addEventListener("click", (event) => {
+    if (hlState.catOpen === null) return;
+    if (event.target instanceof Element && event.target.closest(".hl-cat")) return;
+    hlState.catOpen = null;
+    hlRenderAll();
+  });
   const paperLink = hlEl("a", "hl-paper-link");
   paperLink.hidden = true;
   paperLink.target = "_blank";
@@ -342,7 +380,7 @@ function hlBuildShell(root) {
   boxResult.append(resultHead, runError, resultTabs, resultBody);
   shell.append(boxResult);
 
-  /* ⑦ 检测/缓解过程（条件卡片）：原先放在检测结果内「检测过程」小标题下的图示块与指标明细，
+  /* ⑦ 检测/缓解过程（条件卡片）：原先放在检测结果内「检测过程」小标题下的图示块，
      拆成独立卡片放在检测结果之下，只有出结果时显示。标题按方法大类切换，编号随检测结果顺延。 */
   const boxProcess = hlEl("section", "hl-cardbox hl-box-process");
   const processTitleNo = hlEl("span", "tab-no", "06");
@@ -356,7 +394,7 @@ function hlBuildShell(root) {
 
   root.append(shell);
   Object.assign(hlRefs, {
-    shell, chat, contextCard, popover, addBtn, input, sendBtn,
+    shell, chat, popover, addBtn, input, themeNote, sendBtn, sideNote,
     cats, paperLink, runBtn, runHint, paramsBody,
     boxSamples, sampleList, boxResult, runError, resultTabs, resultBody, resultTitleNo,
     boxProcess, processBody, processTitleNo, processTitleText,
@@ -379,7 +417,6 @@ function hlRenderAll() {
   /* ⑤ 隐藏时 ⑥ 上移一行补位(.hl-shell.no-samples) */
   hlRefs.shell.classList.toggle("no-samples", !(d.needsSamples && d.sampled));
   hlRenderChat();
-  hlRenderContextCard(d);
   hlRenderComposer(d);
   hlRenderPopover();
   hlRenderSide(d);
@@ -476,35 +513,26 @@ function hlPickAnswer(recordId) {
   hlRenderAll();
 }
 
-/* ---------- ② 上下文卡(仅缓解分组显示;选 CAD 时高亮) ---------- */
-
-function hlRenderContextCard(d) {
-  const card = hlRefs.contextCard;
-  card.hidden = d.page.group !== "mitigation";
-  if (card.hidden || !hlState.data) return;
-  card.classList.toggle("needed", d.method?.key === "cad");
-  card.replaceChildren();
-  card.append(hlEl("p", "hl-label", t("preset.context.label")));
-  if (d.theme?.context) {
-    card.append(hlEl("p", "hl-context-text", d.theme.context));
-  } else {
-    card.append(hlEl("p", "hl-hint", t("preset.context.none")));
-  }
-  card.append(
-    hlEl(
-      "p",
-      "hl-hint",
-      d.method?.key === "cad" ? t("preset.context.selected") : t("preset.context.hint"),
-    ),
-  );
-}
-
 /* ---------- ② composer 与预设问题弹层 ---------- */
 
 function hlRenderComposer(d) {
   hlRefs.input.value = d.theme ? d.theme.prompt : "";
   hlRefs.input.placeholder = d.themes.length > 0 ? t("preset.input.placeholder") : t("preset.input.unavailable");
   hlRefs.sendBtn.disabled = !hlState.data || d.busy || !d.theme;
+  /* 输入框右侧的场景提示(分类规则见 hlThemeKinds):专用场景提示「仅演示 X」或「仅用于检测」,
+     通用场景提示「不演示」其它场景专用的方法 */
+  const kinds = hlThemeKinds(d.themes);
+  const kind = d.theme ? kinds[d.theme.id] : null;
+  const specialKeys = [...new Set(d.themes.flatMap((item) => (kinds[item.id].kind === "special" ? kinds[item.id].keys : [])))];
+  const names = (keys) => keys.map(hlMethodName).join(" / ");
+  const themeNotes = {
+    special: () => tf("preset.theme.only", { methods: names(kind.keys) }),
+    detect_only: () => t("preset.theme.detect_only"),
+    mitigate_only: () => t("preset.theme.mitigate_only"),
+    general: () => (specialKeys.length > 0 ? tf("preset.theme.without", { methods: names(specialKeys) }) : ""),
+  };
+  hlRefs.themeNote.hidden = !kind;
+  hlRefs.themeNote.textContent = kind ? themeNotes[kind.kind]() : "";
 }
 
 function hlRenderPopover() {
@@ -514,10 +542,22 @@ function hlRenderPopover() {
   hlRefs.addBtn.setAttribute("aria-expanded", String(popoverOpen));
   if (!popoverOpen) return;
   hlRefs.popover.replaceChildren(hlEl("p", "hl-pop-title", t("preset.popover.title")));
-  for (const item of d.themes) {
+  /* 分组名作为标签放在每个问题框的最右侧:通用 → 仅检测 → 仅缓解 → 只给某个方法用的场景 */
+  const kinds = hlThemeKinds(d.themes);
+  const groupTitle = (item) => {
+    const { kind, keys } = kinds[item.id];
+    return kind === "special"
+      ? tf("preset.popover.group.only", { methods: keys.map(hlMethodName).join(" / ") })
+      : t(`preset.popover.group.${kind}`);
+  };
+  const order = ["general", "detect_only", "mitigate_only", "special"];
+  const sorted = [...d.themes].sort((x, y) => order.indexOf(kinds[x.id].kind) - order.indexOf(kinds[y.id].kind));
+  for (const item of sorted) {
     const btn = hlEl("button", item.id === hlState.themeId ? "hl-pop-item active" : "hl-pop-item");
     btn.type = "button";
-    btn.append(hlEl("span", "hl-pop-prompt", item.prompt), hlEl("span", "hl-pop-hint", item.label));
+    const text = hlEl("span", "hl-pop-text");
+    text.append(hlEl("span", "hl-pop-prompt", item.prompt), hlEl("span", "hl-pop-hint", item.label));
+    btn.append(text, hlEl("span", "hl-pop-tag", groupTitle(item)));
     btn.addEventListener("click", () => {
       hlState.themeId = item.id;
       hlState.popoverOpen = false;
@@ -530,8 +570,12 @@ function hlRenderPopover() {
 /* ---------- ③ 选择方法:手风琴大类 + 方法按钮 + 教材链接 + 运行按钮 ---------- */
 
 function hlRenderSide(d) {
-  const ref = d.method ? HL_REFS.methods[d.method.key] : null;
-  /* 教材链接是常驻元素:每次渲染先摘下来,再挂到所选方法所属小分类的末尾。 */
+  /* 当前问题(或点选的回答)在本页签没有任何可演示的方法时,顶部提示换一个问题 */
+  const availability = (hlState.data?.themes.find((item) => item.id === d.availabilityTheme?.id)) ?? null;
+  const pageMethods = HL_PAGE_METHOD_GROUPS[d.page.id].flatMap((group) => group.keys).filter((key) => !HL_HIDDEN_METHODS.has(key));
+  hlRefs.sideNote.hidden = !availability || availability.available[d.page.group].some((key) => pageMethods.includes(key));
+  hlRefs.sideNote.textContent = tf("preset.side.no_method", { group: t(`preset.side.group.${d.page.group}`) });
+  /* 教材链接不放在方法列表里:常驻的链接元素由 hlRenderPrinciple 挂到结果的「方法原理」标题行。 */
   for (const cat of hlRefs.cats) {
     const { item, details, count, body } = cat;
     /* 编程式设置 open 会触发 toggle 事件,但处理函数发现状态一致后不做任何事。 */
@@ -583,7 +627,6 @@ function hlRenderSide(d) {
       body.append(wrap);
     }
   }
-  void ref; // 教材链接已改挂在过程卡片的「方法原理」标题行(见 hlRenderPrinciple)
 
   /* 运行按钮与引导提示 */
   hlRefs.runBtn.textContent = hlState.running
@@ -699,9 +742,11 @@ function hlRenderResult(d) {
 
 /* ---------- 分析结果:⑥ 检测结果内的单条结果卡片 + ⑦ 过程卡片的内容 ----------
    返回 { body, process }：body = 结论卡 / 词元标注 / 结果说明；
-   process = 图示块与指标明细（原「检测过程」小标题下的部分），放进独立的过程卡片。 */
+   process = 方法原理框 + 具体步骤框，放进独立的过程卡片。
+   预设回放与实时模型共用：payload 结构相同（compare / token_marks / viz / warnings），
+   实时面板经 options.principle 传入自己的原理文案与教材链接（见 real.js 的 renderResultsPanel）。 */
 
-function hlRenderAnalysis(result, page) {
+function hlRenderAnalysis(result, page, options = {}) {
   const payload = result.payload;
   const body = hlEl("div", "hl-result-body");
   const process = [];
@@ -716,15 +761,13 @@ function hlRenderAnalysis(result, page) {
     body.append(hlRenderCompareCards(payload.compare, true));
   }
 
-  /* 方法原理放最上面，标题与「指标明细」同级；之后过程内容统一排成「第 1 步 / 第 2 步 …」装进一个大框。
+  /* 方法原理放最上面，作为过程卡片的区块小标题；之后过程内容统一排成「第 1 步 / 第 2 步 …」装进一个大框。
      单条回答的词元级标注不单独成块，放在第 1 步内容的下面、仍在过程大框内 */
-  const principle = hlRenderPrinciple(result.methodKey);
+  const principle = hlRenderPrinciple(result.methodKey, options.principle);
   if (principle) process.push(principle);
-  if (payload.viz.length > 0) process.push(hlRenderSteps(payload.viz, singleMarks));
+  if ((payload.viz ?? []).length > 0) process.push(hlRenderSteps(payload.viz, singleMarks));
 
-  if (payload.method_scores.length > 0) process.push(hlRenderScoreTable(payload.method_scores));
-
-  if (payload.warnings.length > 0) {
+  if ((payload.warnings ?? []).length > 0) {
     const notice = hlEl("div", "hl-notice");
     notice.append(hlEl("span", "hl-notice-mark", "i"));
     const text = hlEl("div");
@@ -807,7 +850,7 @@ function hlRenderCompareCards(compare, single) {
       ref.prepend(hlEl("span", "hl-reference-label", t("preset.card.reference")));
       article.append(ref);
     }
-    if (card.formula) article.append(hlEl("p", "hl-card-formula", card.formula));
+    if (card.formula) article.append(hlFormulaLine(card.formula, "hl-card-formula"));
     if (card.metrics.length > 0) {
       const metrics = hlEl("div", "hl-metrics");
       for (const metric of card.metrics) {
@@ -824,62 +867,37 @@ function hlRenderCompareCards(compare, single) {
 }
 
 /* ---------- 方法原理：当前展示结果所用方法的原理说明(词典 preset.principle.<key>) ----------
-   标题行 = 「方法原理」+ 方法名 + 教材链接，与「指标明细」同级；说明文字单独装在一个框里。
-   词典没有该方法时返回 null，整块不显示。 */
-function hlRenderPrinciple(methodKey) {
+   标题行 = 「方法原理」+ 方法名 + 教材链接(靠右)，与说明文字装在同一个框里，标题行在第一行。
+   词典没有该方法时返回 null，整块不显示。
+   overrides（实时面板用）：text 换原理文案，ref 换教材出处，paperLink 换成一个独立的链接元素——
+   预设面板复用挂在方法框里的那一个常驻链接，实时面板的结果按回答归档、随时切换，每条结果各建一个。 */
+function hlRenderPrinciple(methodKey, overrides = {}) {
   const textKey = `preset.principle.${methodKey}`;
-  if (!hlHasText(textKey)) return null;
+  const text = overrides.text !== undefined ? overrides.text : hlHasText(textKey) ? t(textKey) : "";
+  if (!text) return null;
   const block = hlEl("div", "hl-block hl-block-bare");
   const title = hlEl("p", "hl-block-title hl-principle-head");
   title.append(document.createTextNode(t("preset.block.principle")));
   const name = methodKey && hlHasText(`method.${methodKey}`) ? t(`method.${methodKey}`) : "";
   if (name) title.append(hlEl("span", "hl-principle-method", name));
-  /* 教材链接是常驻元素:跟随展示中的结果,每次挂到标题行末尾 */
-  const ref = HL_REFS.methods[methodKey];
-  if (ref) {
-    const { paperLink } = hlRefs;
+  /* 教材链接跟随展示中的结果，每次挂到标题行末尾 */
+  const ref = overrides.ref !== undefined ? overrides.ref : HL_REFS.methods[methodKey];
+  const paperLink = overrides.paperLink !== undefined ? overrides.paperLink : hlRefs.paperLink;
+  if (ref && paperLink) {
+    const base = overrides.baseUrl ?? HL_REFS.base_url;
     paperLink.hidden = false;
-    paperLink.href = ref.anchor ? `${HL_REFS.base_url}#${ref.anchor}` : HL_REFS.base_url;
+    paperLink.href = `${base}${ref.anchor ? `#${ref.anchor}` : ""}`;
     paperLink.title = ref.paper || t("preset.ref.fallback");
     paperLink.textContent = tf("preset.ref.link", { section: refSection(ref) });
     title.append(paperLink);
   }
   const frame = hlEl("div", "hl-block hl-principle");
-  frame.append(hlEl("p", "hl-principle-text", t(textKey)));
-  block.append(title, frame);
+  frame.append(title, hlEl("p", "hl-principle-text", text));
+  block.append(frame);
   return block;
 }
 
-/* ---------- 指标明细 ---------- */
-
-function hlRenderScoreTable(rows) {
-  /* 不带外框（同检测结论）：标题作为区块小标题，指标行与上方各框同宽 */
-  const block = hlEl("div", "hl-block hl-block-bare");
-  block.append(hlEl("p", "hl-block-title", t("preset.block.scores")));
-  const wrap = hlEl("div", "hl-scores");
-  rows.forEach((row) => {
-    const item = hlEl("div", "hl-score-row");
-    const name = hlEl("div", "hl-score-name");
-    name.append(hlEl("span", null, row.method), hlEl("small", null, `${row.level} · ${row.signal_type}`));
-    item.append(name, hlRenderScoreMeter("risk", t("preset.score.risk"), row.risk), hlRenderScoreMeter("confidence", t("preset.score.confidence"), row.score));
-    wrap.append(item);
-  });
-  block.append(wrap);
-  return block;
-}
-
-function hlRenderScoreMeter(kind, label, value) {
-  const percent = Math.round(value * 1000) / 10;
-  const meter = hlEl("div", `hl-score-meter ${kind}`);
-  const track = hlEl("i");
-  const fill = hlEl("b");
-  fill.style.width = `${Math.max(2, percent)}%`;
-  track.append(fill);
-  meter.append(hlEl("span", null, label), track, hlEl("output", null, hlPercent(value)));
-  return meter;
-}
-
-/* ---------- 可视化块(13 种,与教材组件一一对应) ---------- */
+/* ---------- 可视化块(14 种,与教材组件一一对应) ---------- */
 
 /* 过程步骤号：标题里已带「第 N 步 ·」「第 N-M 步 ·」「Step N ·」的沿用作者给的编号（同一部
    下来源可能有两个「第 1 步」分块），其余按顺序接着编；标题去掉该前缀只留名称。
@@ -933,6 +951,8 @@ function hlRenderVizContent(block, key) {
   const blockEl = hlEl("div", "hl-step-body");
   /* 块带 lines 时连等式画在本块内容之前；formula 块只有连等式 */
   if (block.lines?.length) blockEl.append(hlRenderFormula(block));
+  /* 块自带小标题(例如 CAD 第 1 步里第一路输入的名称;后续各路在 parts 里各带标题) */
+  if (block.label) blockEl.append(hlEl("p", "hl-step-subtitle", block.label));
   switch (block.type) {
     case "token-bars": blockEl.append(hlRenderBars(block)); break;
     case "layer-curve": blockEl.append(hlRenderCurve(block)); break;
@@ -946,6 +966,7 @@ function hlRenderVizContent(block, key) {
     case "matrix": blockEl.append(hlRenderMatrix(block)); break;
     case "unit-cards": blockEl.append(hlRenderUnitCards(block)); break;
     case "prompt-view": blockEl.append(hlEl("pre", "hl-prompt-view", block.text)); break;
+    case "text-view": blockEl.append(hlEl("p", "hl-qa-content", block.text)); break;
     case "head-grid": blockEl.append(hlRenderHeadGrid(block)); break;
     case "pair-view": blockEl.append(hlRenderPairView(block)); break;
     case "sample-badges": blockEl.append(hlRenderSampleBadges(block)); break;
@@ -961,9 +982,10 @@ function hlRenderVizContent(block, key) {
   return blockEl;
 }
 
-/* 连等式:每行一个从公式代入到结果的推导过程。行内 $…$ 是 LaTeX(KaTeX 渲染),其余是纯文本 */
-function hlFormulaLine(line) {
-  const paragraph = hlEl("p", "hl-formula-line");
+/* 连等式:每行一个从公式代入到结果的推导过程。行内 $…$ 是 LaTeX(KaTeX 渲染),其余是纯文本。
+   过程步骤里的等式和结论卡片的公式共用这一种渲染;className 默认为步骤内的等式行 */
+function hlFormulaLine(line, className = "hl-formula-line") {
+  const paragraph = hlEl("p", className);
   String(line)
     .split(/(\$[^$]+\$)/)
     .forEach((part) => {
@@ -979,6 +1001,13 @@ function hlFormulaLine(line) {
       }
     });
   return paragraph;
+}
+
+/* 把 root 下已插入的纯文本公式行(实时工作台结论卡片的 .hl-card-formula)换成 KaTeX 渲染 */
+function hlRenderFormulas(root) {
+  root.querySelectorAll(".hl-card-formula").forEach((node) => {
+    node.replaceWith(hlFormulaLine(node.textContent, "hl-card-formula"));
+  });
 }
 
 function hlRenderFormula(block) {
@@ -1043,9 +1072,12 @@ function hlRenderCurve(block) {
   });
   items.forEach((item, index) => {
     const label = hlSvgEl("text");
-    label.setAttribute("x", points[index][0].toFixed(1));
+    /* 首尾标签按文本宽度估一个半宽,夹在视窗左右留边之内(「早层 L28」这类较长的标签居中放在端点下会溢出被裁) */
+    const half = [...String(item.label ?? "")].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? 13 : 7), 0) / 2;
+    const x = Math.min(Math.max(points[index][0], -26 + half + 2), width + 26 - half - 2);
+    label.setAttribute("x", x.toFixed(1));
     label.setAttribute("y", String(height - 1));
-    label.setAttribute("textAnchor", "middle");
+    label.setAttribute("text-anchor", "middle");
     label.setAttribute("class", "hl-svg-label");
     label.textContent = item.label;
     svg.append(label);
@@ -1185,27 +1217,15 @@ function hlRenderClaims(block) {
 }
 
 function hlRenderQaChain(block) {
-  if (block.stages) {
-    const wrap = hlEl("div");
-    for (const stage of block.stages) {
-      const stageEl = hlEl("div", "hl-qa-stage");
-      stageEl.style.marginBottom = "10px";
-      stageEl.append(hlEl("p", "hl-block-title", stage.title));
-      if (stage.content) stageEl.append(hlEl("p", "hl-qa-content", stage.content));
-      (stage.questions ?? []).forEach((item) => {
-        stageEl.append(hlEl("p", "hl-qa-q", tf("preset.qa.q", { question: item.question })));
-        stageEl.append(hlEl("p", "hl-qa-a", tf("preset.qa.a", { answer: item.answer })));
-      });
-      wrap.append(stageEl);
-    }
-    return wrap;
-  }
   const grid = hlEl("div", "hl-cards-grid");
   (block.questions ?? []).forEach((item) => {
     const card = hlEl("article", "hl-qa-item");
     card.append(hlEl("p", "hl-qa-q", tf("preset.qa.q", { question: item.question })));
     card.append(hlEl("p", "hl-qa-a", tf("preset.qa.independent", { answer: item.answer })));
-    card.append(hlEl("span", item.conflict ? "hl-qa-badge bad" : "hl-qa-badge ok", item.conflict ? t("preset.qa.conflict") : t("preset.qa.no_conflict")));
+    /* 还没有比对结果的卡片（只展示独立作答）不带结论徽标 */
+    if (item.conflict !== undefined) {
+      card.append(hlEl("span", item.conflict ? "hl-qa-badge bad" : "hl-qa-badge ok", item.conflict ? t("preset.qa.conflict") : t("preset.qa.no_conflict")));
+    }
     if (item.contradiction !== undefined) {
       card.append(hlEl("p", "hl-claim-values", tf("preset.qa.nli_contradiction", { value: hlPercent(item.contradiction) })));
     }
@@ -1348,28 +1368,19 @@ async function hlGenerateAnswer() {
   hlState.popoverOpen = false;
   hlRenderPopover();
   const token = ++hlState.runToken;
-  await hlStreamAnswer(d.theme.prompt, d.theme.id, hlMethodAnswer(d.theme, hlState.methodKey), token);
-  if (hlState.runToken === token) hlRenderAll();
-}
-
-/* 某个方法在某个场景上核验的回答:场景自己的回答,或内容包为该方法另备的(如 FActScore 的长回答) */
-function hlMethodAnswer(theme, methodKey) {
-  return theme?.method_responses?.[methodKey] ?? theme?.response ?? "";
-}
-
-/* 把一条回答逐字流式写入对话并登记为记录,返回记录 id;被更新的操作打断时返回 null */
-async function hlStreamAnswer(prompt, themeId, text, token) {
   const userId = hlState.nextMessageId++;
   const assistantId = hlState.nextMessageId++;
   const recordId = `rec-${hlState.records.length + 1}-${Date.now()}`;
   hlState.messages.push(
-    { id: userId, role: "user", text: prompt },
-    { id: assistantId, role: "assistant", text: "", themeId, streaming: true },
+    { id: userId, role: "user", text: d.theme.prompt },
+    { id: assistantId, role: "assistant", text: "", themeId: d.theme.id, streaming: true },
   );
   hlRenderChat();
   hlRenderComposer(hlDerived());
+
+  const text = d.theme.response;
   for (let index = 1; index <= text.length; index += 1) {
-    if (hlState.runToken !== token) return null;
+    if (hlState.runToken !== token) return;
     const item = hlState.messages.find((msg) => msg.id === assistantId);
     if (item) item.text = text.slice(0, index);
     const entry = hlMsgNodes.get(assistantId);
@@ -1379,15 +1390,15 @@ async function hlStreamAnswer(prompt, themeId, text, token) {
     }
     await hlSleep(26);
   }
-  if (hlState.runToken !== token) return null;
-  hlState.records.push({ id: recordId, themeId, prompt, response: text });
+  if (hlState.runToken !== token) return;
+  hlState.records.push({ id: recordId, themeId: d.theme.id, prompt: d.theme.prompt, response: text });
   hlState.targetId = null; // 新回答生成后回到默认「检测最新」
   const done = hlState.messages.find((msg) => msg.id === assistantId);
   if (done) {
     done.streaming = false;
     done.recordId = recordId;
   }
-  return recordId;
+  hlRenderAll();
 }
 
 /* 抽样:需采样的一致性方法先点「抽样」,完成后 ⑤ 输出结果框才显示采样回答。 */
@@ -1409,22 +1420,13 @@ async function hlSampleAnswers() {
 
 /* 第二步:对当前目标回答运行所选方法,取预置结果按记录归档;同方法重跑覆盖。 */
 async function hlRunMethod() {
-  let d = hlDerived();
+  const d = hlDerived();
   if (!hlState.data || !d.method || !d.target || d.busy) return;
   const token = ++hlState.runToken;
   hlState.running = true;
   hlState.runError = "";
   hlRenderSide(d);
   try {
-    /* 所选方法核验的是另一条回答时(如 FActScore 的长回答),先把它作为新回答重放进对话,再检测它,
-       让对话气泡、结果卡与过程块里的回答保持一致 */
-    const theme = hlState.data.themes.find((item) => item.id === d.target.themeId);
-    const answer = hlMethodAnswer(theme, d.method.key);
-    if (answer && answer !== d.target.response) {
-      const recordId = await hlStreamAnswer(d.target.prompt, d.target.themeId, answer, token);
-      if (hlState.runToken !== token) return;
-      if (recordId) d = hlDerived();
-    }
     await hlSleep(320); // 模拟在线计算(不调用模型)
     if (hlState.runToken !== token) return;
     const payload = hlState.data.results[`${d.method.key}|${d.target.themeId}`];
@@ -1487,9 +1489,10 @@ async function hlRunMethod() {
   hlRenderAll();
 })();
 
-/* 实时工作台复用预设的 viz 渲染器：块 schema 与 demo.json 完全一致。
-   实时结果逐块渲染,每块单独成框,标题前带步骤徽标(与预设的过程大框一致);
-   key 形如「<类型>-<序号>」,序号是块在 viz 数组里的位置。 */
+/* 实时工作台复用预设的渲染器（结构与 preset.js 共用，见 real.js 的 renderResultsPanel）：
+   - renderAnalysis：结果展示框的结论卡 / 输出对照 + 过程框的方法原理与步骤，返回 { body, process }；
+   - renderBlock：单个 viz 块（块 schema 与 demo.json 完全一致），标题前带步骤徽标；
+     key 形如「<类型>-<序号>」，序号是块在 viz 数组里的位置。 */
 function hlRenderVizBlock(block, key) {
   const order = Number(String(key).split("-").pop());
   const parsed = hlStepLabel(block.title);
@@ -1505,4 +1508,4 @@ function hlRenderVizBlock(block, key) {
   return blockEl;
 }
 
-window.HLViz = { renderBlock: hlRenderVizBlock };
+window.HLViz = { renderBlock: hlRenderVizBlock, renderAnalysis: hlRenderAnalysis, renderPrinciple: hlRenderPrinciple };

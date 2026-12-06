@@ -80,6 +80,17 @@ def test_effective_rank_spectral_entropy_and_normalization():
     assert 0.0 <= result.risk <= 1.0
 
 
+def test_effective_rank_risk_rises_with_sample_diversity():
+    clustered = DetectionExample(response="x", hidden_states=[[1.0, 0.0], [1.0, 0.0]])
+    dispersed = DetectionExample(response="x", hidden_states=[[1.0, 0.0], [0.0, 1.0]])
+    low = EffectiveRankScorer().score(clustered)
+    high = EffectiveRankScorer().score(dispersed)
+    assert low.risk == 0.0
+    assert high.risk == 1.0
+    assert low.score == 1.0
+    assert high.score == 0.0
+
+
 def test_exact_match_normalize_toggle():
     example = DetectionExample(response="Yes!", samples=["yes"])
     assert ExactMatchConsistencyScorer(normalize=True).score(example).score == 1.0

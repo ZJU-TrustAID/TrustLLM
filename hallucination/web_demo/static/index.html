@@ -102,12 +102,19 @@
           <ol class="rd-runlog-list" id="rd-runlog-list"></ol>
         </details>
 
-        <!-- 最下：检测结果（按回答保存，标签切换同一条回答的不同方法结果） -->
-        <section class="rd-panel rd-panel-result">
+        <!-- 最下：结果展示（按回答保存，标签切换同一条回答的不同方法结果；结论卡 / 输出对照与预设回放同一套版式） -->
+        <section class="rd-panel rd-panel-result" id="rd-result-panel">
           <p class="rd-panel-title"><span class="tab-no">07</span><span data-text="panel.result"></span></p>
-<div class="rd-result-tabs" id="rd-result-tabs" hidden></div>
+          <div class="rd-result-tabs" id="rd-result-tabs" hidden></div>
           <div class="rd-result-empty" id="rd-result-empty" data-text="live.result.empty"></div>
           <div id="rd-result" class="rd-result" style="display:none"></div>
+        </section>
+
+        <!-- 其下：检测 / 缓解过程（跟随「结果展示」里正在查看的结果：方法原理框 + 具体步骤框，
+             与预设回放共用 preset.js 的渲染器；没有结果时整卡隐藏，不占网格行） -->
+        <section class="rd-panel rd-panel-process" id="rd-process" hidden>
+          <p class="rd-panel-title"><span class="tab-no">08</span><span id="rd-process-title"></span></p>
+          <div id="rd-process-body" class="rd-process-body"></div>
         </section>
       </main>
 

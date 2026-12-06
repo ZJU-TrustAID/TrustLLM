@@ -529,6 +529,8 @@ def handle_real(action: str, payload: dict[str, Any]) -> dict[str, Any]:
                 sample_key = str(whitebox_params.pop("sample_key", None) or payload.get("sample_key") or "")
                 return REAL.detect_whitebox(
                     prompt, method,
+                    response=payload.get("response"),
+                    generation_key=payload.get("generation_key"),
                     max_new_tokens=int(whitebox_params.pop("max_new_tokens", 128) or 128),
                     n_samples=int(whitebox_params.pop("n_samples", 5) or 5),
                     hidden_state_layer=whitebox_params.pop("hidden_state_layer", -1),

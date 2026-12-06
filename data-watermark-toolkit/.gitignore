@@ -4,3 +4,8 @@
 # User corpora and experiment input snapshots are local runtime data.
 /toolkit/work/datasets/
 /toolkit/work/toolkit_runs/
+
+# The Python model backend package contains source files.
+!/toolkit/datamark/models/
+/toolkit/datamark/models/*
+!/toolkit/datamark/models/*.py

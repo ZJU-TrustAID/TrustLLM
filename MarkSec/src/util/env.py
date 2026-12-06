@@ -142,32 +142,21 @@ def configure_models_root(models_root: str | None) -> None:
     logger.info('Configured HF_MODELS_ROOT from experiment config.')
 
 
-def resolve_model_path(model_name_or_path: str, models_root: str | None = None) -> str:
-    """
-    Resolve a model id against a configured local models root when available.
-
-    Resolution order:
-    1. Absolute paths are returned unchanged.
-    2. Explicit models_root argument.
-    3. HF_MODELS_ROOT from the environment or .env.
-    4. Fallback to the original input string.
-    """
+def resolve_model_path(
+    model_name_or_path: str, models_root: str | None = None, revision: str | None = None,
+    *, log=None, progress=None,
+) -> str:
+    """Resolve a complete local snapshot or download a valid HF repo on real load."""
     if not model_name_or_path:
         return model_name_or_path
+    _load_dotenv_if_needed()
+    resolved_root = str(models_root or os.environ.get('HF_MODELS_ROOT', '') or '').strip()
+    from src.model_paths import resolve_model_path as resolve_snapshot
 
-    # If it's already an absolute path, return it
-    if os.path.isabs(model_name_or_path):
-        return model_name_or_path
-
-    resolved_models_root = (models_root or '').strip()
-    if not resolved_models_root:
-        _load_dotenv_if_needed()
-        resolved_models_root = os.environ.get('HF_MODELS_ROOT', '').strip()
-
-    if resolved_models_root:
-        full_path = os.path.join(resolved_models_root, model_name_or_path)
-        if os.path.exists(full_path):
-            return full_path
-
-    # If not found locally, return the original name (likely for HF Hub download)
-    return model_name_or_path
+    return resolve_snapshot(
+        model_name_or_path,
+        revision=revision,
+        models_root=Path(resolved_root) if resolved_root else None,
+        log=log,
+        progress=progress,
+    )

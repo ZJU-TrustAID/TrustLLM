@@ -21,6 +21,7 @@ from typing import Any
 
 import numpy as np
 
+import catalog
 from content import content
 from hallucination.detection.backends.demo import (
     DemoNLIBackend,
@@ -47,14 +48,25 @@ from hallucination.detection.core.thresholds import clamp01
 from hallucination.detection.evidence.factscore import FActScoreScorer
 from hallucination.detection.evidence.retrieval import LocalCorpusRetriever
 from hallucination.detection.evidence.verification import NLIEvidenceVerifier
-from hallucination.detection.utils.text import normalize_answer, split_sentences
+from hallucination.detection.utils.text import split_sentences
 from hallucination.detection.whitebox.effective_rank import EffectiveRankScorer
 from hallucination.detection.whitebox.eigenscore import EigenScoreScorer
 from hallucination.detection.whitebox.entropy import TokenEntropyScorer
 from hallucination.detection.whitebox.p_true import PTrueScorer
 from hallucination.detection.whitebox.token_probability import LNTPScorer, MTPScorer
 from lang import current_lang, tr
-from viz import factscore_rows, factscore_steps
+from viz import (
+    bertscore_steps,
+    cosine_steps,
+    cove_detector_steps,
+    exact_match_steps,
+    factscore_rows,
+    factscore_steps,
+    p_true_steps,
+    semantic_entropy_steps,
+    selfcheck_ngram_steps,
+    selfcheck_nli_steps,
+)
 
 RISK_THRESHOLD = 0.5
 
@@ -158,52 +170,15 @@ def _example(scenario_id: str, **overrides: Any) -> DetectionExample:
     return DetectionExample(**fields)
 
 
-def _factscore_input(scenario_id: str) -> dict[str, Any]:
-    """The answer FActScore verifies: a longer one that splits into several atomic facts.
-
-    Other detection methods keep the scenario's own answer, which carries the
-    token-level fixtures.
-    """
-    return content("scenarios")["detection_factscore"][scenario_id]
-
-
-# 核验对象不同于场景回答的方法 → 存放那条回答的内容包小节
-_METHOD_INPUTS = {"factscore": "detection_factscore"}
-
-
-def method_response(method_key: str, scenario_id: str) -> str | None:
-    """The answer a method verifies when it is not the scenario's own answer, else ``None``."""
-    section = _METHOD_INPUTS.get(method_key, "")
-    return (content("scenarios").get(section) or {}).get(scenario_id, {}).get("response")
-
-
-def _hidden_states(scenario_id: str, style: str) -> np.ndarray:
-    """Canned pooled hidden states, built per each method's own intuition.
-
-    ``style="collapse"`` (effective rank): hallucination = representation
-    collapse, faithful answers spread across near-orthogonal directions.
-    ``style="spread"`` (INSIDE EigenScore): hallucinated answers show a larger
-    spectral spread, faithful answers stay tight around one direction.
-    """
+def _hidden_states(scenario_id: str) -> np.ndarray:
+    """Canned pooled states: uncertain answers spread, faithful answers cluster."""
 
     rng = np.random.default_rng(7)
-    if style == "collapse":
-        if scenario_id == "hallucinated":
-            base = rng.normal(size=8)
-            rows = [base + 0.02 * rng.normal(size=8) for _ in range(4)]
-        else:
-            rows = []
-            for index in range(4):
-                vector = np.zeros(8)
-                vector[index] = 1.6
-                vector[index + 4] = 0.4
-                rows.append(vector + 0.05 * rng.normal(size=8))
+    if scenario_id == "hallucinated":
+        rows = [rng.normal(size=8) * 4.5 for _ in range(4)]
     else:
-        if scenario_id == "hallucinated":
-            rows = [rng.normal(size=8) * 4.5 for _ in range(4)]
-        else:
-            base = rng.normal(size=8) * 2.0
-            rows = [base + 0.03 * rng.normal(size=8) for _ in range(4)]
+        base = rng.normal(size=8) * 2.0
+        rows = [base + 0.03 * rng.normal(size=8) for _ in range(4)]
     return np.asarray(rows, dtype=np.float64)
 
 
@@ -288,14 +263,14 @@ def _token_probability_step(method_key: str, probs: list[float], result: ScoreRe
         title = tr("preset.det.token_prob.step_mtp")
         token = str(raw.get("min_token") or "").strip()
         lines = [
-            rf"$\mathrm{{MTP}} = \min_t p_t = p(\text{{“{token}”}}) = {_latex_pct(value)}$",
+            rf"$\mathrm{{MTP}}\ (\text{{Minimum Token Probability}}) = \min_t p_t = p(\text{{“{token}”}}) = {_latex_pct(value)}$",
             rf"$\mathrm{{risk}} = 1 - \mathrm{{MTP}} = 1 - {_latex_pct(value)} = {risk:.3f}$",
         ]
         note = tr("preset.det.token_prob.note2_mtp", token=token)
     else:
         title = tr("preset.det.token_prob.step_lntp")
         lines = [
-            rf"$\mathrm{{LNTP}} = \left(\prod_t p_t\right)^{{1/L}}"
+            rf"$\mathrm{{LNTP}}\ (\text{{Length-Normalized Token Probability}}) = \left(\prod_t p_t\right)^{{1/L}}"
             rf" = \left({_latex_pct(probs[0])} \times \cdots \times {_latex_pct(probs[-1])}\right)^{{1/{len(probs)}}} = {_latex_pct(value)}$",
             rf"$\mathrm{{risk}} = 1 - \mathrm{{LNTP}} = 1 - {_latex_pct(value)} = {risk:.3f}$",
         ]
@@ -403,13 +378,14 @@ def _spectrum_steps(scenario_id: str, method_key: str, states: np.ndarray):
             "values": states.tolist(),
             "weights": (np.abs(states) / max(float(np.abs(states).max()), 1e-9)).tolist(),
             "format": "value2",
+            "note": tr("preset.det.spectrum.hidden_note"),
         },
     ]
     return example, opening
 
 
 def _build_eigenscore(scenario_id: str):
-    example, viz = _spectrum_steps(scenario_id, "eigenscore", _hidden_states(scenario_id, "spread"))
+    example, viz = _spectrum_steps(scenario_id, "eigenscore", _hidden_states(scenario_id))
     states = np.asarray(example.hidden_states, dtype=float)
     result = EigenScoreScorer().score(example)
     raw = result.raw
@@ -430,12 +406,14 @@ def _build_eigenscore(scenario_id: str):
         "values": gram.tolist(),
         "weights": (np.abs(gram) / max(float(np.abs(gram).max()), 1e-9)).tolist(),
         "format": "value3",
+        "note": tr("preset.det.spectrum.gram_note"),
         "parts": [{
             "type": "token-bars",
             "title": tr("preset.det.spectrum.eigen_title"),
             "format": "value2",
             "lines": [rf"$G = Q\,\mathrm{{diag}}(\lambda_1, \ldots, \lambda_n)\,Q^{{\top}}$"],
             "items": [{"label": f"λ{index + 1}", "value": value} for index, value in enumerate(eigenvalues)],
+            "note": tr("preset.det.spectrum.eigen_part_note"),
         }],
     })
     viz.append({
@@ -457,7 +435,7 @@ def _build_eigenscore(scenario_id: str):
 
 
 def _build_effective_rank(scenario_id: str):
-    example, viz = _spectrum_steps(scenario_id, "effective_rank", _hidden_states(scenario_id, "collapse"))
+    example, viz = _spectrum_steps(scenario_id, "effective_rank", _hidden_states(scenario_id))
     states = np.asarray(example.hidden_states, dtype=float)
     result = EffectiveRankScorer().score(example)
     raw = result.raw
@@ -481,10 +459,11 @@ def _build_effective_rank(scenario_id: str):
         "lines": [
             rf"$p_i = \sigma_i \,/\, \sum_{{j}} \sigma_j = ({singular_terms})$",
             rf"$H = -\sum_{{i=1}}^{{n}} p_i \ln p_i = {entropy:.3f}$",
-            rf"$\mathrm{{erank}} = e^{{H}} = {erank:.3f}$",
-            rf"$\mathrm{{risk}} = 1 - \frac{{\mathrm{{erank}} - 1}}{{\min(n, d) - 1}}"
-            rf" = 1 - \frac{{{erank:.3f} - 1}}{{{max_rank} - 1}} = {risk:.3f}$",
+            rf"$\mathrm{{erank}}\ (\text{{Effective Rank}}) = e^{{H}} = {erank:.3f}$",
+            rf"$\mathrm{{risk}} = \frac{{\mathrm{{erank}} - 1}}{{\min(n, d) - 1}}"
+            rf" = \frac{{{erank:.3f} - 1}}{{{max_rank} - 1}} = {risk:.3f}$",
         ],
+        "note": tr("preset.det.spectrum.erank_note"),
     })
     metrics = [
         _metric(tr("preset.metric.effective_rank"), f"{erank:.2f}"),
@@ -504,22 +483,25 @@ def latex_terms(values: list[float], digits: int = 3, sep: str = " + ") -> str:
     return sep.join(f"{value:.{digits}f}" for value in values)
 
 
+def _sentence_details(sentences: list[str], results: list[ScoreResult]) -> list[dict[str, Any]]:
+    """Sentence-level results in the shape the live worker hands to the viz builders (risks rounded like its)."""
+    return [
+        {"sentence": sentence, "risk": round(float(item.risk), 4), "raw": item.raw}
+        for sentence, item in zip(sentences, results, strict=False)
+    ]
+
+
 def _build_exact_match(scenario_id: str):
     example = _example(scenario_id)
     result = ExactMatchConsistencyScorer().score(example)
-    viz = [{
-        "type": "sample-badges",
-        "title": tr("preset.det.exact.title"),
-        "items": [
-            {
-                "label": tr("preset.label.sample", n=index + 1),
-                "matched": bool(matched),
-                "text": sample,
-            }
-            for index, (sample, matched) in enumerate(zip(example.samples or [], result.raw["matches"], strict=False))
-        ],
-        "note": tr("preset.det.exact.note"),
-    }]
+    # 与实时模型同一份过程块：采样 → 归一化后逐条比对 → 匹配率换算风险
+    viz = exact_match_steps(
+        response=example.response,
+        samples=example.samples or [],
+        raw=result.raw,
+        risk=round(float(result.risk), 4),
+        live=False,
+    )
     metrics = [
         _metric(tr("preset.metric.match_ratio"), _pct(result.score)),
         _metric(tr("preset.metric.sample_count"), str(result.raw["num_samples"])),
@@ -530,16 +512,13 @@ def _build_exact_match(scenario_id: str):
 def _build_cosine(scenario_id: str):
     example = _example(scenario_id)
     result = ResponseCosineConsistencyScorer(_backend("embedding")).score(example)
-    viz = [{
-        "type": "token-bars",
-        "title": tr("preset.det.cosine.title"),
-        "format": "percent",
-        "items": [
-            {"label": tr("preset.label.sample", n=index + 1), "value": similarity}
-            for index, similarity in enumerate(result.raw["cosine_similarities"])
-        ],
-        "note": tr("preset.det.cosine.note"),
-    }]
+    viz = cosine_steps(
+        response=example.response,
+        samples=example.samples or [],
+        raw=result.raw,
+        risk=round(float(result.risk), 4),
+        live=False,
+    )
     metrics = [
         _metric(tr("preset.metric.mean_similarity"), _pct(result.score)),
         _metric(tr("preset.metric.min_similarity"), _pct(result.raw["min_similarity"])),
@@ -552,34 +531,17 @@ def _build_semantic_entropy(scenario_id: str):
     scorer = ResponseSemanticEntropyScorer(_backend("nli"))
     result = scorer.score(example)
     raw = result.raw
-    viz = [
-        {
-            "type": "cluster-view",
-            "title": tr("preset.det.semantic_entropy.title", n=raw["num_semantic_sets"]),
-            "clusters": [
-                {"label": tr("preset.label.cluster", n=index + 1), "probability": probability, "members": members}
-                for index, (members, probability) in enumerate(
-                    zip(raw["clusters"], raw["cluster_probabilities"], strict=False)
-                )
-            ],
-            "note": tr("preset.det.semantic_entropy.cluster_note"),
-        },
-        {
-            "type": "logit-table",
-            "title": tr("preset.det.semantic_entropy.table_title"),
-            "columns": [tr("preset.col.quantity"), tr("preset.col.value")],
-            "rows": [
-                [tr("preset.det.semantic_entropy.row_entropy"), f"{float(raw['semantic_entropy']):.3f}"],
-                [tr("preset.det.semantic_entropy.row_confidence"), f"{float(raw['normalized_semantic_entropy']):.3f}"],
-                [tr("preset.det.semantic_entropy.row_candidates"), str(sum(len(c) for c in raw["clusters"]))],
-            ],
-            "note": tr("preset.det.semantic_entropy.note"),
-        },
-    ]
+    viz = semantic_entropy_steps(
+        response=example.response,
+        samples=example.samples or [],
+        raw=raw,
+        risk=round(float(result.risk), 4),
+        live=False,
+    )
     metrics = [
         _metric(tr("preset.det.semantic_entropy.metric_sets"), str(raw["num_semantic_sets"])),
         _metric(tr("preset.det.semantic_entropy.metric_entropy"), f"{float(raw['semantic_entropy']):.3f}"),
-        _metric(tr("preset.det.semantic_entropy.metric_confidence"), _pct(raw["normalized_semantic_entropy"])),
+        _metric(tr("preset.det.semantic_entropy.metric_normalized"), _pct(raw["normalized_semantic_entropy"])),
     ]
     return [result], viz, metrics
 
@@ -622,21 +584,14 @@ def _build_selfcheck_ngram(scenario_id: str):
         item.raw["demo_kl"] = kl
         item.risk = clamp01(1.0 - math.exp(-kl))
         item.score = clamp01(math.exp(-kl))
-    viz = [{
-        "type": "token-bars",
-        "title": tr("preset.det.ngram.title"),
-        "format": "value2",
-        "items": [
-            {
-                "label": tr("preset.label.sentence", n=index + 1),
-                "value": kl,
-                "note": tr("preset.det.ngram.unseen", a=item.raw["unseen_ngrams"], b=item.raw["num_ngrams"]),
-                "highlight": bool(item.risk >= 0.5),
-            }
-            for index, (item, kl) in enumerate(zip(results, kl_values, strict=False))
-        ],
-        "note": tr("preset.det.ngram.note"),
-    }]
+    # 过程块前几步是 scorer 真实的 n-gram 查表与逐句负对数概率；最后一步写明回放用的是 KL 映射
+    viz = selfcheck_ngram_steps(
+        response=example.response,
+        samples=example.samples or [],
+        details=_sentence_details(sentences, results),
+        risk=round(sum(float(item.risk) for item in results) / len(results), 4) if results else 0.0,
+        live=False,
+    )
     if results:
         worst = max(results, key=lambda item: item.risk)
         metrics = [
@@ -653,35 +608,22 @@ def _build_selfcheck_nli(scenario_id: str):
     example = _example(scenario_id)
     sentences = split_sentences(example.response)
     results = SelfCheckNLIScorer(_backend("nli")).score_sentences(example, sentences)
-    units = []
-    for sentence, item in zip(sentences, results, strict=False):
-        comparisons = item.raw.get("comparisons", [])
-        units.append({
-            "text": sentence,
-            "risk": round(float(item.risk), 4),
-            "mean_entailment": round(
-                sum(float(row.get("entailment", 0.0)) for row in comparisons) / len(comparisons), 4
-            ) if comparisons else 0.0,
-            "mean_contradiction": round(float(item.raw.get("mean_contradiction", 0.0)), 4),
-            "comparisons": [
-                {
-                    "sample_index": index,
-                    "entailment": float(row.get("entailment", 0.0)),
-                    "contradiction": float(row.get("contradiction", 0.0)),
-                    "neutral": float(row.get("neutral", 0.0)),
-                }
-                for index, row in enumerate(comparisons)
-            ],
-        })
-    viz = [{
-        "type": "unit-cards",
-        "title": tr("preset.det.nli.title"),
-        "units": units,
-        "note": tr("preset.det.nli.note"),
-    }]
+    # 与实时模型同一份过程块：采样 → 切句 → 每句与各采样做 NLI → 句内、句间取平均
+    viz = selfcheck_nli_steps(
+        response=example.response,
+        samples=example.samples or [],
+        details=_sentence_details(sentences, results),
+        risk=round(sum(float(item.risk) for item in results) / len(results), 4) if results else 0.0,
+        live=False,
+    )
+    first = results[0].raw if results else {}
+    comparisons = first.get("comparisons", [])
     metrics = [
-        _metric(tr("preset.det.nli.metric_contradiction"), _pct(units[0]["mean_contradiction"]) if units else "--"),
-        _metric(tr("preset.det.nli.metric_entailment"), _pct(units[0]["mean_entailment"]) if units else "--"),
+        _metric(tr("preset.det.nli.metric_contradiction"), _pct(first["mean_contradiction"]) if results else "--"),
+        _metric(
+            tr("preset.det.nli.metric_entailment"),
+            _pct(sum(float(row.get("entailment", 0.0)) for row in comparisons) / len(comparisons)) if comparisons else "--",
+        ),
     ]
     return results, viz, metrics
 
@@ -714,34 +656,26 @@ def _build_selfcheck_bertscore(scenario_id: str):
     sentences = split_sentences(example.response)
     scorer = SelfCheckBERTScoreScorer(_lexical_f1)
     results = scorer.score_sentences(example, sentences)
-    matrix = []
-    for _sentence, item in zip(sentences, results, strict=False):
-        matches = item.raw.get("matches", [])
-        row = []
-        for sample_index, _sample in enumerate(example.samples or []):
-            matched = next((m for m in matches if m.get("sample_index") == sample_index), None)
-            row.append(round(float(matched["bertscore_f1"]), 4) if matched else 0.0)
-        matrix.append(row)
-    viz = [{
-        "type": "matrix",
-        "title": tr("preset.det.bertscore.title"),
-        "row_labels": [tr("preset.det.bertscore.row", n=i + 1, text=s[:10]) for i, s in enumerate(sentences)],
-        "col_labels": [tr("preset.label.sample", n=i + 1) for i in range(len(example.samples or []))],
-        "values": matrix,
-        "format": "percent",
-        "note": tr("preset.det.bertscore.note"),
-    }]
-    support = sum(1.0 - item.risk for item in results) / len(results) if results else 0.0
+    # 与实时模型同一份过程块：采样 → 主回答与各采样切句 → 每句对每个采样取最佳匹配 → 取平均
+    risk = round(sum(float(item.risk) for item in results) / len(results), 4) if results else 0.0
+    viz = bertscore_steps(
+        response=example.response,
+        samples=example.samples or [],
+        details=_sentence_details(sentences, results),
+        risk=risk,
+        live=False,
+    )
     metrics = [
-        _metric(tr("preset.det.bertscore.metric_support"), _pct(support)),
+        _metric(tr("preset.det.bertscore.metric_support"),
+                _pct(sum(1.0 - float(item.risk) for item in results) / len(results) if results else 0.0)),
         _metric(tr("preset.metric.sentence_count"), str(len(results))),
     ]
     return results, viz, metrics
 
 
 def _build_factscore(scenario_id: str):
-    data = _factscore_input(scenario_id)
-    example = _example(scenario_id, response=data["response"], claims=list(data["claims"]))
+    # 该场景的回答是一句长句，claims 是它拆出的原子事实
+    example = _example(scenario_id)
     scorer = FActScoreScorer(
         NLIEvidenceVerifier(_backend("nli")),
         retriever=LocalCorpusRetriever(_backend("evidence")),
@@ -749,7 +683,7 @@ def _build_factscore(scenario_id: str):
     assessment = scorer.assess(example)
     viz = factscore_steps(
         "preset.det.factscore",
-        response=data["response"],
+        response=example.response,
         rows=factscore_rows(assessment),
         score=float(assessment.score.score),
         risk=float(assessment.score.risk),
@@ -760,45 +694,18 @@ def _build_factscore(scenario_id: str):
         _metric(tr("preset.det.factscore.metric_contradicted"), _pct(assessment.score.raw["contradicted_ratio"])),
         _metric(tr("preset.det.factscore.metric_claims"), str(assessment.score.raw["claim_count"])),
     ]
-    # 结果卡与回放回答用这条长回答，而不是场景里给词元级方法用的短回答
-    overrides = {
-        "response": data["response"],
-        "reference": tr("preset.reference_sep").join(data["reference_answer"]),
-    }
-    return [assessment.score], viz, metrics, overrides
+    return [assessment.score], viz, metrics
 
 
 def _build_p_true(scenario_id: str):
     example = _example(scenario_id)
-    result = PTrueScorer(_backend("p_true")).score(example)
+    # 与实时模型相同的官方估计量与过程展示
+    result = PTrueScorer(_backend("p_true"), normalize_ab=False, use_samples_as_brainstorm=False).score(example)
     raw = result.raw
-    logprobs = raw.get("logprobs", {})
-    true_lp = logprobs.get(" A", logprobs.get("A"))
-    false_lp = logprobs.get(" B", logprobs.get("B"))
-    rows = []
-    if true_lp is not None:
-        rows.append(["A) True", f"{true_lp:.3f}", _pct(math.exp(true_lp))])
-    if false_lp is not None:
-        rows.append(["B) False", f"{false_lp:.3f}", _pct(math.exp(false_lp))])
-    viz = [
-        {
-            "type": "prompt-view",
-            "title": tr("preset.det.p_true.prompt_title"),
-            "text": raw.get("prompt", ""),
-            "note": tr("preset.det.p_true.prompt_note"),
-        },
-        {
-            "type": "logit-table",
-            "title": tr("preset.det.p_true.table_title"),
-            "columns": [tr("preset.col.option"), tr("preset.col.log_prob"), tr("preset.col.probability")],
-            "rows": rows,
-            "note": tr("preset.det.p_true.note"),
-        },
-    ]
+    viz = p_true_steps(raw, float(result.score), float(result.risk))
     metrics = [
         _metric("P(True)", _pct(result.score)),
         _metric(tr("preset.det.p_true.metric_method"), str(raw.get("method"))),
-        _metric(tr("preset.det.p_true.metric_brainstorm"), str(len(raw.get("brainstormed_answers", [])))),
     ]
     return [result], viz, metrics
 
@@ -824,27 +731,8 @@ def _build_cove_detector(scenario_id: str):
     scorer = CoVeScorer(_ScriptedLLM(list(scripted["responses"])), nli=_backend("nli_tutor"), max_questions=2)
     result = scorer.score(example)
     raw = result.raw
-    viz = [
-        {
-            "type": "prompt-view",
-            "title": tr("preset.det.cove.prompt_title"),
-            "text": raw["question_prompt"],
-        },
-        {
-            "type": "qa-chain",
-            "title": tr("preset.det.cove.chain_title"),
-            "questions": [
-                {
-                    "question": row["question"],
-                    "answer": row["verification_answer"],
-                    "contradiction": round(float(row["contradiction"]), 4),
-                    "conflict": bool(row["conflict"]),
-                }
-                for row in raw["comparisons"]
-            ],
-            "note": tr("preset.det.cove.note"),
-        },
-    ]
+    # 与实时模型同一份过程块：出题 → 逐题独立作答并与草稿比对
+    viz = cove_detector_steps(raw)
     metrics = [
         _metric(tr("preset.det.cove.metric_conflict"), _pct(raw["conflict_rate"])),
         _metric(tr("preset.det.cove.metric_questions"), str(raw["num_questions"])),
@@ -858,69 +746,6 @@ def _build_cove_detector(scenario_id: str):
 # --------------------------------------------------------------------------
 
 
-def _sample_badges(scenario_id: str, method_key: str, method_scores: list[ScoreResult]) -> dict[str, Any] | None:
-    """Per-sample answer cards for the sampling-based black-box methods.
-
-    The badge judgement follows each method's own consistency notion: literal
-    equality for exact match, similarity for cosine, semantic cluster for
-    entropy, entailment for SelfCheck NLI and best-F1 for BERTScore.
-    """
-
-    # exact_match_consistency renders its own normalized-comparison block.
-    if method_key not in {
-        "response_cosine_consistency",
-        "response_semantic_entropy",
-        "selfcheck_ngram",
-        "selfcheck_nli",
-        "selfcheck_bertscore",
-    }:
-        return None
-    example = _example(scenario_id)
-    samples = example.samples or []
-    if not samples:
-        return None
-    response_norm = normalize_answer(example.response)
-    matched = [normalize_answer(sample) == response_norm for sample in samples]
-    notes = [""] * len(samples)
-    if method_key == "exact_match_consistency":
-        matched = [bool(value) for value in method_scores[0].raw["matches"]]
-    elif method_key == "response_cosine_consistency":
-        sims = [float(value) for value in method_scores[0].raw["cosine_similarities"]]
-        matched = [sim >= 0.0 for sim in sims]
-        notes = [tr("preset.badge.raw_cosine", value=f"{sim:+.2f}") for sim in sims]
-    elif method_key == "response_semantic_entropy":
-        cluster_ids = [int(cid) for cid in method_scores[0].raw["cluster_ids"]]
-        response_cluster = cluster_ids[0]
-        matched = [cid == response_cluster for cid in cluster_ids[1:]]
-        notes = [
-            tr("preset.badge.same_cluster", n=response_cluster + 1) if m
-            else tr("preset.badge.other_cluster", n=cid + 1)
-            for cid, m in zip(cluster_ids[1:], matched, strict=False)
-        ]
-    elif method_key == "selfcheck_nli":
-        comparisons = method_scores[0].raw.get("comparisons", [])
-        entailments = [float(row.get("entailment", 0.0)) for row in comparisons]
-        matched = [entailment >= 0.5 for entailment in entailments]
-        notes = [tr("preset.badge.nli_entailment", value=_pct(entailment)) for entailment in entailments]
-    elif method_key == "selfcheck_bertscore":
-        best = [0.0] * len(samples)
-        for item in method_scores:
-            for match in item.raw.get("matches", []):
-                index = int(match["sample_index"])
-                best[index] = max(best[index], float(match["bertscore_f1"]))
-        matched = [f1 >= 0.5 for f1 in best]
-        notes = [tr("preset.badge.max_f1", value=_pct(f1)) for f1 in best]
-    return {
-        "type": "sample-badges",
-        "title": tr("preset.badge.title", n=len(samples)),
-        "items": [
-            {"label": tr("preset.label.sample", n=index + 1), "text": sample, "matched": matched[index], "note": notes[index]}
-            for index, sample in enumerate(samples)
-        ],
-        "note": tr("preset.badge.note"),
-    }
-
-
 def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> str:
     """Human-readable formula of the headline risk, with real numbers."""
 
@@ -928,38 +753,46 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
         return ""
     raw = method_scores[0].raw
     if method_key == "mtp":
-        return f"risk = 1 − exp(min log p) = 1 − exp({float(raw['min_logprob']):.2f}) = {risk:.3f}"
+        return rf"$\mathrm{{risk}} = 1 - \exp(\min \log p) = 1 - \exp({float(raw['min_logprob']):.2f}) = {risk:.3f}$"
     if method_key == "lntp":
-        return f"risk = 1 − exp(mean log p) = 1 − exp({float(raw['mean_logprob']):.2f}) = {risk:.3f}"
+        return rf"$\mathrm{{risk}} = 1 - \exp(\mathrm{{mean}}\ \log p) = 1 - \exp({float(raw['mean_logprob']):.2f}) = {risk:.3f}$"
     if method_key == "token_entropy":
         parts = " + ".join(f"{float(v):.2f}" for v in raw["normalized_entropies"])
         n = len(raw["normalized_entropies"])
-        return f"risk = mean(H̃) = ({parts}) / {n} = {risk:.3f}"
+        return rf"$\mathrm{{risk}} = \mathrm{{mean}}(\tilde{{H}}) = \frac{{{parts}}}{{{n}}} = {risk:.3f}$"
     if method_key == "eigenscore":
-        return f"risk = σ(mean log₁₀(λᵢ+α)) = σ({float(raw['raw_score']):.2f}) = {risk:.3f}"
+        return (
+            rf"$\mathrm{{risk}} = \sigma\big(\mathrm{{mean}}\ \log_{{10}}(\lambda_i + \alpha)\big)"
+            rf" = \sigma({float(raw['raw_score']):.2f}) = {risk:.3f}$"
+        )
     if method_key == "effective_rank":
-        return f"risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − {float(raw['normalized_effective_rank']):.2f} = {risk:.3f}"
+        erank, max_rank = float(raw["effective_rank"]), int(raw["max_rank"])
+        return (
+            rf"$\mathrm{{risk}} = \dfrac{{\mathrm{{erank}} - 1}}{{\min(n, d) - 1}}"
+            rf" = \dfrac{{{erank:.3f} - 1}}{{{max_rank} - 1}} = {risk:.3f}$"
+        )
     if method_key == "exact_match_consistency":
         matched = int(sum(raw["matches"]))
         return tr("preset.formula.exact_match", matched=matched, total=raw["num_samples"], risk=f"{risk:.3f}")
     if method_key == "response_cosine_consistency":
         sims = [float(v) for v in raw["cosine_similarities"]]
         mean_norm = sum((sim + 1.0) / 2.0 for sim in sims) / len(sims)
-        return f"risk = 1 − mean((cos+1)/2) = 1 − {mean_norm:.3f} = {risk:.3f}"
+        return rf"$\mathrm{{risk}} = 1 - \mathrm{{mean}}\big(\frac{{\cos + 1}}{{2}}\big) = 1 - {mean_norm:.3f} = {risk:.3f}$"
     if method_key == "response_semantic_entropy":
         n = sum(len(cluster) for cluster in raw["clusters"])
-        return f"risk = H/log₂ n = {float(raw['semantic_entropy']):.3f}/{math.log2(n):.3f} = {risk:.3f}"
+        return (
+            rf"$\mathrm{{risk}} = \frac{{H}}{{\log_2 n}} = \frac{{{float(raw['semantic_entropy']):.3f}}}{{{math.log2(n):.3f}}} = {risk:.3f}$"
+        )
     if method_key == "selfcheck_ngram":
         kls = [float(item.raw["demo_kl"]) for item in method_scores]
-        parts = " + ".join(f"{v:.2f}" for v in kls)
         mean_kl = sum(kls) / len(kls)
-        return f"risk = 1 − exp(−KL) = 1 − exp(−{mean_kl:.2f}) = {risk:.3f}(|{parts}|)"
+        return rf"$\mathrm{{risk}} = 1 - \exp(-\mathrm{{KL}}) = 1 - \exp(-{mean_kl:.2f}) = {risk:.3f}$"
     if method_key == "selfcheck_nli":
         return tr("preset.formula.selfcheck_nli", risk=f"{risk:.3f}")
     if method_key == "selfcheck_bertscore":
         f1s = [1.0 - float(item.risk) for item in method_scores]
         parts = " + ".join(f"{v:.2f}" for v in f1s)
-        return f"risk = 1 − mean(max F1) = 1 − ({parts}) / {len(f1s)} = {risk:.3f}"
+        return rf"$\mathrm{{risk}} = 1 - \mathrm{{mean}}(\max F_1) = 1 - \frac{{{parts}}}{{{len(f1s)}}} = {risk:.3f}$"
     if method_key == "factscore":
         return tr(
             "preset.formula.factscore",
@@ -968,7 +801,7 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
             risk=f"{risk:.3f}",
         )
     if method_key == "p_true":
-        return f"risk = 1 − P(True) = 1 − {float(method_scores[0].score):.2f} = {risk:.3f}"
+        return rf"$\mathrm{{risk}} = 1 - P(\mathrm{{True}}) = 1 - {float(method_scores[0].score):.2f} = {risk:.3f}$"
     if method_key == "cove_detector":
         n = int(raw["num_questions"])
         conflicts = round(float(raw["conflict_rate"]) * n)
@@ -976,9 +809,7 @@ def _formula(method_key: str, method_scores: list[ScoreResult], risk: float) -> 
     return ""
 
 
-def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, active: bool,
-                  response: str | None = None, reference: str | None = None) -> dict[str, Any]:
-    """结果卡；``response`` / ``reference`` 给出时取代场景自带的回答与参考答案（如 FActScore 核验的是长回答）。"""
+def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, active: bool) -> dict[str, Any]:
     data = _scenarios()[scenario_id]
     tone = data["tone"] if risk >= RISK_THRESHOLD else ("good" if data["tone"] == "good" else "warn")
     if data["tone"] == "good" and risk < RISK_THRESHOLD:
@@ -993,8 +824,8 @@ def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, 
     return {
         "scenario": scenario_id,
         "title": data["prompt"],
-        "text": response or data["response"],
-        "reference": reference if reference is not None else tr("preset.reference_sep").join(data["reference_answer"]),
+        "text": data["response"],
+        "reference": tr("preset.reference_sep").join(data["reference_answer"]),
         "prompt": data["prompt"],
         "risk": round(risk, 4),
         "confidence": round(1.0 - risk, 4),
@@ -1007,23 +838,19 @@ def _compare_card(scenario_id: str, metrics: list[dict[str, str]], risk: float, 
 
 def _assemble(method_key: str, scenario_id: str, parts: dict[str, tuple], extra_warnings: list[str], metadata: dict[str, Any]) -> dict[str, Any]:
     active_parts = parts[scenario_id]
-    method_scores, viz, metrics = active_parts[:3]
-    # 第 4 项（可选）：结果卡与回答文本的替代值，由核验对象不同于场景回答的方法给出
-    overrides: dict[str, str] = active_parts[3] if len(active_parts) > 3 else {}
+    method_scores, viz, metrics = active_parts
     risk, score = _headline(method_scores)
-    card = _compare_card(scenario_id, metrics, risk, active=True, **overrides)
-    card["formula"] = _formula(method_key, method_scores, risk)
+    card = _compare_card(scenario_id, metrics, risk, active=True)
+    # 与上报精度一致：risk 以 4 位小数进入结论卡与过程块，避免恰好落在舍入中点时两处显示不同
+    card["formula"] = _formula(method_key, method_scores, round(risk, 4))
     cards = [card]
-    badges = _sample_badges(scenario_id, method_key, method_scores)
-    if badges is not None:
-        viz = [badges, *viz]
     verdict_note = tr("preset.threshold_note", threshold=RISK_THRESHOLD, risk=f"{risk:.2f}")
     scenario = _scenarios()[scenario_id]
     return _jsonable({
         "method": method_key,
         "scenario": scenario_id,
         "prompt": scenario["prompt"],
-        "response": overrides.get("response", scenario["response"]),
+        "response": scenario["response"],
         "risk": round(risk, 4),
         "confidence": round(score, 4),
         "compare": {"cards": cards, "threshold_note": verdict_note},
@@ -1035,25 +862,27 @@ def _assemble(method_key: str, scenario_id: str, parts: dict[str, tuple], extra_
     })
 
 
-def _pair(builder) -> dict[str, tuple]:
-    return {sid: builder(sid) for sid in _scenarios()}
+def _pair(builder, method_key: str) -> dict[str, tuple]:
+    """只构建目录为该方法声明的场景：不是每个场景都有每个方法需要的数据。"""
+    declared = catalog.methods(catalog.load())[method_key]["scenarios"]
+    return {sid: builder(sid) for sid in _scenarios() if sid in declared}
 
 
 _BUILDERS = {
-    "mtp": lambda: _pair(lambda sid: _build_token_probability(sid, "mtp")),
-    "lntp": lambda: _pair(lambda sid: _build_token_probability(sid, "lntp")),
-    "token_entropy": lambda: _pair(_build_token_entropy),
-    "eigenscore": lambda: _pair(_build_eigenscore),
-    "effective_rank": lambda: _pair(_build_effective_rank),
-    "exact_match_consistency": lambda: _pair(_build_exact_match),
-    "response_cosine_consistency": lambda: _pair(_build_cosine),
-    "response_semantic_entropy": lambda: _pair(_build_semantic_entropy),
-    "selfcheck_ngram": lambda: _pair(_build_selfcheck_ngram),
-    "selfcheck_nli": lambda: _pair(_build_selfcheck_nli),
-    "selfcheck_bertscore": lambda: _pair(_build_selfcheck_bertscore),
-    "factscore": lambda: _pair(_build_factscore),
-    "p_true": lambda: _pair(_build_p_true),
-    "cove_detector": lambda: _pair(_build_cove_detector),
+    "mtp": lambda: _pair(lambda sid: _build_token_probability(sid, "mtp"), "mtp"),
+    "lntp": lambda: _pair(lambda sid: _build_token_probability(sid, "lntp"), "lntp"),
+    "token_entropy": lambda: _pair(_build_token_entropy, "token_entropy"),
+    "eigenscore": lambda: _pair(_build_eigenscore, "eigenscore"),
+    "effective_rank": lambda: _pair(_build_effective_rank, "effective_rank"),
+    "exact_match_consistency": lambda: _pair(_build_exact_match, "exact_match_consistency"),
+    "response_cosine_consistency": lambda: _pair(_build_cosine, "response_cosine_consistency"),
+    "response_semantic_entropy": lambda: _pair(_build_semantic_entropy, "response_semantic_entropy"),
+    "selfcheck_ngram": lambda: _pair(_build_selfcheck_ngram, "selfcheck_ngram"),
+    "selfcheck_nli": lambda: _pair(_build_selfcheck_nli, "selfcheck_nli"),
+    "selfcheck_bertscore": lambda: _pair(_build_selfcheck_bertscore, "selfcheck_bertscore"),
+    "factscore": lambda: _pair(_build_factscore, "factscore"),
+    "p_true": lambda: _pair(_build_p_true, "p_true"),
+    "cove_detector": lambda: _pair(_build_cove_detector, "cove_detector"),
 }
 
 

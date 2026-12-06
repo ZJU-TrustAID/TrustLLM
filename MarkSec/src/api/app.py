@@ -4,20 +4,24 @@ import hmac
 import asyncio
 import json
 import logging
+import math
 import os
 import re
+import time
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 import yaml
 
+from src.model_paths import local_models, repo_parts, snapshot_status
 from .settings import Settings
 from .worker_manager import WorkerManager
 from .experiment_records import RecordStore, active_params, config_hash
+from .i18n import message
 
 if TYPE_CHECKING:
     from .engine import ToolkitEngine
@@ -25,12 +29,14 @@ if TYPE_CHECKING:
 _WORKBENCH_HTML = Path(__file__).resolve().parent / 'static' / 'workbench.html'
 _PRESET_DIR = Path(__file__).resolve().parent / 'static' / 'presets'
 _CONTENT_DIR = Path(__file__).resolve().parent / 'static' / 'content'
+STARTED_AT = time.time()
 _LANGUAGES = {'zh', 'en'}
 _CHECK_NAMES = {
     'repo_format': ('仓库 ID 格式（org/model）', 'Repo ID format (org/model)'),
     'dir_exists': ('模型目录', 'Model directory'),
     'config_json': ('config.json', 'config.json'),
     'tokenizer_config': ('tokenizer_config.json', 'tokenizer_config.json'),
+    'local_snapshot': ('本地模型副本', 'Local snapshot'),
 }
 
 def request_language(request: Request) -> str:
@@ -57,7 +63,19 @@ class RunRequest(BaseModel):
     p_threshold: float = Field(default=0.0005, gt=0, lt=1, allow_inf_nan=False)
     attack_temperature: float = Field(default=0.7, ge=0.1, le=2, allow_inf_nan=False)
     attack_top_p: float = Field(default=0.9, ge=0.1, le=1, allow_inf_nan=False)
-    attack_max_new_tokens: int | None = Field(default=None, ge=16, le=256)
+    attack_max_new_tokens: int | None = Field(default=None, ge=16, le=512)
+    self_information_threshold: float = Field(default=30, ge=1, le=99)
+    k_top_tokens: int = Field(default=10, ge=2, le=100)
+    alpha_smoothness: float = Field(default=1, gt=0, le=5)
+    confidence_norm_samples: int = Field(default=32, ge=8, le=200)
+
+
+class AttackRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    attack: Literal['LLMP', 'SIRA', 'SA']
+    attack_temperature: float = Field(default=0.7, ge=0.1, le=2, allow_inf_nan=False)
+    attack_top_p: float = Field(default=0.9, ge=0.1, le=1, allow_inf_nan=False)
+    attack_max_new_tokens: int | None = Field(default=None, ge=16, le=512)
     self_information_threshold: float = Field(default=30, ge=1, le=99)
     k_top_tokens: int = Field(default=10, ge=2, le=100)
     alpha_smoothness: float = Field(default=1, gt=0, le=5)
@@ -84,6 +102,7 @@ class RuntimeConfig(BaseModel):
     model_config = ConfigDict(extra='forbid')
     env: Environment
     models: dict[Literal['default'], ModelEntry]
+    idle_unload_minutes: Any = None
 
 
 class ExperimentConfig(BaseModel):
@@ -133,9 +152,16 @@ class ValidateRequest(BaseModel):
 
 def validate_entry(entry: ModelEntry, language: str = 'zh'):
     if entry.source == 'hf':
-        ok = bool(re.fullmatch(r'[\w.-]+/[\w.-]+', entry.repo))
+        ok = repo_parts(entry.repo) is not None
         checks = [{'id': 'repo_format', 'name': check_label({'id': 'repo_format'}, language), 'ok': ok,
                    'detail': entry.repo or ('Enter org/model' if language == 'en' else '请输入 org/model')}]
+        if ok:
+            status = snapshot_status(entry.repo, entry.extra.get('revision', 'main'))
+            detail = (('Downloaded to ' if language == 'en' else '已下载到 ') + status['path']
+                      if status.get('local') else
+                      ('Not downloaded; first model run downloads to ' if language == 'en' else '未下载，首次运行时下载到 ') + status['target'])
+            checks.append({'id': 'local_snapshot', 'name': check_label({'id': 'local_snapshot'}, language),
+                           'ok': True, 'detail': detail})
     else:
         path = Path(entry.path).expanduser()
         checks = [{'id': 'dir_exists', 'name': check_label({'id': 'dir_exists'}, language),
@@ -145,7 +171,6 @@ def validate_entry(entry: ModelEntry, language: str = 'zh'):
                     'ok': bool(entry.path) and (path / name).is_file(), 'detail': ''}
                    for name in ('config.json', 'tokenizer_config.json')]
     return {'ok': all(check['ok'] for check in checks), 'checks': checks}
-
 
 class DetectRequest(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
@@ -167,6 +192,11 @@ def create_app(engine: ToolkitEngine | None = None):
     records = RecordStore()
     app.state.records = records
 
+    @app.on_event('shutdown')
+    async def shutdown_workers():
+        if engine is None:
+            await runner.close()
+
     def authorize(request: Request, authorization: str = Header(default='')):
         if runner.settings.api_token and not hmac.compare_digest(
             authorization, f'Bearer {runner.settings.api_token}',
@@ -174,14 +204,17 @@ def create_app(engine: ToolkitEngine | None = None):
             language = request_language(request)
             raise HTTPException(401, 'Invalid API token.' if language == 'en' else 'API 令牌无效。')
 
-    async def execute(operation: str, http_request, language: str = 'zh', **kwargs):
+    async def execute(operation: str, http_request, language: str = 'zh', settings_override=None, **kwargs):
         if engine is None:
             try:
-                return await runner.execute(operation, kwargs, http_request, language=language)
+                return await runner.execute(operation, kwargs, http_request,
+                                            settings_override=settings_override, language=language)
             except RuntimeError as exc:
                 if str(exc) == 'busy':
                     raise HTTPException(429, ('The toolkit is busy. Try again after the current request.' if language == 'en' else '工具包正在运行，请稍后重试。'),
                                         headers={'Retry-After': '5'}) from exc
+                if str(exc) == 'warm_mismatch':
+                    raise HTTPException(409, message(language, 'error.warm_mismatch')) from exc
                 logging.getLogger(__name__).exception('MarkSec worker failed')
                 raise HTTPException(503, ('Model execution failed. Check the model configuration and server logs.' if language == 'en' else '模型运行失败，请检查模型配置或服务日志。')) from exc
             except ValueError as exc:
@@ -193,6 +226,10 @@ def create_app(engine: ToolkitEngine | None = None):
             except Exception as exc:
                 logging.getLogger(__name__).exception('MarkSec worker failed')
                 raise HTTPException(503, ('Model execution failed. Check the model configuration and server logs.' if language == 'en' else '模型运行失败，请检查模型配置或服务日志。')) from exc
+        if settings_override is not None:
+            setting_names = ('model_id', 'device', 'dtype', 'model_revision', 'local_files_only')
+            if any(getattr(engine.settings, key) != getattr(settings_override, key) for key in setting_names):
+                raise HTTPException(501, 'Saved-dialogue scrubbing requires worker service mode.' if language == 'en' else '对话擦除需要 worker 服务模式。')
         if not engine.lock.acquire(blocking=False):
             raise HTTPException(429, ('The toolkit is busy. Try again after the current request.' if language == 'en' else '工具包正在运行，请稍后重试。'),
                                 headers={'Retry-After': '5'})
@@ -206,13 +243,15 @@ def create_app(engine: ToolkitEngine | None = None):
         finally:
             engine.lock.release()
 
+    @app.get('/api/health', include_in_schema=False)
     @app.get('/health')
     def health(request: Request):
         default_lang = os.environ.get('TRUSTLLM_LANG', 'zh')
         if default_lang not in _LANGUAGES: default_lang = 'zh'
+        loaded = runner.status()['loaded'] if engine is None else engine.model is not None
         return {'status': 'ok', 'mode': 'live', 'service_mode': 'worker' if engine is None else 'in_process',
-                'model_loaded': False if engine is None else engine.model is not None,
-                'languages': ['zh', 'en'], 'default_lang': default_lang}
+                'model_loaded': loaded, 'languages': ['zh', 'en'], 'default_lang': default_lang,
+                'started_at': STARTED_AT}
 
     @app.get('/', include_in_schema=False)
     def workbench():
@@ -238,6 +277,14 @@ def create_app(engine: ToolkitEngine | None = None):
             raise HTTPException(404)
         return FileResponse(path, headers={'Cache-Control': 'no-cache'})
 
+    @app.get('/api/models/local', dependencies=[Depends(authorize)])
+    def local_model_list():
+        return local_models()
+
+    @app.get('/api/models/resolve', dependencies=[Depends(authorize)])
+    def resolve_model(repo: str = '', revision: str = 'main'):
+        return snapshot_status(repo, revision)
+
     @app.get('/api/env-card', dependencies=[Depends(authorize)])
     def env_card(request: Request):
         settings = runner.settings
@@ -254,8 +301,18 @@ def create_app(engine: ToolkitEngine | None = None):
         return validate_entry(payload.entry, request_language(request))
 
     @app.post('/v1/config', dependencies=[Depends(authorize)])
-    def configure(payload: RuntimeConfig, request: Request):
+    async def configure(payload: RuntimeConfig, request: Request):
         language = request_language(request)
+        idle_minutes = payload.idle_unload_minutes
+        if idle_minutes is not None:
+            if isinstance(idle_minutes, bool):
+                raise HTTPException(422, message(language, 'error.idle_invalid'))
+            try:
+                idle_minutes = float(idle_minutes)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(422, message(language, 'error.idle_invalid')) from exc
+            if not math.isfinite(idle_minutes) or idle_minutes < 0 or idle_minutes > 525600:
+                raise HTTPException(422, message(language, 'error.idle_invalid'))
         entry = payload.models.get('default')
         if entry is None:
             raise HTTPException(422, 'Select a generation model for this chapter.' if language == 'en' else '请选择本章生成模型。')
@@ -264,8 +321,11 @@ def create_app(engine: ToolkitEngine | None = None):
             failed = [check_label(c, language) for c in report['checks'] if not c['ok']]
             raise HTTPException(422, ('Validation failed: ' + ', '.join(failed)) if language == 'en' else '；'.join(name + '未通过校验' for name in failed))
         settings = replace(runner.settings, model_id=entry.path if entry.source == 'local_path' else entry.repo,
+                           model_revision=entry.extra.get('revision', 'main'),
                            local_files_only=entry.source == 'local_path', **payload.env.model_dump(exclude={'lang'}))
         if engine is not None:
+            if (idle_minutes or 0) > 0:
+                raise HTTPException(501, 'Idle release requires worker service mode.' if language == 'en' else '显存空闲释放需要 worker 服务模式。')
             if not engine.lock.acquire(blocking=False):
                 raise HTTPException(409, 'Change the model configuration after the current run finishes.' if language == 'en' else '当前运行结束后再修改模型配置。')
             try:
@@ -274,8 +334,10 @@ def create_app(engine: ToolkitEngine | None = None):
             finally:
                 engine.lock.release()
         else:
-            # Running workers already own a snapshot; the next worker sees this config.
-            runner.settings = settings
+            try:
+                await runner.configure(settings=settings, idle_unload_minutes=idle_minutes, language=language)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
         return {'ok': True, 'model': settings.model_id, 'effective': 'next_run'}
 
     @app.get('/v1/examples')
@@ -328,6 +390,26 @@ def create_app(engine: ToolkitEngine | None = None):
     @app.get('/v1/records/{record_id}', dependencies=[Depends(authorize)])
     def read_record(record_id: str, request: Request):
         return get_record(record_id, request_language(request))
+
+    @app.post('/v1/records/{record_id}/attacks', dependencies=[Depends(authorize)])
+    async def attack_record(record_id: str, payload: AttackRequest, request: Request):
+        language = request_language(request)
+        record = get_record(record_id, language)
+        if record.get('state') != 'succeeded' or not record.get('result'):
+            raise HTTPException(409, 'Generate a watermarked dialogue before scrubbing it.' if language == 'en' else '请先生成水印对话，再进行擦除。')
+        variants = record['result'].get('variants') or []
+        source = next((variant for variant in variants if variant.get('label') == 'Watermarked'), None)
+        if source is None or not (source.get('text') or '').strip():
+            raise HTTPException(409, 'The saved dialogue has no watermarked text.' if language == 'en' else '这条对话没有可用的水印文本。')
+        config = ExperimentConfig.model_validate(record['config'])
+        base = config.request_params()
+        if payload.attack == 'SA' and base['watermark'] not in ('KGW', 'Unigram'):
+            raise HTTPException(422, 'SA is available for KGW and Unigram only.' if language == 'en' else 'SA 仅支持 KGW 和 Unigram。')
+        params = {**base, **payload.model_dump(), 'text': source['text']}
+        settings = experiment_settings(config, language)
+        variant = await execute('attack', request, language, settings_override=settings, **params)
+        return {'record_id': record_id, 'method': payload.attack, 'variant': variant}
+
 
     @app.get('/v1/records/{record_id}/export/{kind}', dependencies=[Depends(authorize)])
     def export_record(record_id: str, kind: Literal['json', 'yaml'], request: Request):
@@ -400,7 +482,29 @@ def create_app(engine: ToolkitEngine | None = None):
             'service_mode': 'in_process', 'loaded': engine.model is not None,
             'model': engine.settings.model_id, 'device': engine.device,
             'dtype': engine.settings.dtype, 'active_runs': int(engine.lock.locked()),
+            'idle_unload_minutes': 0, 'unload_at': None, 'worker_pid': None,
         }
+
+    @app.post('/v1/model/unload', dependencies=[Depends(authorize)])
+    async def unload_model(request: Request):
+        language = request_language(request)
+        if engine is None:
+            try:
+                await runner.release(reason='manual')
+            except RuntimeError as exc:
+                if str(exc) == 'busy':
+                    raise HTTPException(409, message(language, 'error.unload_busy')) from exc
+                raise
+            return runner.status()
+        if not engine.lock.acquire(blocking=False):
+            raise HTTPException(409, message(language, 'error.unload_busy'))
+        try:
+            engine.model = engine.tokenizer = None
+            return {'service_mode': 'in_process', 'loaded': False, 'model': engine.settings.model_id,
+                    'device': engine.device, 'dtype': engine.settings.dtype, 'active_runs': 0,
+                    'idle_unload_minutes': 0, 'unload_at': None, 'worker_pid': None}
+        finally:
+            engine.lock.release()
 
     @app.get('/v1/presets')
     def presets(request: Request):

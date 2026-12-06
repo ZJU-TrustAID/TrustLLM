@@ -36,7 +36,6 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
       const principle = make('div','principle-content'); renderPrinciple(variant,principle); column.append(principle);
       area.append(column);
     }
-    if(variants.length===1)area.append(make('p','result-placeholder detection-empty',t("output.not_erased")));
   }
   function refreshScoreRows() {
     const data = state.result; const columns = byId('detection-columns').querySelectorAll('.detection-column');
@@ -47,7 +46,7 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
   }
   function appendTokens(area,variant) {
     const raw = variant.text || ''; let cursor = 0;
-    const colored = byId('coloring').checked;
+    const colored = true;
     const method = state.result.watermark.type;
     for (const token of variant.tokens || []) {
       const part = token.text || ''; const index = variant.token_spacing === 'verbatim' ? cursor : raw.indexOf(part,cursor);
@@ -133,13 +132,19 @@ window.createMarksecEvidence = function({state, byId, make, text, label}) {
     }
   }
   function renderVariant() {
-    const variants=state.result?.variants||[];const output=byId('token-output');output.replaceChildren();
-    for(const item of variants) {
-      const column=make('article','output-column');column.append(make('h3','output-label',label(item)));
-      const body=make('div','token-output');body.classList.toggle('is-colored',byId('coloring').checked);
-      appendTokens(body,item);column.append(body);output.append(column);
+    const variants=state.result?.variants||[];
+    const watermarked=byId('watermarked-output'),scrubbed=byId('scrubbed-output-content');
+    watermarked.replaceChildren();scrubbed.replaceChildren();
+    const source=variants[0],attacked=variants[1];
+    if(source) {
+      watermarked.append(make('h3','output-label',label(source)));
+      const body=make('div','token-output');body.classList.add('is-colored');
+      appendTokens(body,source);watermarked.append(body);
     }
-    if(variants.length===1)output.append(make('p','result-placeholder',t("output.not_erased")));
+    if(attacked) {
+      const body=make('div','token-output');body.classList.add('is-colored');
+      appendTokens(body,attacked);scrubbed.append(body);
+    }
   }
 
 return {renderScores, renderVariant, refreshScoreRows};

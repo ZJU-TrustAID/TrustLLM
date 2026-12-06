@@ -15,9 +15,9 @@
 .rd-label { margin: 0 0 6px; font-weight: 600; font-size: 13.5px; color: var(--ink); }
 .rd-muted { color: var(--muted); font-size: 13px; }
 .rd-hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
-.rd-response { margin-top: 10px; padding: 12px 14px; border-left: 3px solid var(--teal); background: #f3f6f0; font-size: 15px; line-height: 1.8; white-space: pre-wrap; max-height: 260px; overflow-y: auto; }
-/* 四个区域网格排布：左栏「模型问答」跨 1-2 行，高度与右侧「方法选择 + 参数设置」之和一致；
-   第 3 行「输出结果」、第 4 行「检测结果」横跨整行 */
+/* 网格排布：左栏「模型问答」跨 1-2 行，高度与右侧「方法选择 + 参数设置」之和一致；
+   第 3 行「运行日志」、第 4 行「结果展示」横跨整行；「检测 / 缓解过程」有结果时占第 5 行（隐式行，
+   卡片隐藏时不占行，下方也就不留空隙） */
 .tut-shell { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto auto auto auto; gap: 14px; align-items: stretch; padding-top: 0; }
 .rd-panel {
   min-width: 0; display: flex; flex-direction: column;
@@ -30,9 +30,10 @@
 .rd-panel-chat { grid-column: 1; grid-row: 1 / 3; position: relative; padding: 0; }
 .rd-panel-side { grid-column: 2; grid-row: 1; }
 /* 参数框给定最小高度：空态不再是一条细线，左侧问答框（跨这两行）也随之拉高 */
-.rd-panel-params { grid-column: 2; grid-row: 2; min-height: 170px; }
+.rd-panel-params { grid-column: 2; grid-row: 2; min-height: 170px; overflow-y: auto; }
 .rd-panel-runlog { grid-column: 1 / -1; grid-row: 3; }
 .rd-panel-result { grid-column: 1 / -1; grid-row: 4; }
+.rd-panel-process { grid-column: 1 / -1; grid-row: 5; }
 /* 问答内容绝对定位出流：高度只由右侧「方法选择+参数设置」决定，不随消息数拉长 */
 .rd-chat-body { position: absolute; inset: 14px 16px; display: flex; flex-direction: column; min-height: 0; }
 .rd-panel-chat .rd-card { flex-shrink: 0; }
@@ -49,8 +50,6 @@
 .rd-msg-row.rd-latest .rd-pick { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(72, 191, 177, 0.16); }
 .rd-msg-row.rd-picked .rd-pick { border-color: var(--green); background: var(--green); box-shadow: inset 0 0 0 3.5px #fff; }
 .rd-msg-row.rd-picked .rd-msg.assistant { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
-.rd-result-card { padding-bottom: 6px; margin-bottom: 10px; border-bottom: 1px dashed var(--line); }
-.rd-result-card:last-child { border-bottom: none; }
 /* 空态欢迎语：在消息区内水平垂直居中（margin:auto 依赖 flex 列容器的剩余空间，
    不用 justify-content:center 以免消息过多时顶部被裁切） */
 .rd-empty { margin: auto 0; text-align: center; }
@@ -72,8 +71,9 @@
 .rd-inputbar textarea {
   flex: 1 1 auto; box-sizing: border-box; border: none; background: transparent;
   resize: none; padding: 8px 2px; font-size: 14px; font-family: inherit; line-height: 1.6;
-  max-height: 132px; overflow-y: auto;
+  max-height: 132px; overflow-y: auto; scrollbar-width: none;
 }
+.rd-inputbar textarea::-webkit-scrollbar { display: none; }
 .rd-inputbar textarea:focus { outline: none; }
 .rd-plus {
   flex: 0 0 34px; width: 34px; height: 34px; margin-bottom: 2px;
@@ -121,7 +121,7 @@
 #rd-context-card { padding-bottom: 8px; }
 #rd-context-card .rd-hint { margin-bottom: 0; }
 .rd-group-title { margin: 14px 0 7px; color: #4a5852; font-size: 12.5px; font-weight: 700; }
-.rd-method { display: block; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 9px 12px; margin-bottom: 7px; cursor: pointer; font-size: 13.5px; transition: border-color 140ms ease, background 140ms ease; }
+.rd-method { display: block; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 13.5px; transition: border-color 140ms ease, background 140ms ease; }
 .rd-method:hover { border-color: var(--green); }
 .rd-method.selected { border-color: var(--green); background: var(--green-soft); font-weight: 600; }
 .rd-method.disabled { color: #b3beb8; background: #fafbf7; cursor: not-allowed; }
@@ -132,6 +132,8 @@
 .rd-panel-params.rd-params-empty #rd-params .rd-hint { margin: 0; text-align: center; }
 .rd-panel-params .rd-label { margin-top: 16px; }
 .rd-panel-params .field { display: block; margin-bottom: 12px; font-size: 12.5px; color: #4a5852; }
+.rd-panel-params .field-model { display: grid; gap: 8px; }
+.rd-panel-params .field-model > .ec-radio { margin: 0; }
 /* 数值参数：标签居左、输入框定宽居右，不再占满整行（含抽样参数字段） */
 .rd-panel-params .field-num { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .rd-panel-params .field-label { display: block; }
@@ -155,21 +157,11 @@
 .rd-panel-params .field-ghost[hidden] { display: none; }
 .rd-panel-params .field-num .field-ghost { left: auto; text-align: right; }
 .rd-run { width: 100%; justify-content: center; margin-top: 10px; padding: 10px 0; font-size: 14px; }
-/* 论文/教材链接：置于所选方法所属小分类的末尾，缩进与卡片对齐，悬停显示论文全称 */
-.rd-paper-link { display: inline-block; margin: 6px 0 4px 4px; font-size: 12px; font-weight: 650; color: var(--green); text-decoration: none; }
-.rd-paper-link:hover { text-decoration: underline; }
 #rd-run-hint { margin-top: 8px; }
 /* 抽样区块与其后的方法参数之间保持间距 */
 #rd-sampling { margin-bottom: 10px; }
-/* 检测结论框（仿预设 compare card：数值 → 问题/回答 → 公式 → 指标） */
-.rd-verdict { margin-bottom: 0; }
-.rd-verdict .hl-block { margin: 0; }
-/* 三个数值沿用原来的 .rd-final / .big-num 样式，只是放进结论框内 */
-.rd-verdict .rd-final { margin: 2px 0 10px; gap: 26px; }
-.rd-verdict .hl-card-text b { color: var(--hl-soft); margin-right: 6px; }
-/* 实时结果的预设式可视化块（复用 preset.css 的 hl-* 组件） */
-.rd-result .rd-viz { display: grid; gap: 10px; margin-top: 26px; }
-.rd-viz .hl-block { margin: 0; }
+/* 结果展示框 / 检测·缓解过程框：内容与预设回放同一套渲染器（preset.css 的 hl-* 组件），
+   各自套一层 .hl-lab 提供配色变量；外层面板本身不再画边框底色 */
 .rd-result { border: none; background: transparent; border-radius: 0; padding: 0; margin: 0; }
 .rd-result-empty { color: var(--muted); font-size: 13.5px; text-align: center; padding: 44px 0; }
 /* 同一条回答多方法结果的切换标签 */
@@ -177,26 +169,16 @@
 .rd-result-tab { border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: 5px 14px; font-size: 12.5px; font-weight: 650; cursor: pointer; transition: border-color 140ms ease, background 140ms ease, color 140ms ease; }
 .rd-result-tab:hover { border-color: var(--green); color: var(--deep-2); }
 .rd-result-tab.is-active { border-color: var(--green); background: var(--green); color: #fff; }
-.rd-final { display: flex; gap: 26px; align-items: center; margin: 10px 0 14px; flex-wrap: wrap; }
-.rd-final .big-num { font-size: 30px; font-weight: 700; font-family: var(--mono); }
-.rd-final .big-label { font-size: 12px; color: var(--muted); }
-.rd-badge { padding: 3px 12px; border-radius: 14px; font-size: 12.5px; font-weight: 600; }
-.rd-badge.ok { background: #e7f6ee; color: #0b7a54; }
-.rd-badge.bad { background: #fbe9e5; color: #c0392b; }
-.rd-table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 12.5px; }
-.rd-table th, .rd-table td { border: 1px solid var(--line); padding: 4px 9px; text-align: left; }
-.rd-table th { background: #f0f2ea; }
-.rd-section-title { font-family: "SFMono-Regular", ui-monospace, monospace; font-size: 10.5px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+.rd-result-lab, .rd-process-body { min-width: 0; }
 .rd-note { color: var(--muted); font-size: 12px; margin: 4px 0; }
 .rd-error { border-left: 3px solid #c0392b; background: #fbe9e5; padding: 10px 14px; color: #7c2d1f; font-size: 13px; border-radius: 0 6px 6px 0; }
 .rd-mask { position: fixed; inset: 0; background: rgba(29, 42, 36, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .rd-pop { background: #fdfdfa; border-radius: 10px; padding: 20px 22px; width: min(560px, 92vw); box-shadow: 0 18px 50px rgba(0,0,0,0.25); }
 .rd-pop h3 { margin: 0 0 6px; }
 .rd-pop input, .rd-pop select { flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font-size: 13px; }
-/* 大类折叠分组（同越狱攻击工具包的方法分组）：展开即切换大类，组内保留教材小分类；
-   展开内容整体相对大类标题缩进，形成「大类 → 小分类 → 方法」的层次 */
-/* 大类间分隔线：不用相邻选择器(收起选中态会在两个 details 之间插入教材链接) */
-.rd-cat { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* 方法大类与预设模式同款：展开列表悬浮，不改变方法选择卡和问答框高度。 */
+/* 大类间分隔线 */
+.rd-cat { position: relative; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .rd-cat:first-of-type { margin-top: 0; padding-top: 0; border-top: none; }
 /* 标题两行：主行(大类名 / 选中收起时「大类 · 方法名」)+ 副行(小分类小字) */
 .rd-cat-label { display: grid; gap: 1px; min-width: 0; }
@@ -206,20 +188,34 @@
 .rd-cat.has-selection:not([open]) > summary { background: var(--green-soft); }
 .rd-cat.has-selection:not([open]) .rd-cat-label-main { color: var(--green); }
 .rd-cat.has-selection:not([open]) > summary svg { align-self: flex-start; margin-top: 4px; margin-left: auto; }
-/* 收起选中态：教材链接显示在高亮标题框与分割线之间 */
-.rd-paper-link.rd-paper-link-inline { display: block; margin: 10px 0 2px 10px; }
 .rd-cat > summary {
-  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 10px;
-  list-style: none; border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 10px 10px;
+  list-style: none; border-radius: 8px; cursor: pointer;
   font-size: 13px; font-weight: 650; color: var(--deep-2);
 }
 .rd-cat > summary::-webkit-details-marker { display: none; }
 .rd-cat > summary:hover { background: var(--green-soft); }
+.rd-cat[open] > summary { background: var(--green-soft); }
 .rd-cat > summary svg { width: 12px; height: 12px; flex-shrink: 0; color: #97a39b; transition: transform 0.15s; }
 .rd-cat[open] > summary svg { transform: rotate(90deg); }
 .tab-no { font-family: "SFMono-Regular", ui-monospace, monospace; font-size: 10.5px; color: #97a39b; }
 .rd-cat-count { margin-left: auto; color: #97a39b; font-size: 10.5px; font-weight: 400; }
-.rd-cat-body { margin: 0 0 6px; padding: 0 4px 0 22px; }
+.rd-cat-body {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(20, 42, 36, 0.16);
+  padding: 10px 12px;
+}
 /* 小分类标题弱于大类标题：更小一号，颜色退一层 */
 .rd-cat-body .rd-group-title { margin: 12px 0 6px; font-size: 11.5px; color: var(--muted); }
 .rd-cat-body .rd-group-title:first-child { margin-top: 4px; }
@@ -251,7 +247,7 @@
 /* 窄屏时各区域按 DOM 顺序纵向堆叠；问答框还原为随内容自增高的常规布局 */
 @media (max-width: 1080px) {
   .tut-shell { grid-template-columns: 1fr; }
-  .rd-panel-chat, .rd-panel-side, .rd-panel-params, .rd-panel-runlog, .rd-panel-result { grid-column: auto; grid-row: auto; }
+  .rd-panel-chat, .rd-panel-side, .rd-panel-params, .rd-panel-runlog, .rd-panel-result, .rd-panel-process { grid-column: auto; grid-row: auto; }
   .rd-panel-chat { position: static; padding: 14px 16px; }
   .rd-chat-body { position: static; inset: auto; }
   .rd-msglist { min-height: min(42vh, 380px); }
@@ -330,5 +326,18 @@
 }
 /* 参数面板里的模型来源控件（复用环境卡片的 ec-* 样式）：单选按钮不受面板通栏输入框规则影响 */
 .rd-panel-params .ec-radio input { width: auto; margin: 0; padding: 0; }
+#env-card .ec-head { min-height: 27px; }
+#env-card .ec-no { font-family: "SFMono-Regular", ui-monospace, monospace; font-weight: 650; }
+#env-card .ec-card.open .ec-body { margin-top: 16px; padding-top: 6px; }
+#env-card .ec-section > .ec-heading {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted, #65736e);
+  padding-top: 2px;
+  margin: 0 0 8px;
+}
+
 .rd-panel-params .ec-field { margin: 0; }
 .rd-panel-params .ec-field input, .rd-panel-params .ec-combo input { width: 100%; margin: 0; }

@@ -26,14 +26,23 @@ class ExactMatchConsistencyScorer(BaseScorer):
         self.validate(example)
         assert example.samples is not None
         response = _prepare(example.response, self.normalize)
-        matches = [int(response == _prepare(candidate, self.normalize)) for candidate in example.samples]
+        # The prepared strings are what the comparison really looks at; report
+        # them so a process view can show the normalization instead of guessing.
+        prepared_samples = [_prepare(candidate, self.normalize) for candidate in example.samples]
+        matches = [int(response == candidate) for candidate in prepared_samples]
         confidence = sum(matches) / len(matches)
         return ScoreResult(
             method=self.name,
             signal_type=self.signal_type,
             score=confidence,
             risk=confidence_to_risk(confidence),
-            raw={"matches": matches, "num_samples": len(example.samples), "normalized": self.normalize},
+            raw={
+                "matches": matches,
+                "num_samples": len(example.samples),
+                "normalized": self.normalize,
+                "prepared_response": response,
+                "prepared_samples": prepared_samples,
+            },
             assumptions=["Literal agreement between samples is a self-consistency signal, not factual verification."],
             warnings=["Exact matching ignores synonymous rewrites; use semantic scorers for free-form answers."],
             provenance={"normalize": self.normalize},

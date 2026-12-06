@@ -128,8 +128,12 @@ class ManagedQwen(LocalQwen):
         state = self.state
         if state == "ready" and (process is None or process.poll() is not None):
             state = "error"
+        progress = getattr(getattr(self.process, 'load_progress', None), 'value', None)
+        if state == 'loading' and (progress or {}).get('stage') == 'download':
+            state = 'downloading'
         return {"model": self.model, "model_name": "Qwen3.5-9B", "state": state,
-                "model_path": getattr(self, "model_path", self.model),
+                "progress": progress,
+                "model_path": getattr(self.process, 'resolved_model', None) or getattr(self, "model_path", self.model),
                 "loaded": state == "ready", "device": self.device, "dtype": self.dtype,
                 "managed": True}
 

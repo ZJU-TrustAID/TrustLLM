@@ -144,7 +144,19 @@ from real_backend import (  # noqa: E402  (sys.path setup above)
     WHITEBOX_METHODS,
     RealBackendError,
 )
-from viz import detection_verdict, detection_viz, factscore_rows, mitigation_viz  # noqa: E402
+from viz import (  # noqa: E402
+    MATRIX_COLS,
+    detection_compare,
+    detection_token_marks,
+    detection_verdict,
+    detection_viz,
+    detection_warnings,
+    factscore_rows,
+    mitigation_changed,
+    mitigation_compare,
+    mitigation_marks,
+    mitigation_viz,
+)
 
 from hallucination.detection.backends.embeddings import (  # noqa: E402
     SentenceTransformerEmbeddingBackend,
@@ -290,6 +302,10 @@ class WorkbenchBackend(HuggingFaceWhiteBoxBackend):
         result.prompt = prompt
         return result
 
+    def next_token_logprobs(self, prompt: str, candidates: list[str]) -> dict[str, float]:
+        """Next-token logprobs under the workbench chat format (P(True) reads `` A`` / `` B``)."""
+        return super().next_token_logprobs(_chat_prompt(self, prompt), candidates)
+
 
 class WorkerContext:
     """Per-call state: one backend + one engine + aux models, freed at process exit
@@ -340,17 +356,57 @@ class WorkerContext:
 # -- shared helpers -------------------------------------------------------------
 
 def _display_tokens(backend: HuggingFaceWhiteBoxBackend, tokens: list[str]) -> list[str]:
-    """Byte-level BPE 片段 → 可读文本：增量解码后做差，保持与 token 一一对应。"""
+    """Byte-level BPE 片段 → 可读文本；跨词元的 UTF-8 字符归到完成它的词元。"""
     try:
         pieces: list[str] = []
+        previous = ""
         for index in range(len(tokens)):
-            previous = backend.tokenizer.convert_tokens_to_string(tokens[:index]) or ""
             current = backend.tokenizer.convert_tokens_to_string(tokens[: index + 1]) or ""
-            piece = current[len(previous):]
-            pieces.append(piece if piece else tokens[index])
+            common = 0
+            while common < min(len(previous), len(current)) and previous[common] == current[common]:
+                common += 1
+            removed = len(previous) - common
+            for earlier in range(len(pieces) - 1, -1, -1):
+                if not removed:
+                    break
+                count = min(len(pieces[earlier]), removed)
+                pieces[earlier] = pieces[earlier][:-count] if count else pieces[earlier]
+                removed -= count
+            pieces.append(current[common:])
+            previous = current
         return pieces
     except Exception:
         return tokens
+
+
+def _text_pieces(backend: HuggingFaceWhiteBoxBackend, text: str) -> tuple[list[str], list[int]]:
+    """一段输出文本按模型分词器重新切分：返回可读的词元片段与词元 id（结果展示框的词元级标注用）。"""
+    encoded = backend.tokenizer(text, add_special_tokens=False)
+    ids = list(encoded["input_ids"])
+    ids = [int(value) for value in ids]
+    tokens = backend.tokenizer.convert_ids_to_tokens(ids, skip_special_tokens=False) if ids else []
+    return _display_tokens(backend, tokens), ids
+
+
+def _name_special_tokens(backend: HuggingFaceWhiteBoxBackend, trace: dict[str, Any] | None) -> None:
+    """trace 里用 decode() 得到的词元文本，对结束符等特殊词元是空串；换成词表里的写法（如 <im_end>），
+    过程表格的最后一行才不会是空白格。只改展示用的文本字段，词元 id 不变。"""
+    tokenizer = getattr(backend, "tokenizer", None)
+    if tokenizer is None or not isinstance(trace, dict):
+        return
+    pairs = (
+        ("chosen_text", "chosen_token"), ("baseline_text", "baseline_token"),
+        ("context_top_text", "context_top"), ("no_context_top_text", "no_context_top"),
+    )
+    for step in trace.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        for text_key, id_key in pairs:
+            token_id = step.get(id_key)
+            if step.get(text_key) == "" and isinstance(token_id, int):
+                names = tokenizer.convert_ids_to_tokens([token_id])
+                if names and names[0]:
+                    step[text_key] = str(names[0])
 
 
 def _sentence_intermediates(sentences: list[str], results: list[Any], samples: list[str]) -> dict[str, Any]:
@@ -499,15 +555,25 @@ def _detection_payload(result: Any, started: float, *, intermediates: dict[str, 
 
 
 def _with_detection_viz(payload: dict[str, Any], method: str) -> dict[str, Any]:
-    """Attach preset-style verdict + viz blocks; a viz bug must never break detection."""
+    """Attach the preset-style display data; a viz bug must never break detection.
+
+    结果展示框读 ``compare``（结论卡）、``token_marks``（词元级标注）与 ``warnings``（结果说明），
+    过程框读 ``viz``；``verdict`` 是结论卡的扁平形式，保留给旧页面与测试。
+    """
     try:
         payload["verdict"] = detection_verdict(method, payload)
     except Exception:
         payload["verdict"] = None
-    try:
-        payload["viz"] = detection_viz(method, payload)
-    except Exception:
-        payload["viz"] = []
+    for key, build, fallback in (
+        ("compare", detection_compare, None),
+        ("token_marks", detection_token_marks, None),
+        ("viz", detection_viz, []),
+        ("warnings", detection_warnings, []),
+    ):
+        try:
+            payload[key] = build(method, payload)
+        except Exception:
+            payload[key] = fallback
     return payload
 
 
@@ -618,12 +684,20 @@ def action_generate_stream(ctx: WorkerContext, payload: dict[str, Any]):
     generated_ids = [int(token_id) for token_id in sequences[0, prompt_length:].detach().cpu().tolist()]
     response = backend.tokenizer.decode(generated_ids, skip_special_tokens=True)
     tokens = backend.tokenizer.convert_ids_to_tokens(generated_ids, skip_special_tokens=False)
+    display_tokens = _display_tokens(backend, tokens)
     token_logprobs = []
+    top_logprob_entries = []
     for token_id, logits in zip(generated_ids, output.scores, strict=False):
         import torch
 
         log_probs = torch.log_softmax(logits[0], dim=-1)
         token_logprobs.append(float(log_probs[token_id].detach().cpu().item()))
+        values, indices = torch.topk(log_probs, k=min(5, log_probs.shape[-1]))
+        top_logprob_entries.append([
+            [int(index), backend.tokenizer.decode([int(index)], skip_special_tokens=False), float(value)]
+            for value, index in zip(values.detach().cpu().tolist(), indices.detach().cpu().tolist(), strict=False)
+        ])
+    special_ids = set(getattr(backend.tokenizer, "all_special_ids", []) or [])
     _log("done", tr("log.generate.done", tokens=len(generated_ids),
                     seconds=round(time.time() - started, 1)))
     yield {
@@ -631,8 +705,20 @@ def action_generate_stream(ctx: WorkerContext, payload: dict[str, Any]):
         "response": response,
         "num_tokens": len(generated_ids),
         "latency_seconds": round(time.time() - started, 2),
-        "tokens": _display_tokens(backend, tokens),
+        "tokens": display_tokens,
         "token_logprobs": token_logprobs,
+        "evidence": {
+            "prompt": prompt,
+            "response": response,
+            "model": str(ctx.cfg.get("model") or ""),
+            "dtype": str(ctx.cfg.get("dtype") or "auto"),
+            "token_ids": generated_ids,
+            "tokens": tokens,
+            "display_tokens": display_tokens,
+            "token_logprobs": token_logprobs,
+            "top_logprob_entries": top_logprob_entries,
+            "token_is_special": [token_id in special_ids for token_id in generated_ids],
+        },
     }
 
 
@@ -717,39 +803,31 @@ def action_sample_stream(ctx: WorkerContext, payload: dict[str, Any]):
 def action_detect_whitebox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[str, Any]:
     import numpy as np
 
-    backend = ctx.backend
     _status("detecting", tr("status.detecting"))
     prompt = str(payload.get("prompt") or "")
     method = str(payload.get("method") or "")
-    max_new_tokens = int(payload.get("max_new_tokens") or 128)
     n_samples = int(payload.get("n_samples") or 5)
-    hidden_state_layer = _resolve_hidden_layer(backend, payload.get("hidden_state_layer", -1))
-    generate_kwargs = dict(payload.get("generate_kwargs") or {})
     if method not in WHITEBOX_METHODS:
         raise RealBackendError(tr("error.unknown_whitebox", method=method))
     _log("detect", tr("log.detect.start", method=method,
                       samples=n_samples if method in {"eigenscore", "effective_rank"} else 1))
 
     if method in {"eigenscore", "effective_rank"}:
+        backend = ctx.backend
+        hidden_state_layer = _resolve_hidden_layer(backend, payload.get("hidden_state_layer", -1))
         started = time.time()
         cached = payload.get("cached_matrix")
-        if cached is not None:
-            matrix = np.asarray(cached, dtype=float)
-        else:
-            vectors = []
-            for _ in range(max(2, n_samples)):
-                generation = backend.generate_with_scores(prompt, max_new_tokens=max_new_tokens, **generate_kwargs)
-                vectors.append(_pooled_generated_hidden(backend, prompt, generation, hidden_state_layer))
-            matrix = np.vstack(vectors)
+        texts = [str(value) for value in (payload.get("cached_texts") or [])]
+        if cached is None:
+            raise RealBackendError(tr("error.hidden_sample_missing"))
+        matrix = np.asarray(cached, dtype=float)
 
-        # 工具包的 EigenScore risk=sigmoid(raw) 未校准、EffectiveRank 的
-        # "坍缩即风险"方向是针对单回答 token 矩阵的；对多样本一致性场景
-        # （INSIDE 语义：样本表示越聚集 = 模型越确定 = 幻觉风险越低），
-        # 这里在适配层按文献方向重算最终值，并暴露原始谱。
+        # 两个实时方法共用有效秩的多样本不确定性风险映射；EigenScore
+        # 的未校准 sigmoid 只在通用打分器中使用，这里另行展示原始谱分数。
         centered = matrix - matrix.mean(axis=0, keepdims=True)
         gram = centered @ centered.T / (matrix.shape[0] - 1)
         eigenvalues = np.clip(np.linalg.eigvalsh(gram), 0.0, None)
-        spectrum = [round(float(value), 2) for value in eigenvalues]
+        spectrum = [round(float(value), 6) for value in eigenvalues]
         singular_values = np.linalg.svd(matrix, compute_uv=False)
         total = float(singular_values.sum())
         probs = singular_values / total if total > 0 else np.ones_like(singular_values) / len(singular_values)
@@ -763,6 +841,28 @@ def action_detect_whitebox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
         _log("detect", tr("log.detect.spectrum", rank=round(effective_rank, 3), entropy=round(spectral_entropy, 3),
                           samples=int(matrix.shape[0]), dim=int(matrix.shape[1])))
         _log_verdict(method, type("_R", (), {"risk": risk, "score": score})(), started)
+        intermediates: dict[str, Any] = {
+            "n_samples": int(matrix.shape[0]),
+            "hidden_dim": int(matrix.shape[1]),
+            "hidden_state_layer": hidden_state_layer,
+            "effective_rank": round(effective_rank, 3),
+            "spectral_entropy": round(spectral_entropy, 3),
+            "eigenvalues_gram": spectrum,
+            "singular_values": [round(float(value), 4) for value in singular_values],
+            "max_rank": max_rank,
+            "note": tr("note.eigenscore_meaning"),
+            # 过程展示用：采样回答的文本，以及矩阵的前几维（完整矩阵有上千维，不进结果）
+            "sample_texts": texts,
+            "hidden_matrix": [[round(float(value), 4) for value in row[:MATRIX_COLS]] for row in matrix],
+            "gram_matrix": [[round(float(value), 4) for value in row] for row in gram],
+        }
+        if method == "eigenscore":
+            # 工具包 EigenScoreScorer 在同一份矩阵上的谱汇总量（mean log10(λ + α)），仅供展示
+            from hallucination.detection.whitebox.eigenscore import EigenScoreScorer
+
+            eigen = EigenScoreScorer().score(DetectionExample(response="", hidden_states=matrix))
+            intermediates["eigen_score"] = round(float(eigen.raw["raw_score"]), 4)
+            intermediates["eigen_alpha"] = float(eigen.raw["alpha"])
         payload = {
             "prompt": prompt,
             "response": "",
@@ -773,38 +873,53 @@ def action_detect_whitebox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
                 "risk": risk,
                 "is_hallucinated": risk >= 0.5,
             },
-            "intermediates": {
-                "n_samples": int(matrix.shape[0]),
-                "hidden_dim": int(matrix.shape[1]),
-                "hidden_state_layer": hidden_state_layer,
-                "effective_rank": round(effective_rank, 3),
-                "spectral_entropy": round(spectral_entropy, 3),
-                "eigenvalues_gram": spectrum,
-                "singular_values": [round(float(value), 4) for value in singular_values],
-                "note": tr("note.eigenscore_meaning"),
-            },
+            "intermediates": intermediates,
             "per_sample": [],
             "latency_seconds": round(time.time() - started, 2),
         }
         return _with_detection_viz(payload, method)
 
     started = time.time()
-    generation = backend.generate_with_scores(prompt, max_new_tokens=max_new_tokens, **generate_kwargs)
-    example = generation.to_detection_example()
+    evidence = payload.get("generation_evidence")
+    response = payload.get("response")
+    if not isinstance(evidence, dict) or not isinstance(response, str):
+        raise RealBackendError(tr("error.whitebox_evidence_missing"))
+    token_ids = [int(value) for value in (evidence.get("token_ids") or [])]
+    tokens = [str(value) for value in (evidence.get("tokens") or [])]
+    display_tokens = [str(value) for value in (evidence.get("display_tokens") or [])]
+    logprobs = [float(value) for value in (evidence.get("token_logprobs") or [])]
+    entries = evidence.get("top_logprob_entries") or []
+    special = [bool(value) for value in (evidence.get("token_is_special") or [])]
+    if (not token_ids or len({len(token_ids), len(tokens), len(display_tokens), len(logprobs), len(entries), len(special)}) != 1
+            or evidence.get("prompt") != prompt or evidence.get("response") != response
+            or evidence.get("model") != str(ctx.cfg.get("model") or "")
+            or evidence.get("dtype") != str(ctx.cfg.get("dtype") or "auto")):
+        raise RealBackendError(tr("error.whitebox_evidence_mismatch"))
+    example = DetectionExample(
+        prompt=prompt, response=response, token_logprobs=logprobs,
+        top_logprob_entries=entries, tokens=tokens, token_is_special=special,
+        metadata={"token_ids": token_ids},
+    )
     scorer = {"mtp": MTPScorer, "lntp": LNTPScorer, "token_entropy": TokenEntropyScorer}[method]()
     result = scorer.score(example)
-    logprobs = [float(lp) for lp in generation.token_logprobs]
     _log("detect", tr("log.detect.tokens", tokens=len(logprobs),
                       logprob=round(sum(logprobs) / max(1, len(logprobs)), 4)))
     _log_verdict(method, result, started)
-    intermediates: dict[str, Any] = {
-        "tokens": _display_tokens(backend, generation.tokens),
-        "token_logprobs": generation.token_logprobs,
-        "top_logprobs": generation.top_logprob_entries,
-        "raw": result.raw,
+    display_raw = dict(result.raw)
+    if method == "mtp":
+        minimum = int(display_raw.get("min_token_index", -1))
+        if 0 <= minimum < len(display_tokens) and (minimum >= len(special) or not special[minimum]):
+            display_raw["min_token"] = display_tokens[minimum] or tr("viz.token_fragment")
+    intermediates = {
+        "tokens": display_tokens,
+        "token_logprobs": logprobs,
+        "top_logprobs": entries,
+        "token_is_special": special,  # 结束符等：展示时略去
+        "raw": display_raw,
+        "scorer_warnings": [str(item) for item in (getattr(result, "warnings", None) or [])],
     }
     if method == "token_entropy":
-        per_token = [-float(lp) for lp in generation.token_logprobs]
+        per_token = [-float(lp) for lp in logprobs]
         intermediates["per_token_entropy"] = per_token
         intermediates["mean_entropy"] = round(sum(per_token) / max(1, len(per_token)), 4)
         intermediates["raw"] = result.raw
@@ -812,7 +927,7 @@ def action_detect_whitebox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
     return _with_detection_viz(
         _detection_payload(
             result, started, intermediates=intermediates,
-            prompt=prompt, response=generation.response,
+            prompt=prompt, response=response,
         ), method
     )
 
@@ -833,13 +948,13 @@ def action_detect_blackbox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
     started = time.time()
     _log("detect", tr("log.detect.start", method=method, samples=num_samples if method in {
         "exact_match", "response_cosine", "semantic_entropy",
-        "selfcheck_ngram", "selfcheck_nli", "bertscore", "p_true",
+        "selfcheck_ngram", "selfcheck_nli", "bertscore",
     } else 0))
     if not response:
         response = ctx.backend.generate_with_scores(prompt, max_new_tokens=max_sample_tokens).response
     sample_methods = {
         "exact_match", "response_cosine", "semantic_entropy",
-        "selfcheck_ngram", "selfcheck_nli", "bertscore", "p_true",
+        "selfcheck_ngram", "selfcheck_nli", "bertscore",
     }
     if method in sample_methods and not samples:
         samples = action_sample(ctx, {
@@ -863,15 +978,20 @@ def action_detect_blackbox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
         result = _aggregate_sentence_results(results)
         _log_sentences(sentences, results)
     elif method == "response_cosine":
-        result = ResponseCosineConsistencyScorer(ctx.aux.embedding()).score(example)
-        intermediates = {"samples": samples, "raw": result.raw}
+        embedding = ctx.aux.embedding()
+        result = ResponseCosineConsistencyScorer(embedding).score(example)
+        # 过程展示要写出实际使用的句向量模型
+        intermediates = {"samples": samples, "raw": result.raw, "embedding_model": getattr(embedding, "model_name", "")}
     elif method == "semantic_entropy":
-        result = ResponseSemanticEntropyScorer(ctx.aux.nli()).score(example)
-        intermediates = {"samples": samples, "raw": result.raw}
+        nli = ctx.aux.nli()
+        result = ResponseSemanticEntropyScorer(nli).score(example)
+        intermediates = {"samples": samples, "raw": result.raw, "nli_model": getattr(nli, "model_name", "")}
     elif method == "selfcheck_nli":
         sentences = split_sentences(response)
-        results = SelfCheckNLIScorer(ctx.aux.nli()).score_sentences(example, sentences)
+        nli = ctx.aux.nli()
+        results = SelfCheckNLIScorer(nli).score_sentences(example, sentences)
         intermediates = _sentence_intermediates(sentences, results, samples)
+        intermediates["nli_model"] = getattr(nli, "model_name", "")
         result = _aggregate_sentence_results(results)
         _log_sentences(sentences, results)
     elif method == "bertscore":
@@ -950,12 +1070,14 @@ def action_detect_blackbox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
         result = scorer.score(example)
         intermediates = {"samples": samples, "raw": result.raw}
     elif method == "p_true":
-        backend_with_generate = _GenerateAdapter(ctx)
-        result = PTrueScorer(backend_with_generate).score(example)
-        intermediates = {"samples": samples, "raw": result.raw, "note": tr("note.p_true")}
+        # 官方估计量：直接读 " A" 的词元概率，不在 A/B 之间归一化；不需要采样
+        result = PTrueScorer(ctx.backend, normalize_ab=False, use_samples_as_brainstorm=False).score(example)
+        intermediates = {"samples": samples, "raw": result.raw}
     else:  # pragma: no cover - guarded above
         raise RealBackendError(tr("error.unknown_blackbox", method=method))
     _log_verdict(method, result, started)
+    # scorer 自己的告警（如覆盖率不足）随结果带回，显示在「结果说明」里
+    intermediates["scorer_warnings"] = [str(item) for item in (getattr(result, "warnings", None) or [])]
 
     return _with_detection_viz(
         _detection_payload(
@@ -967,7 +1089,7 @@ def action_detect_blackbox(ctx: WorkerContext, payload: dict[str, Any]) -> dict[
 
 
 def _iti_grid(probe: str | None) -> dict[str, Any] | None:
-    """Compact layer x head accuracy grid from the fitted artifact (viz only)."""
+    """Compact layer x head accuracy grid from the fitted artifact (viz only), plus the fitting facts it records."""
     if not probe:
         return None
     try:
@@ -982,7 +1104,37 @@ def _iti_grid(probe: str | None) -> dict[str, Any] | None:
         for head in artifact.heads:
             if 0 <= head.layer < layers and 0 <= head.head < heads:
                 values[head.layer][head.head] = round(float(head.accuracy), 4)
-        return {"layers": layers, "heads": heads, "values": values}
+        metadata = artifact.metadata or {}
+        samples = sum(int(metadata.get(key) or 0) for key in ("train_size", "val_size"))
+        protocol = metadata.get("protocol") or {}
+        fit = {
+            "val_size": metadata.get("val_size"),
+            "num_folds": protocol.get("num_folds"),
+            "val_ratio": protocol.get("val_ratio"),
+            "direction": protocol.get("direction"),
+            "best_accuracy": metadata.get("best_accuracy"),
+        }
+        return {
+            "layers": layers, "heads": heads, "values": values, "samples": samples,
+            "fit": {key: value for key, value in fit.items() if value is not None},
+        }
+    except Exception:
+        return None
+
+
+def _steer_info(probe: str | None) -> dict[str, Any] | None:
+    """Fitting facts of a steering artifact for the CAA step view (viz only)."""
+    if not probe:
+        return None
+    try:
+        from hallucination.mitigation.core.artifacts import SteeringArtifact
+
+        artifact = SteeringArtifact.load(probe)
+        return {
+            "pairs": int(artifact.metadata.get("pairs") or 0),
+            "pooling": artifact.metadata.get("pooling"),
+            "hidden_size": artifact.vector.size,
+        }
     except Exception:
         return None
 
@@ -1025,24 +1177,46 @@ def action_mitigate(ctx: WorkerContext, payload: dict[str, Any]) -> dict[str, An
         max_new_tokens=int(payload.get("max_new_tokens") or 128),
         **(payload.get("generate_kwargs") or {}),
     )
+    _name_special_tokens(backend, report.trace)
     for warning in report.warnings or []:
         _log("mitigate", str(warning))
     _log("done", tr("log.mitigate.done", method=method, baseline=len(report.baseline or ""),
                     mitigated=len(report.response or ""), seconds=round(time.time() - started, 1)))
+    warnings = list(report.warnings or [])
+    if "\ufffd" in (report.baseline or "") + (report.response or ""):
+        warnings.append(tr("warning.mitigation_replacement"))
     result = {
         "method": report.method,
         "baseline": report.baseline,
         "mitigated": report.response,
         "trace": report.trace,
-        "warnings": report.warnings,
+        "warnings": warnings,
+        "cost": getattr(report, "cost", None) or {},
         "latency_seconds": round(time.time() - started, 2),
     }
     try:
         result["viz"] = mitigation_viz(
-            method, result, iti_grid=_iti_grid(probe_arg) if method == "iti" else None
+            method,
+            result,
+            iti_grid=_iti_grid(probe_arg) if method == "iti" else None,
+            steer=_steer_info(probe_arg) if method == "caa" else None,
         )
     except Exception:
         result["viz"] = []
+    # 结果展示框的输出对照：两张卡的说明取自真实统计，词元级标注取自两段输出的真实词元
+    try:
+        baseline_pieces, _ = _text_pieces(backend, str(report.baseline or ""))
+        mitigated_pieces, mitigated_ids = _text_pieces(backend, str(report.response or ""))
+        changed, picks = mitigation_changed(method, report.trace, mitigated_ids)
+        result["compare"] = mitigation_compare(
+            method, result, baseline_tokens=len(baseline_pieces), mitigated_tokens=len(mitigated_pieces)
+        )
+        result["token_marks"] = mitigation_marks(
+            method, baseline_pieces, mitigated_pieces, changed=changed, picks=picks
+        )
+    except Exception:
+        result["compare"] = None
+        result["token_marks"] = None
     return result
 
 

@@ -12,9 +12,13 @@ import subprocess
 import time
 from urllib.request import ProxyHandler, build_opener
 
+from .model_paths import resolve_model_path, ModelLoadProgress, DEFAULT_HF_ENDPOINT
+from .model_source import resolve_model_source
+
 DEFAULT_SERVED_NAME = "qwen3.5-9b"
 VLLM_READY_TIMEOUT = 3600
 LOG = logging.getLogger(__name__)
+
 
 class VllmProcess:
     """Target-model vLLM subprocess for ``full`` mode (mirrors the launcher)."""
@@ -40,6 +44,11 @@ class VllmProcess:
             self.command += ["--dtype", dtype]
         if command is not None:
             self.command = list(command)
+        self._model_index = self.command.index('serve') + 1 if 'serve' in self.command else None
+        self.requested_model = (resolve_model_source(self.command[self._model_index], Path(cwd) if cwd else None)
+                                if self._model_index is not None else None)
+        self.resolved_model = None
+        self.load_progress = ModelLoadProgress()
         self.env, self.cwd = env, cwd
         self.log_path, self.timeout = log_path, timeout
         self.reuse_existing = reuse_existing
@@ -71,11 +80,21 @@ class VllmProcess:
             raise
 
     def start(self):
+        if self.stop_event is not None and self.stop_event.is_set():
+            raise RuntimeError(tr("msg.the.service.is.stopping.vllm.startup.was.cancelled"))
+        if self.requested_model is not None:
+            self.load_progress.reset()
+            self.resolved_model = resolve_model_path(self.requested_model, log=LOG.info, progress=self.load_progress)
+            self.command[self._model_index] = self.resolved_model
+            self.load_progress('loading', path=self.resolved_model)
+        if self.stop_event is not None and self.stop_event.is_set():
+            raise RuntimeError(tr("msg.the.service.is.stopping.vllm.startup.was.cancelled"))
         log_path = self.log_path or os.environ.get("GUARDRAIL_HUB_VLLM_LOG")
         log_handle = open(log_path, "a", encoding="utf-8") if log_path else subprocess.DEVNULL
         try:
             env = dict(self.env if self.env is not None else os.environ)
             env.update(lang_env())
+            env["HF_ENDPOINT"] = env.get("HF_ENDPOINT") or os.environ.get("HF_ENDPOINT") or DEFAULT_HF_ENDPOINT
             env["VLLM_NO_USAGE_STATS"] = "1"
             env["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
             if self.visible_devices is not None:
@@ -96,6 +115,7 @@ class VllmProcess:
             if self.process.poll() is not None:
                 raise RuntimeError(tr("msg.vllm.startup.failed.exit.code.check.the.vllm.logs", p0=self.process.poll()))
             if self._ready():
+                self.load_progress('ready', path=self.resolved_model)
                 return
             time.sleep(min(0.2, max(0, deadline - time.monotonic())))
         raise TimeoutError(tr("msg.timed.out.waiting.for.vllm.s", p0=self.timeout))

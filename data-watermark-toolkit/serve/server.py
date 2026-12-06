@@ -12,7 +12,7 @@ hub 启动（chapter.yaml 的 frontend.server.command）::
 
     conda run -n datamark python serve/server.py --config <hub 渲染的 json>
 
-也可独立启动（不带 --config，使用 toolkit/configs/real_qwen35.json 的默认值）::
+也可独立启动（不带 --config，优先使用共享目录中的默认模型）::
 
     python serve/server.py --port 8785
 
@@ -74,7 +74,7 @@ RUNS = TOOLKIT / "work" / "toolkit_runs"            # 与独立实验台共用�
 
 # 复用独立实验台的白名单与依赖检查（同一套规则，避免两处漂移）。
 sys.path.insert(0, str(TOOLKIT))
-from datamark.model_paths import (is_complete, local_models, normalize_model_name,
+from datamark.model_paths import (is_complete, local_models, local_snapshot, normalize_model_name,
                                   repo_parts, snapshot_status, use_default_hf_endpoint)
 
 use_default_hf_endpoint()
@@ -88,7 +88,7 @@ from worker_lifecycle import spawn_worker, terminate_worker  # noqa: E402
 
 BASE_CONFIG = TOOLKIT / "configs" / "real_qwen35.json"
 RADIO_CONFIG = TOOLKIT / "configs" / "real_qwen35_radio.json"
-FALLBACK_REPO = "HuggingFaceTB/SmolLM2-135M-Instruct"
+DEFAULT_MODEL_REPO = "Qwen/Qwen2.5-0.5B-Instruct"
 REPLAY_FILES = {
     "builtin": "real_demo.json",
     "bundled-e79409f17763ea3a": "real_demo_sanguo.json",
@@ -117,6 +117,7 @@ JOBS: dict[str, dict] = {}
 LOCK = threading.RLock()
 SUBMIT_LOCK = threading.Lock()  # A reservation, never used by read-only health requests.
 TERMINAL = {"done", "failed", "stopped", "interrupted"}
+EXPERIMENT_STAGES = ("initialize", "embed", "train", "detect", "results")
 STARTED_AT = time.time()
 STOPPING = threading.Event()
 
@@ -185,9 +186,13 @@ def load_hub_config(path: str | None) -> dict:
         cfg = json.loads(Path(path).read_text(encoding="utf-8"))
     model = str(cfg.get("model") or "").strip()
     if not model:
-        base = json.loads(BASE_CONFIG.read_text(encoding="utf-8")) if BASE_CONFIG.exists() else {}
-        candidate = str(base.get("model", {}).get("name") or "")
-        model = candidate if Path(candidate).exists() else FALLBACK_REPO
+        shared = local_snapshot(DEFAULT_MODEL_REPO)
+        if shared is not None:
+            model = str(shared)
+        else:
+            base = json.loads(BASE_CONFIG.read_text(encoding="utf-8")) if BASE_CONFIG.exists() else {}
+            candidate = str(base.get("model", {}).get("name") or "").strip()
+            model = candidate if candidate and is_complete(Path(candidate).expanduser()) else DEFAULT_MODEL_REPO
     device = str(cfg.get("device") or "auto").strip()
     dtype = str(cfg.get("dtype") or "auto").strip()
     if dtype in ("", "auto"):
@@ -737,7 +742,7 @@ def _restore_job(directory: Path) -> dict | None:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", job_id):
         return None
     try:
-        for relative in ("job.json", "config.json", "runtime.json", "run.log", "result/report.json"):
+        for relative in ("job.json", "config.json", "runtime.json", "run.log", "progress.json", "result/report.json"):
             if not (directory / relative).resolve().is_relative_to(directory):
                 return None
     except (OSError, RuntimeError):
@@ -817,6 +822,10 @@ def job_summary(job: dict) -> dict:
         "has_report": False,
         "returncode": job.get("returncode"),
     }
+    progress, _ = _read_object(job["out_dir"].parent / "progress.json")
+    stage = progress.get("stage")
+    if stage in EXPERIMENT_STAGES:
+        out["stage"] = stage
     if job.get("error"):
         out["error"] = job["error"]
     if job.get("error_kind"):
@@ -1075,6 +1084,7 @@ class Handler(BaseHTTPRequestHandler):
 
             started = time.monotonic()
             last_status = 0.0
+            last_stage = None
             while not STOPPING.is_set():
                 summary = job_summary(job)
                 terminal = summary["status"] in TERMINAL
@@ -1094,9 +1104,11 @@ class Handler(BaseHTTPRequestHandler):
                 drained = terminal and (not chunk or len(chunk) < 65536)
                 # A terminal status lets the UI close its EventSource. Publish
                 # it only after the final log byte, including large tracebacks.
-                if drained or not terminal and now - last_status >= 2:
+                stage = summary.get("stage")
+                if drained or not terminal and (stage != last_stage or now - last_status >= 2):
                     emit("status", summary)
                     last_status = now
+                    last_stage = stage
                 # Drain even a completed worker's large log before its done event.
                 if drained:
                     emit("done", summary)
@@ -1197,12 +1209,14 @@ class Handler(BaseHTTPRequestHandler):
         job_dir = output_root / job_id
         cfg_path = job_dir / "config.json"
         log_file = job_dir / "run.log"
+        progress_file = job_dir / "progress.json"
         out_dir = job_dir / "result"
         command = [runtime["python"], "-m", "datamark.real.cli",
                    "run", "--config", str(cfg_path.relative_to(TOOLKIT)),
                    "--method", method, "--fraction", str(fraction),
                    "--seed", str(seed),
-                   "--out", str(out_dir.relative_to(TOOLKIT))]
+                   "--out", str(out_dir.relative_to(TOOLKIT)),
+                   "--progress-file", str(progress_file)]
         child = child_env(runtime)
         try:
             job_dir.mkdir(parents=True, exist_ok=False)
@@ -1211,6 +1225,7 @@ class Handler(BaseHTTPRequestHandler):
                                 encoding="utf-8")
             (job_dir / "runtime.json").write_text(
                 json.dumps(runtime, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            progress_file.write_text(json.dumps({"stage": "initialize"}) + "\n", encoding="utf-8")
             log_handle = log_file.open("w", encoding="utf-8")
             choice = runtime.get("device_selection")
             if choice:

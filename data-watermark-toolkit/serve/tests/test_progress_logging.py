@@ -22,11 +22,13 @@ def test_pipeline_reports_live_stages_and_training_without_changing_results(
         tmp_path, capsys, completion, with_logger):
     messages = []
     stages = []
+    progress = []
     stats = {"steps": 2, "epochs": 2, "final_loss": 0.25, "mean_loss": 0.4}
 
     class FakeLM:
         def _train(self, kind, items, **kwargs):
             stages.append(kind)
+            assert progress[-1] == "train"
             assert kwargs["epochs"] == 2 and kwargs["seed"] == 7
             callback = kwargs.get("log_fn")
             assert bool(callback) == with_logger
@@ -50,6 +52,7 @@ def test_pipeline_reports_live_stages_and_training_without_changing_results(
 
         def build_training_data(self, docs, mix, key, cfg, lm):
             stages.append("build")
+            assert progress[-1] == "embed"
             if with_logger:
                 assert any("模型加载完成" in message for message in messages)
             return ["training text"], ({"_train_pairs": [("input", "answer")]}
@@ -57,6 +60,7 @@ def test_pipeline_reports_live_stages_and_training_without_changing_results(
 
         def detect(self, lm, manifest, cfg):
             stages.append("detect")
+            assert progress[-1] == "detect"
             if with_logger:
                 assert any("train step 2/2" in message for message in messages)
                 assert any("开始水印检测" in message for message in messages)
@@ -82,7 +86,8 @@ def test_pipeline_reports_live_stages_and_training_without_changing_results(
             assert (output / "report.json").is_file()
             assert (output / "train_texts.jsonl").is_file()
 
-    result = exp.run(output, log_fn=logger if with_logger else None)
+    result = exp.run(output, log_fn=logger if with_logger else None, stage_fn=progress.append)
+    assert progress == ["initialize", "embed", "train", "detect", "results"]
     assert stages == ["build", "train_completion" if completion else "train", "detect"]
     assert result.train_stats == stats
     assert result.detection == {"p_value": 0.02, "score": 2.5, "n": 1,

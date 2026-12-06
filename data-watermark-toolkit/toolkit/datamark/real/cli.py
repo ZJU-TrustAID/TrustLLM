@@ -26,7 +26,17 @@ def _run_one(args, method: str, out: Path | None) -> dict:
     def log_progress(message: str) -> None:
         print(message, file=sys.stderr, flush=True)
 
-    result = exp.run(out_dir=out, save_model=args.save_model, log_fn=log_progress)
+    progress_file = getattr(args, "progress_file", None)
+    options = {}
+    if progress_file is not None:
+        def report_stage(stage: str) -> None:
+            temporary = progress_file.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"stage": stage}) + "\n", encoding="utf-8")
+            temporary.replace(progress_file)
+
+        options["stage_fn"] = report_stage
+
+    result = exp.run(out_dir=out, save_model=args.save_model, log_fn=log_progress, **options)
     payload = {
         "method": result.method,
         "family": exp.method.family,
@@ -54,6 +64,7 @@ def main(argv=None) -> int:
         if name == "run":
             p.add_argument("--method", required=True, choices=sorted(REAL_METHODS))
             p.add_argument("--out", default=None)
+            p.add_argument("--progress-file", type=Path, help=argparse.SUPPRESS)
         else:
             p.add_argument("--out-dir", default="work/real")
             p.add_argument("--methods", default=None,

@@ -1,4 +1,7 @@
 {
+  "check.local_snapshot": "Local snapshot",
+  "msg.snapshot.local": "Complete snapshot available locally: {path}. It will be reused.",
+  "msg.snapshot.pending": "No complete local snapshot. The first run will download to: {path}",
   "msg.missing.scripts.one.click.update.py": "Missing scripts/one_click_update.py",
   "msg.update.timed.out.check.the.network.and.retry": "Update timed out. Check the network and retry.",
   "msg.could.not.launch.the.updater": "Could not launch the updater: {p0}",
@@ -191,5 +194,8 @@
   "update.WRONG_REMOTE": "Updates require the official repository remote.",
   "update.NOT_A_GIT_CHECKOUT": "The current directory is not a Git checkout.",
   "update.NOT_FAST_FORWARD": "Cannot fast-forward. Resolve branch divergence first.",
-  "update.UPDATE_FAILED": "Update failed. Check the service logs."
+  "update.UPDATE_FAILED": "Update failed. Check the service logs.",
+  "msg.guard.worker.timeout": "Guardrail model timed out. Inference was stopped; please retry.",
+  "msg.guard.worker.exited": "Guardrail worker exited unexpectedly. Check GPU memory and service logs before retrying.",
+  "msg.guard.worker.protocol": "Guardrail worker returned invalid data. Please retry and check the service logs."
 }

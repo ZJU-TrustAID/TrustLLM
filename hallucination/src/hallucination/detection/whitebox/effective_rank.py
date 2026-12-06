@@ -18,8 +18,8 @@ class EffectiveRankScorer(BaseScorer):
         H = -sum_i p_i log p_i,  p_i = sigma_i / sum_j sigma_j
 
     while the common "effective rank" definition is ``exp(H)``. Both values are
-    reported. ``risk`` rises as the normalized effective rank falls
-    (representation collapse).
+    reported. ``risk`` rises with effective rank, as in the reference paper:
+    more diverse sampled representations indicate higher uncertainty.
     """
 
     name = "effective_rank"
@@ -54,13 +54,14 @@ class EffectiveRankScorer(BaseScorer):
         effective_rank = math.exp(spectral_entropy)
         max_rank = max(1, min(states.shape))
         normalized_rank = clamp01((effective_rank - 1.0) / (max_rank - 1.0)) if max_rank > 1 else 0.0
-        confidence = normalized_rank if self.normalize else clamp01(effective_rank / max_rank)
+        risk = normalized_rank if self.normalize else clamp01(effective_rank / max_rank)
+        confidence = clamp01(1.0 - risk)
 
         return ScoreResult(
             method=self.name,
             signal_type="generation_confidence",
             score=confidence,
-            risk=clamp01(1.0 - confidence),
+            risk=risk,
             level="response",
             raw={
                 "spectral_entropy": spectral_entropy,
@@ -72,7 +73,7 @@ class EffectiveRankScorer(BaseScorer):
             },
             explanation="Spectral entropy / effective rank of the hidden-state matrix.",
             assumptions=[
-                "A low effective rank indicates representation collapse and higher hallucination risk.",
+                "A high effective rank indicates diverse representations and higher hallucination risk.",
                 "Hidden states are collected under a fixed layer and pooling protocol.",
             ],
             warnings=[

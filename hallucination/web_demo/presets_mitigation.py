@@ -2,9 +2,15 @@
 
 DoLa/CAD replay the toolkit's *real* decoding math (``dola.jsd``,
 ``select_premature_layer``, ``apc_mask``, ``contrast_logits``,
-``cad.combine_context_logits``, ``distribution_kl``, ``sampling.softmax``) on
-canned small-vocabulary logits. CoVe runs the toolkit's real four-stage chain
-through a scripted backend. Nothing calls a model or the network.
+``cad.combine_context_logits``, ``distribution_kl``, ``sampling.softmax``,
+``prompt.build_cad_prompts``) on canned small-vocabulary logits. CAA/ITI replay
+the fit arithmetic (activation mean difference + normalization; bias =
+direction × α × scale) on canned activations. CoVe runs the toolkit's real
+four-stage chain through a scripted backend. Nothing calls a model or the
+network.
+
+Every method is shown as the numbered steps of its backend ``run()`` (same
+``viz.<method>.sN`` titles as live results, see ``viz.py``).
 
 The canned data (vocabularies, logits, texts, token marks) and the
 scenario-specific narratives — including templates filled with computed
@@ -21,6 +27,7 @@ import numpy as np
 from content import content
 from hallucination.mitigation.backends.callable import CallableBackend
 from hallucination.mitigation.core.contracts import GenerationRequest
+from hallucination.mitigation.core.prompt import build_cad_prompts
 from hallucination.mitigation.core.sampling import softmax
 from hallucination.mitigation.methods.cad import combine_context_logits, distribution_kl
 from hallucination.mitigation.methods.cove import CoVeMethod
@@ -30,6 +37,7 @@ from hallucination.mitigation.methods.dola import (
     select_premature_layer,
 )
 from lang import tr
+from viz import kv_table, mit_step, text_view
 
 # Scenarios each mitigation method demonstrates (identifiers are language neutral).
 METHOD_SCENARIOS = {
@@ -127,6 +135,34 @@ def _percent(probability: float) -> str:
 
 
 # --------------------------------------------------------------------------
+# Shared pieces of the step lists.
+# --------------------------------------------------------------------------
+
+
+def _layer_logit_table(vocab: list[str], mature: list[float], candidates: dict[int, Any]) -> dict[str, Any]:
+    """Step 2 of DoLa: every layer the method projects into the vocabulary."""
+    rows = [[tr("viz.dola.k_mature")] + [f"{float(value):.2f}" for value in mature]]
+    for layer in sorted(candidates):
+        rows.append([tr("preset.dola.early_layer", layer=layer)] + [f"{float(value):.2f}" for value in candidates[layer]])
+    return {
+        "type": "logit-table",
+        "columns": [tr("viz.col.layer"), *vocab],
+        "rows": rows,
+    }
+
+
+def _trajectory(columns: list[str], rows: list[list[str]], note: str, output: str) -> dict[str, Any]:
+    """Last decoding step: the per-token trace followed by the mitigated answer."""
+    return {
+        "type": "steps-table",
+        "columns": columns,
+        "rows": rows,
+        "note": note,
+        "parts": [{**text_view(output), "title": tr("viz.k_output")}],
+    }
+
+
+# --------------------------------------------------------------------------
 # DoLa: real layer-contrast math on a canned small vocabulary.
 # --------------------------------------------------------------------------
 
@@ -167,16 +203,17 @@ def _build_dola(scenario_id: str) -> dict[str, Any]:
         ])
 
     viz = [
-        {
+        mit_step(1, "viz.dola.s1", {**text_view(data["baseline_text"]), "note": tr("viz.dola.n1")}),
+        mit_step(2, "viz.dola.s2", {**_layer_logit_table(vocab, mature, candidates), "note": tr("viz.dola.n2")}),
+        mit_step(3, "viz.dola.s3", {
             "type": "layer-curve",
-            "title": tr("preset.dola.jsd_title"),
             "items": jsd_items,
             "format": "value2",
-            "note": tr("preset.dola.jsd_note"),
-        },
-        {
+            "lines": [r"$M=\arg\max_{j \in \mathcal{J}} \mathrm{JSD}(q_N \,\|\, q_j)$"],
+            "note": tr("viz.dola.curve_note"),
+        }),
+        mit_step(4, "viz.dola.s4", {
             "type": "logit-table",
-            "title": tr("preset.dola.table_title", layer=selected_layer),
             "columns": [
                 tr("preset.col.token"),
                 tr("preset.dola.col_mature"),
@@ -185,20 +222,18 @@ def _build_dola(scenario_id: str) -> dict[str, Any]:
                 tr("preset.col.status"),
             ],
             "rows": rows,
-            "note": data["key_note"].format(baseline=vocab[baseline_token], chosen=vocab[chosen]),
-        },
-        {
-            "type": "steps-table",
-            "title": tr("preset.dola.steps_title"),
-            "columns": [
-                tr("preset.col.step"),
-                tr("preset.dola.col_baseline_pick"),
-                tr("preset.dola.col_dola_pick"),
-                tr("preset.dola.col_jsd"),
+            "lines": [
+                r"$\mathrm{APC}:\ q_N(x) < \alpha \max_w q_N(w) \Rightarrow -\infty,\ \alpha = 0.1$",
+                r"$\hat{p}(x_t) = \mathrm{softmax}\big(\log \mathrm{softmax}(\mathrm{APC}(q_N)) - \log \mathrm{softmax}(q_M)\big)$",
             ],
-            "rows": [["1", vocab[baseline_token], vocab[chosen], f"{jsd_scores[selected_layer]:.3f}"], *data["steps_rest"]],
-            "note": tr("preset.dola.steps_note"),
-        },
+            "note": data["key_note"].format(baseline=vocab[baseline_token], chosen=vocab[chosen]),
+        }),
+        mit_step(5, "viz.dola.s5", _trajectory(
+            [tr("preset.col.step"), tr("preset.dola.col_baseline_pick"), tr("preset.dola.col_dola_pick"), tr("preset.dola.col_jsd")],
+            [["1", vocab[baseline_token], vocab[chosen], f"{jsd_scores[selected_layer]:.3f}"], *data["steps_rest"]],
+            tr("preset.dola.steps_note"),
+            data["mitigated_text"],
+        )),
     ]
     token_marks = {
         "baseline": _marks(data["marks_baseline"]),
@@ -234,6 +269,7 @@ def _build_cad(scenario_id: str) -> dict[str, Any]:
     chosen = int(np.argmax(probs))
     baseline_token = int(np.argmax(ctx))
     kl = distribution_kl(softmax(ctx), softmax(noctx))
+    context_view, no_context_view = build_cad_prompts(data["question"], data["context"])
     rows = [
         [
             vocab[index],
@@ -246,9 +282,25 @@ def _build_cad(scenario_id: str) -> dict[str, Any]:
         for index in range(len(vocab))
     ]
     viz = [
-        {
+        mit_step(1, "viz.cad.s1", {
+            "type": "prompt-view",
+            "label": tr("viz.cad.k_ctx_view"),
+            "text": context_view,
+            "parts": [{"type": "prompt-view", "title": tr("viz.cad.k_noctx_view"), "text": no_context_view}],
+            "note": tr("viz.cad.n1"),
+        }),
+        mit_step(2, "viz.cad.s2", {**text_view(data["baseline_text"]), "note": tr("viz.cad.n2")}),
+        mit_step(3, "viz.cad.s3", {
             "type": "logit-table",
-            "title": tr("preset.cad.key_title", alpha=alpha),
+            "columns": [tr("preset.col.token"), tr("preset.cad.col_ctx_logit"), tr("preset.cad.col_noctx_logit")],
+            "rows": [
+                [vocab[index], f"{float(ctx[index]):.2f}", f"{float(noctx[index]):.2f}"]
+                for index in range(len(vocab))
+            ],
+            "note": tr("viz.cad.n3"),
+        }),
+        mit_step(4, "viz.cad.s4", {
+            "type": "logit-table",
             "columns": [
                 tr("preset.col.token"),
                 tr("preset.cad.col_ctx"),
@@ -257,19 +309,18 @@ def _build_cad(scenario_id: str) -> dict[str, Any]:
                 tr("preset.col.status"),
             ],
             "rows": rows,
-            "note": data["key_note"],
-        },
-        {
-            "type": "steps-table",
-            "title": tr("preset.cad.kl_title"),
-            "columns": [tr("preset.col.step"), tr("preset.cad.col_pick"), tr("preset.cad.col_kl")],
-            "rows": [
-                *data["steps_head"],
-                [data["computed_step"], vocab[chosen], f"{kl:.3f}"],
-                *data["steps_tail"],
+            "lines": [
+                r"$\hat{p}(y_t) = \mathrm{softmax}\big((1+\alpha)\,\log p(y_t \mid c, x) - \alpha\,\log p(y_t \mid x)\big),\ \alpha = "
+                + f"{alpha:g}$",
             ],
-            "note": tr("preset.cad.kl_note"),
-        },
+            "note": data["key_note"],
+        }),
+        mit_step(5, "viz.cad.s5", _trajectory(
+            [tr("preset.col.step"), tr("preset.cad.col_pick"), tr("preset.cad.col_kl")],
+            [*data["steps_head"], [data["computed_step"], vocab[chosen], f"{kl:.3f}"], *data["steps_tail"]],
+            tr("preset.cad.kl_note"),
+            data["mitigated_text"],
+        )),
     ]
     token_marks = {
         "baseline": _marks(data["marks_baseline"]),
@@ -302,31 +353,55 @@ def _build_caa(scenario_id: str) -> dict[str, Any]:
     positive_mean = rng.normal(size=dim) + np.array(data["offset"])
     negative_mean = rng.normal(size=dim)
     steering = positive_mean - negative_mean
-    steering = steering / np.linalg.norm(steering)
     vector_norm = float(np.linalg.norm(positive_mean - negative_mean))
+    steering = steering / np.linalg.norm(steering)
+    dims = [f"d{index + 1}" for index in range(dim)]
+    fixed = lambda values: [f"{float(value):+.2f}" for value in values]  # noqa: E731
 
     viz = [
-        {
+        mit_step(1, "viz.caa.s1", {
             "type": "pair-view",
-            "title": tr("preset.caa.pairs_title"),
             "pairs": data["pairs"],
-            "stats": [
-                _metric(tr("preset.caa.stat_layer"), data["steer_layer"]),
-                _metric(tr("preset.caa.stat_norm"), f"{vector_norm:.3f}"),
-                _metric(tr("preset.caa.stat_pooling"), "last token"),
-            ],
-            "note": tr("preset.caa.pairs_note"),
-        },
-        {
+            "note": tr("viz.caa.n1"),
+        }),
+        mit_step(2, "viz.caa.s2", {
             "type": "logit-table",
-            "title": tr("preset.caa.outputs_title"),
-            "columns": ["multiplier", tr("preset.caa.col_text"), tr("preset.caa.col_assessment")],
+            "columns": [tr("viz.col.metric"), *dims],
+            "rows": [
+                [tr("preset.caa.row_pos_mean"), *fixed(positive_mean)],
+                [tr("preset.caa.row_neg_mean"), *fixed(negative_mean)],
+                [tr("preset.caa.row_diff"), *fixed(positive_mean - negative_mean)],
+            ],
+            "parts": [{
+                "type": "logit-table",
+                "title": tr("preset.caa.k_settings"),
+                **kv_table([
+                    [tr("preset.caa.stat_layer"), data["steer_layer"]],
+                    [tr("preset.caa.stat_pooling"), "last token"],
+                ]),
+            }],
+            "note": tr("viz.caa.n2"),
+        }),
+        mit_step(3, "viz.caa.s3", {
+            "type": "logit-table",
+            "columns": [tr("viz.col.metric"), *dims],
+            "rows": [[tr("preset.caa.row_vector"), *fixed(steering)]],
+            "lines": [
+                r"$v = \dfrac{\overline{a_{+}} - \overline{a_{-}}}{\left\| \overline{a_{+}} - \overline{a_{-}} \right\|},\quad \left\| \overline{a_{+}} - \overline{a_{-}} \right\| = "
+                + f"{vector_norm:.3f}$",
+            ],
+            "note": tr("viz.caa.n3"),
+        }),
+        mit_step(4, "viz.caa.s4", {
+            "type": "logit-table",
+            "columns": [tr("preset.caa.col_multiplier"), tr("preset.caa.col_text"), tr("preset.caa.col_assessment")],
             "rows": [
                 [str(item["multiplier"]), item["text"], item["note"]]
                 for item in data["multiplier_outputs"]
             ],
+            "lines": [r"$h_l \leftarrow h_l + \mathrm{multiplier} \cdot v$"],
             "note": tr("preset.caa.outputs_note"),
-        },
+        }),
     ]
     steered = next(item for item in data["multiplier_outputs"] if item["multiplier"] == 1.0)
     token_marks = {
@@ -363,20 +438,32 @@ def _build_iti(scenario_id: str) -> dict[str, Any]:
         base[layer][head] = accuracy
     values = [[round(float(value), 3) for value in row] for row in base]
     alpha = data["alpha"]
+    pairs = data["pairs"]
     viz = [
-        {
+        mit_step(1, "viz.iti.s1", {
+            "type": "pair-view",
+            "pairs": pairs,
+            "note": tr("viz.iti.n1"),
+        }),
+        mit_step(2, "viz.iti.s2", {
+            **kv_table([
+                [tr("viz.iti.k_samples"), str(len(pairs))],
+                [tr("viz.iti.k_grid"), f"{layers} × {heads}"],
+                [tr("viz.iti.k_position"), tr("viz.iti.k_position_value")],
+            ]),
+            "note": tr("viz.iti.n2"),
+        }),
+        mit_step(3, "viz.iti.s3", {
             "type": "head-grid",
-            "title": tr("preset.iti.grid_title"),
             "layers": layers,
             "heads": heads,
             "values": values,
             "selected": [[layer, head] for layer, head, _acc, _scale in selected],
             "format": "percent",
             "note": tr("preset.iti.grid_note"),
-        },
-        {
+        }),
+        mit_step(4, "viz.iti.s4", {
             "type": "logit-table",
-            "title": tr("preset.iti.table_title", count=len(selected), alpha=alpha),
             "columns": [
                 tr("preset.col.layer"),
                 tr("preset.col.head"),
@@ -388,8 +475,10 @@ def _build_iti(scenario_id: str) -> dict[str, Any]:
                 [f"L{layer}", f"H{head}", f"{accuracy:.2f}", f"{scale:.2f}", f"{alpha * scale:.1f}"]
                 for layer, head, accuracy, scale in selected
             ],
+            "lines": [r"$\mathrm{bias} = \alpha\, \sigma^h_l\, \theta^h_l,\ \alpha = " + f"{alpha:g}$"],
             "note": tr("preset.iti.table_note"),
-        },
+        }),
+        mit_step(5, "viz.iti.s5", {**text_view(data["mitigated_text"]), "note": tr("viz.iti.n5_preset")}),
     ]
     token_marks = {
         "baseline": _marks(data["marks_baseline"]),
@@ -428,22 +517,25 @@ def _build_cove(scenario_id: str) -> dict[str, Any]:
     for stage in payload["cost"].get("stage_costs", []):
         stage.pop("seconds", None)
 
+    questions = [
+        {"question": item["question"], "answer": item["answer"]} for item in trace["answers"]
+    ]
     viz = [
-        {
+        mit_step(1, "viz.cove.s1", {**text_view(trace["baseline"]), "note": tr("viz.cove.n1")}),
+        mit_step(2, "viz.cove.s2", {
+            "type": "prompt-view",
+            "text": trace["plan_raw"],
+            "note": tr("viz.cove.n2", n=len(trace["questions"])),
+        }),
+        mit_step(3, "viz.cove.s3", {
             "type": "qa-chain",
-            "title": tr("preset.cove.chain_title"),
-            "stages": [
-                {"stage": "baseline", "title": tr("preset.cove.stage_baseline"), "content": trace["baseline"]},
-                {"stage": "plan", "title": tr("preset.cove.stage_plan"), "content": trace["plan_raw"]},
-                {
-                    "stage": "verify",
-                    "title": tr("preset.cove.stage_verify"),
-                    "questions": trace["answers"],
-                },
-                {"stage": "revise", "title": tr("preset.cove.stage_revise"), "content": payload["response"]},
-            ],
-            "note": tr("preset.cove.chain_note"),
-        },
+            "questions": questions,
+            "note": tr("viz.cove.n3", n=len(questions)),
+        }),
+        mit_step(4, "viz.cove.s4", {
+            **text_view(payload["response"]),
+            "note": tr("viz.cove.n4_preset", calls=payload["cost"].get("calls", "?")),
+        }),
     ]
     token_marks = {
         "baseline": _marks(data["marks_baseline"]),
@@ -459,7 +551,7 @@ def _build_cove(scenario_id: str) -> dict[str, Any]:
         data["mitigated_note"].format(count=len(trace["answers"])),
         viz,
         token_marks,
-        list(payload["warnings"]) + [data["call_note"].format(calls=payload["cost"].get("calls", "?"))],
+        list(payload["warnings"]) + [tr("preset.cove.chain_note")],
     )
     result["metadata"]["trace"] = trace
     result["metadata"]["cost"] = payload["cost"]

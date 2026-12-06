@@ -1,11 +1,10 @@
 /* DataMark 数据集水印实验台 —— 逻辑移植自 toolkit/toolkit.html，仅改用相对路径 API
  * （独立部署与 hub /proxy/datamark/ 代理路径下都成立）。 */
 const S = { meta: null, method: null, preset: 'strong', job: null, timer: null, ready: false, loading: false, running: false,
-  submitting: false, drafts: {}, history: [], view: 0, pollVersion: 0, reportFor: null, failures: 0, modelStatusVersion: 0,
+  submitting: false, drafts: {}, history: [], view: 0, pollVersion: 0, reportFor: null, failures: 0, stageIndex: -1,
   logFollow: true, logHasContent: false, datasets: [], datasetId: 'builtin', datasetBusy: false,
   stream: null, streamJob: null, streamOffset: 0, streamText: '', streamOpen: false, streamRetry: null,
-  streamComplete: false, reportPending: null, semanticTimer: null, semanticVersion: 0,
-  semanticKey: '', semanticStatus: 'idle', semanticError: '' };
+  streamComplete: false, reportPending: null };
 const $id = (id) => document.getElementById(id);
 const esc = (s) => String(s === undefined || s === null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -62,15 +61,17 @@ function metaLoad() {
     S.meta = meta;
     S.ready = true;
     S.method = Object.hasOwn(meta.methods, 'canary_memory') ? 'canary_memory' : Object.keys(meta.methods)[0];
-    renderMethods(); renderEnv(); renderDataset(); renderRuntime(); applyPreset(S.preset);
-    refreshModelStatus(); refreshDevices(); loadDatasets();
+    $id('status').textContent = '';
+    renderMethods(); renderDataset(); renderRuntime(); applyPreset(S.preset);
+    refreshDevices(); loadDatasets();
     S.loading = false;
     updateRunGate();
     loadHistory(true);
   }).catch(err => {
     S.loading = false;
-    $id('env-info').innerHTML = '<b class="err">' + esc(liveText('配置读取失败：', 'Could not load configuration: ')) + '</b>' + esc(err.message);
-    $id('run-hint').textContent = liveText('配置尚未就绪；请检查服务后重新切入实时模式。', 'Configuration is unavailable. Check the service, then return to Live mode.');
+    S.ready = false;
+    $id('status').dataset.state = 'failed';
+    $id('status').textContent = liveText('配置读取失败：', 'Could not load configuration: ') + err.message;
     $id('run-btn').disabled = true;
   });
 }
@@ -97,7 +98,7 @@ function updateRewriteLength() {
 
 function renderDatasetOptions() {
   $id('dataset-select').innerHTML = S.datasets.map(data => '<option value="' + esc(data.id) + '"' + (data.id === S.datasetId ? ' selected' : '') + '>' + esc(DM.datasetName(data.id, data.name)) + '</option>').join('');
-  renderDataset(); scheduleSemanticPreview(); updateRunGate();
+  renderDataset(); updateRunGate();
 }
 
 async function loadDatasets() {
@@ -159,28 +160,6 @@ function renderMethods() {
       renderMethods(); renderDataset(); renderFields(); syncFinetuneForMethod(); updateRunGate();
     },
   });
-}
-
-function renderEnv() {
-  const rt = S.meta.runtime || {};
-  const model = rt.model || {};
-  const current = id => $id(id) ? $id(id).value : null;
-  const path = $id('e-model-select').disabled ? model.name : selectedModelPath();
-  const name = path ? modelName(path) : liveText('未配置模型', 'Model not configured');
-  $id('env-info').innerHTML = esc(liveText('模型 ', 'Model ')) + '<b>' + esc(name) + '</b><br/>' +
-    esc(liveText('设备 ', 'Device ')) + '<b>' + esc(current('e-device') || model.device || '—') +
-    '</b> · ' + esc(current('e-dtype') || model.dtype || '—');
-}
-
-async function refreshModelStatus() {
-  const ticket = ++S.modelStatusVersion;
-  try {
-    const state = await requestJson('api/model/status');
-    if (ticket !== S.modelStatusVersion) return;
-    $id('model-state').textContent = state.worker_running ? liveText('模型状态：实验中', 'Model status: Experiment running') : liveText('模型状态：未加载', 'Model status: Not loaded');
-  } catch (_) {
-    if (ticket === S.modelStatusVersion) $id('model-state').textContent = liveText('模型状态：暂时无法读取', 'Model status unavailable');
-  }
 }
 
 function textField(id, label, value, hint, cls) {
@@ -325,7 +304,6 @@ function renderModelSources() {
   $id('env-hf-model').hidden = local;
   refreshSnapshotHint('e-model', local ? '' : selectedModelPath(), true);
   updateRadioRuntime();
-  updateModelSummary();
 }
 
 function updateRadioRuntime() {
@@ -349,13 +327,7 @@ async function refreshDevices() {
     const options = [['auto', liveText('自动选择最空闲 GPU', 'Auto-select the GPU with the most free memory') + (data.auto_device ? ' · ' + data.auto_device : '')], ...devices.map(gpu => [gpu.device || 'cuda:' + gpu.index, 'GPU ' + gpu.index + liveText(' · 空闲 ', ' · Free ') + number(Number(gpu.memory_free_mb) / 1024, 1) + ' GiB']), ['cpu', 'CPU']];
     if (!options.some(([value]) => value === selected)) options.splice(1, 0, [selected, selected]);
     $id('e-device').innerHTML = selectOptions(selected, options);
-    updateModelSummary();
   } catch (_) { /* Explicit devices and the default auto remain available when telemetry is unavailable. */ }
-}
-
-function updateModelSummary() {
-  if (!$id('e-device')) return;
-  renderEnv();
 }
 
 function toggleLora() {
@@ -373,7 +345,6 @@ function syncFinetuneForMethod() {
     $id('e-finetune').value = want;
     toggleLora();
   }
-  updateModelSummary();
 }
 
 function fieldHtml(spec, value, opts = {}) {
@@ -431,77 +402,9 @@ function renderFields() {
   if (draft) for (const [key, value] of Object.entries(draft.values)) {
     const el = $id('f-' + key); if (el) el.value = value;
   }
-  scheduleSemanticPreview(0);
 }
 
 const factMaterialLabel = label => liveText(label, ({ '虚构实体': 'Fictitious entity', '目标属性': 'Target attributes', '独立水印文档': 'Watermark document' })[label] ?? label);
-
-function renderSemanticPreview(preview) {
-  const empty = preview.watermark_count === 0;
-  const actual = number(preview.actual_fraction, 4);
-  $id('semantic-preview-summary').textContent = empty
-    ? liveText('本配置新增 0 条独立水印。下方为预制候选，未注入。', 'This configuration adds zero watermarks. The examples show candidate material before injection.')
-    : liveText(`背景 ${preview.background_count} 条 + 新增 ${preview.watermark_count} 条独立水印 · 目标 ρ=${preview.requested_fraction} · 实际 ρ=${actual}`,
-      `${preview.background_count} background texts + ${preview.watermark_count} watermark texts · Target ρ=${preview.requested_fraction} · Actual ρ=${actual}`);
-  const examples = empty ? preview.candidate_examples || [] : preview.material_examples;
-  $id('semantic-preview-examples').innerHTML = examples.map((item, index) => {
-    const fields = item.fields || [];
-    const values = Object.fromEntries(fields);
-    const entityLabels = ['虚构实体', '实体', 'Fictitious entity', 'Entity'];
-    const markedDocument = text => DataMarkResults.highlightFactMaterial(String(text ?? ''), values);
-    const body = fields.filter(([label]) => !entityLabels.includes(label))
-      .map(([label, value]) => '<div class="semantic-material-field"><span>' + esc(factMaterialLabel(label)) +
-      '</span><p>' + (label === '独立水印文档' ? markedDocument(value) : esc(value)) + '</p></div>').join('');
-    const text = fields.some(([, value]) => value === item.text) ? '' :
-      '<p class="semantic-article-text">' + markedDocument(item.text) + '</p>';
-    const entity = fields.find(([label]) => entityLabels.includes(label))?.[1] || liveText('独立水印文档', 'Watermark document');
-    return '<article class="semantic-article" data-article-id="' + esc(item.id) +
-      '"><div class="semantic-article-head"><h3>' + esc(entity) + liveText(' · 示例 ', ' · Example ') + (index + 1) +
-      (empty ? liveText(' · 未注入', ' · Not injected') : '') + '</h3></div>' + body + text + '</article>';
-  }).join('');
-}
-
-function scheduleSemanticPreview(delay = 180, retry = false) {
-  const visible = S.method === 'fictitious_knowledge';
-  $id('semantic-preview').hidden = !visible;
-  if (!visible) {
-    clearTimeout(S.semanticTimer); S.semanticVersion++; S.semanticKey = ''; S.semanticStatus = 'idle';
-    return;
-  }
-  const names = ['n_entities', 'n_attributes', 'fraction', 'seed'];
-  const fields = names.map(name => $id('f-' + name));
-  if (fields.some(field => !field || !field.value.trim() || !field.checkValidity())) {
-    clearTimeout(S.semanticTimer); S.semanticVersion++; S.semanticKey = ''; S.semanticStatus = 'invalid';
-    $id('semantic-preview-summary').textContent = liveText('填写有效的实体数、属性数、比例和随机种子后显示材料。', 'Enter valid entity and attribute counts, a watermark fraction, and a random seed to see the material.');
-    $id('semantic-preview-examples').innerHTML = ''; $id('semantic-preview-retry').hidden = true;
-    return;
-  }
-  const values = fields.map(field => String(Number(field.value)));
-  const query = names.map((name, index) => name + '=' + encodeURIComponent(values[index])).join('&') +
-    '&dataset_id=' + encodeURIComponent(S.datasetId);
-  if (!retry && query === S.semanticKey) return;
-  clearTimeout(S.semanticTimer);
-  const ticket = ++S.semanticVersion;
-  S.semanticKey = query; S.semanticStatus = 'loading'; S.semanticError = '';
-  $id('semantic-preview-summary').textContent = liveText('正在读取当前配置的独立水印条目…', 'Loading watermark material for this configuration…');
-  $id('semantic-preview-examples').innerHTML = ''; $id('semantic-preview-retry').hidden = true;
-  updateRunGate();
-  const load = async () => {
-    try {
-      const data = await requestJson('api/semantic/preview?' + query);
-      if (ticket !== S.semanticVersion || S.method !== 'fictitious_knowledge') return;
-      if (!Array.isArray(data.preview?.material_examples)) throw new Error(liveText('预览材料格式不完整', 'The preview data is incomplete'));
-      S.semanticStatus = 'ready'; renderSemanticPreview(data.preview);
-    } catch (err) {
-      if (ticket !== S.semanticVersion || S.method !== 'fictitious_knowledge') return;
-      S.semanticStatus = 'error'; S.semanticError = err.message;
-      $id('semantic-preview-summary').textContent = liveText('水印材料读取失败：', 'Could not load watermark material: ') + err.message;
-      $id('semantic-preview-retry').hidden = false;
-    }
-    updateRunGate();
-  };
-  if (delay) S.semanticTimer = setTimeout(load, delay); else load();
-}
 
 function saveDraft() {
   if (!S.method) return;
@@ -641,7 +544,23 @@ function closeLogStream(message = '') {
   $id('stream-state').textContent = message;
 }
 
+const FLOW_STAGES = ['initialize', 'embed', 'train', 'detect', 'results'];
+function renderFlow(stage, status) {
+  S.stageIndex = status === 'done' ? FLOW_STAGES.length
+    : Math.max(S.stageIndex, FLOW_STAGES.indexOf(stage));
+  FLOW_STAGES.forEach((name, index) => {
+    const node = $id('flow-' + name);
+    const current = index === S.stageIndex;
+    const state = index < S.stageIndex ? 'done' : current ? ({
+      running: 'active', failed: 'failed', stopped: 'stopped', interrupted: 'stopped',
+    }[status] || 'pending') : 'pending';
+    node.dataset.state = state;
+    node.setAttribute('aria-current', state === 'active' ? 'step' : 'false');
+  });
+}
+
 function resetLogStream() {
+  S.stageIndex = -1;
   closeLogStream(); S.streamJob = null; S.streamOffset = 0; S.streamText = ''; S.streamComplete = false;
 }
 
@@ -745,6 +664,7 @@ function selectJob(id) {
   clearTimeout(S.timer); resetLogStream(); S.view++; S.job = id; S.failures = 0;
   const known = S.history.find(job => job.id === id);
   S.running = known?.status === 'running';
+  renderFlow(known?.stage, known?.status);
   clearResult(liveText('正在读取实验报告…', 'Loading the experiment report…'));
   resetLog(S.running);
   $id('stop-btn').disabled = !S.running;
@@ -758,6 +678,7 @@ async function run() {
   const body = collect();
   clearTimeout(S.timer); resetLogStream(); S.view++; S.job = null;
   S.running = true; S.submitting = true; S.failures = 0;
+  renderFlow('initialize', 'running');
   updateRunGate(); renderHistory();
   $id('stop-btn').disabled = true;
   clearResult(liveText('实验进行中；检测完成后显示本次报告。', 'Experiment running. The report appears when detection finishes.'));
@@ -772,7 +693,6 @@ async function run() {
     $id('stop-btn').disabled = false;
     $id('status').textContent = liveText('实验已启动', 'Experiment started');
     $id('status').dataset.state = 'running';
-    refreshModelStatus();
     loadHistory(); poll();
   } catch (err) {
     S.submitting = false;
@@ -785,6 +705,7 @@ async function run() {
     $id('status').dataset.state = 'failed';
     $id('status').innerHTML = '<b class="err">' + esc(liveText('提交失败：', 'Submission failed: ')) + '</b>' + esc(err.message);
     $id('live-result-summary').textContent = liveText('提交未成功。', 'The experiment could not be submitted.');
+    renderFlow('initialize', 'failed');
     resetLog(false);
     S.running = false; updateRunGate(); renderHistory(); $id('stop-btn').disabled = true;
   }
@@ -802,13 +723,13 @@ async function poll(streamedJob = null) {
     $id('retry-btn').hidden = true;
     S.running = job.status === 'running';
     startLogStream(id);
-    if (!S.running) refreshModelStatus();
     const found = S.history.find(item => item.id === id);
     if (found) Object.assign(found, job); else S.history.unshift(job);
     renderHistory(); updateRunGate();
     $id('stop-btn').disabled = !S.running;
     $id('status').dataset.state = job.status;
     $id('status').textContent = stateName(job.status) + (Number.isFinite(job.elapsed) ? ' · ' + number(job.elapsed, 1) + ' s' : '') + (job.error ? ' · ' + job.error : '');
+    renderFlow(job.stage, job.status);
     renderLog(job);
     if (job.report || job.has_report) {
       if (S.reportFor !== id) {
@@ -849,7 +770,6 @@ async function stop() {
   $id('stop-btn').disabled = true;
   try {
     await requestJson('api/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-    refreshModelStatus();
     if (id === S.job && view === S.view) poll();
   } catch (err) {
     if (id !== S.job || view !== S.view) return;
@@ -947,8 +867,6 @@ function updateRunGate() {
       return !Number.isSafeInteger(value) || value <= 0;
     })) reason = liveText('LoRA r 与 alpha 应为正数。', 'LoRA r and alpha must be positive integers.');
   }
-  if (!reason && S.method === 'fictitious_knowledge' && S.semanticStatus !== 'ready')
-    reason = S.semanticStatus === 'error' ? liveText('水印材料不可用：', 'Watermark material is unavailable: ') + S.semanticError : liveText('请等待当前配置的水印材料就绪。', 'Waiting for watermark material for this configuration.');
   $id('run-btn').disabled = Boolean(reason);
   $id('run-hint').textContent = reason;
   $id('run-hint').hidden = !reason || S.running || !S.ready;
@@ -964,16 +882,15 @@ $id('log').addEventListener('scroll', () => {
   const log = $id('log');
   S.logFollow = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
 });
-$id('live-app').addEventListener('input', () => { scheduleSemanticPreview(); updateRunGate(); updateModelSummary(); });
-$id('live-app').addEventListener('change', () => { scheduleSemanticPreview(); updateRunGate(); updateModelSummary(); });
+$id('live-app').addEventListener('input', updateRunGate);
+$id('live-app').addEventListener('change', updateRunGate);
 
 $id('run-btn').addEventListener('click', run);
 $id('stop-btn').addEventListener('click', stop);
 $id('retry-btn').addEventListener('click', () => poll());
 $id('history-refresh').addEventListener('click', () => loadHistory(!S.job));
 $id('history-select').addEventListener('change', event => { if (!S.running && !S.submitting) selectJob(event.target.value); });
-$id('dataset-select').addEventListener('change', event => { S.datasetId = event.target.value; renderDataset(); scheduleSemanticPreview(); updateRunGate(); });
-$id('semantic-preview-retry').addEventListener('click', () => scheduleSemanticPreview(0, true));
+$id('dataset-select').addEventListener('change', event => { S.datasetId = event.target.value; renderDataset(); updateRunGate(); });
 $id('dataset-import-toggle').addEventListener('click', toggleDatasetForm);
 $id('dataset-import-btn').addEventListener('click', createDataset);
 $id('open-btn').addEventListener('click', () => {

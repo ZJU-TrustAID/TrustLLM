@@ -144,26 +144,27 @@ cp -n config.json config.local.json
 
 交互服务符合 `MODEL_LIFECYCLE.md` 的按需加载方案：启动、健康检查、状态查询和查看页面不加载权重。完整审计期间两个模型都受运行保护，只有请求全部结束（含异常）后才开始空闲计时；单独 XGuard 审计不会重置 Qwen 的空闲期限。
 
-- XGuard 空闲 **30 分钟**后解除模型及派生引用，再执行垃圾回收和 CUDA 缓存清理。
+- XGuard 在独立子进程中按需加载并复用；网页主进程不导入 PyTorch、不初始化 CUDA。空闲 **30 分钟**后停止护栏子进程，模型权重、缓存和 CUDA 上下文一起回收。手动释放使用相同路径，确认进程退出后才报告已卸载。
 - Qwen 空闲 **15 分钟**后停止本服务拥有的 vLLM 进程组。两项时间均支持非负小数；`0` 是禁用自动释放，仍可手动释放。
 - 网页“释放显存”释放两个受管模型；任务执行中按钮禁用，API 返回 `409`，不会打断审计。卸载期间新到的真实请求等待卸载结束；其他并发真实请求返回 `409`。
 - 再次请求会重新加载模型，沿用模型、设备与精度配置，重新读取 XGuard 标签映射。代价是空闲后的首次调用需要冷启动。
 - `GET /api/model/status` 返回 `service_mode: "resident"`、`busy`、`unloading`，以及 `models.guard` / `models.qwen` 的 `state`、`loaded`、`model`、`device`、`dtype`、`managed`、`idle_unload_minutes`、`last_used_at`、`unload_at`。时间为 Unix 秒，未使用或无计时为 `null`。
 - 网页对审计请求使用 `Prefer: respond-async`：立即返回 `202` 与 `job_id`，再通过 `GET /api/jobs/{job_id}` 查询 `running` / `completed`、`status_code` 和 `result`，避免首次冷启动超过 hub 的 120 秒反代超时。最近 16 个任务结果仅保存在内存中，服务重启后清空；不带此请求头的 API 保持同步行为。
 - `POST /api/model/unload` 携带 JSON `{}`，成功返回最新状态。外部 Qwen 标记 `managed: false`，`loaded: null`，由其启动方管理，不纳入本服务显存回收保证。
-- 加载与释放事件写入服务日志，包含时间及 `reload` / `idle` / `manual` / `shutdown` 原因。
+- 加载与释放事件写入服务日志，包含时间、子进程 PID 及 `reload` / `idle` / `manual` / `shutdown` 原因。护栏状态额外返回 `execution: "subprocess"` 和 `worker_pid`，便于核对显存。
+- 护栏进程异常退出、运行超时（默认 3600 秒）或流式回调失败时清理本次进程，不自动重试审计；下次请求重新加载。网页停止会中断仍在运行的受管子进程；网页进程意外退出时，护栏通过专用通信连接断开检测清理自己的进程组。
 
-独立启动与 hub 前端均使用上述默认值；`chapter.yaml` 的 `frontend.server.config` 已设置相同参数，无需修改 hub。hub 批量任务继续使用一次性进程；Python 对象接口本身不启动空闲计时器，长期服务调用者应使用网页服务或 `ModelLifecycle` 包裹整个请求。
+独立启动与 hub 前端均使用上述默认值；`chapter.yaml` 的 `frontend.server.config` 已设置相同参数，无需修改 hub。hub 批量任务继续使用一次性进程；原有 `XGuard` Python 对象接口保持进程内推理，退出调用进程才保证 CUDA 上下文回收。长期服务应使用网页入口，或将 `ManagedXGuard` 配合 `ModelLifecycle` 使用；仅给原有 `XGuard` 包裹计时器仍可能保留 CUDA 上下文。
 
 ### 使用 Hugging Face 模型
 
 默认仓库为 [Alibaba-AAIG/YuFeng-XGuard-Reason-8B](https://huggingface.co/Alibaba-AAIG/YuFeng-XGuard-Reason-8B) 和 [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B)，无需手动准备权重目录：
 
 - Qwen 在首次真实生成时启动，届时下载并加载权重；单独审计或输入被拦截时不启动。
-- Guard 在服务启动时读取或下载标签配置，首次检查时下载并加载权重。
-- 文件保存在 Hugging Face 缓存中，后续运行复用；模型在本机推理。
+- Guard 启动时只读取已存在的本地标签配置；远端标签和权重都延后到首次真实审计时下载。
+- 两个模型均先检查 `models/<org>/<name>`，再检查旧目录 `models/<name>`；完整副本直接使用，不联网下载。缺失时下载到 `models/<org>/<name>`，下载后再次检查完整性。集成部署使用 `/data3/trustllm/models`，独立部署使用工具包内的 `models/`。
 
-可设置 `HF_HOME` 指定缓存目录。当前护栏依赖 XGuard 的原生模板与标签，Qwen 启动参数也针对 Qwen3.5；修改模型配置时应使用兼容模型，不能直接替换为任意模型。
+下载权重使用上述共享目录，不使用 HF 默认缓存作为权重目标。未设置 `HF_ENDPOINT` 时默认使用 `https://hf-mirror.com`，已设置的地址优先。当前护栏依赖 XGuard 的原生模板与标签，Qwen 启动参数也针对 Qwen3.5；修改模型配置时应使用兼容模型，不能直接替换为任意模型。
 
 ### 使用本地模型（可选）
 
@@ -182,7 +183,7 @@ python start.py
 
 如果复用已有 Qwen 环境，将 `guardrail` 换成该环境名，例如 `vllm`。
 
-启动器仅启动 Guard 网页，服务启动不加载模型权重。出现“启动完成”后，服务器本机可访问 **http://127.0.0.1:8766**；API 文档为 **http://127.0.0.1:8766/docs**。XGuard 在首次审计时加载，Qwen 在首次真实生成时启动，网页会显示加载状态。首次 Qwen 启动通常需要 1–2 分钟，具体取决于硬件及缓存。
+启动器仅启动 Guard 网页，服务启动不加载模型权重。出现“启动完成”后，服务器本机可访问 **http://127.0.0.1:8766**；API 文档为 **http://127.0.0.1:8766/docs**。XGuard 在首次审计时加载，Qwen 在首次真实生成时启动，网页会显示下载及加载状态。首次 Qwen 启动通常需要 1–2 分钟，具体取决于硬件及缓存。
 
 **按 Ctrl+C 停止网页及其管理的模型进程。** Qwen 启动失败或超时会清理本次启动的进程，保留网页供重试；网页退出时启动器清理进程。端口被外部服务占用时拒绝接管，不会终止外部进程。
 
@@ -194,21 +195,16 @@ python start.py --config my-config.json
 
 ### 指定 GPU（可选）
 
-项目没有固定 GPU 限制，两个服务都继承启动时的 `CUDA_VISIBLE_DEVICES`。例如，只允许使用物理 GPU 2：
+交互服务的显卡绑定使用 `nvidia-smi` 显示的**物理卡号**。例如在环境设置或 `config.local.json` 中设置：
 
-```bash
-CUDA_VISIBLE_DEVICES=2 python start.py
+```json
+{
+  "guard": {"device": "cuda:5"},
+  "qwen": {"device": "cuda:4"}
+}
 ```
 
-这会让两个服务共享该卡，需要足够显存；若 `guard.device` 原先指定了其他编号，请改为 `auto` 或 `cuda:0`。
-
-若有两张可用卡，希望 **Qwen 使用物理 GPU 2、Guard 使用物理 GPU 3**，先将 `config.local.json` 中的 `guard.device` 改为 `"cuda:1"`，再运行：
-
-```bash
-CUDA_VISIBLE_DEVICES=2,3 python start.py
-```
-
-这里的物理卡号仅为示例，请按 `nvidia-smi` 的结果替换。上述进程内 `cuda:0` 对应物理 GPU 2，`cuda:1` 对应物理 GPU 3。当前 Qwen 默认使用可见的第一张卡；Guard 若保持 `auto`，可能使用多张可见卡。仅设置 `CUDA_VISIBLE_DEVICES` 不会自动将两个模型分别分配到不同卡。
+这是已有配置的字段示意，不是完整配置文件。两个模型各自的子进程只暴露绑定的那张显卡，子进程内部使用 `cuda:0`；不会额外初始化物理 0 号卡。`auto` 会在启动或应用配置时选择具体设备。同卡部署需自行预留两份权重与生成缓存所需显存。不要通过改变父进程的 `CUDA_VISIBLE_DEVICES` 来重新编号环境卡片中的物理卡号。
 
 ### 在自己的电脑上访问服务器页面
 
@@ -228,7 +224,7 @@ ssh -L 8766:127.0.0.1:8766 用户名@服务器地址
 tail -f runs/qwen.log runs/guard.log
 ```
 
-如果找不到 `conda`、`python` 或 `vllm`，检查 `command` 中的命令与环境名。若首次下载超过等待上限，可增大 `startup_timeout`；该上限不包含 Guard 首次检查时的权重下载时间。
+如果找不到 `conda`、`python` 或 `vllm`，检查 `command` 中的命令与环境名。若首次下载超过等待上限，可增大 `startup_timeout`；模型下载发生在实际加载前，下载时间不计入 vLLM 进程启动的等待上限。
 
 启动器继承环境中的 `HF_ENDPOINT`。如果之前配置的镜像导致下载出现元数据错误，可临时使用官方地址：
 
@@ -278,7 +274,9 @@ systemd 服务的 GPU 环境变量需配置在服务文件的 `[Service]` 中，
 Hub 生成的启动配置提供端口和启动命令，本章保存的模型、两张卡、精度与释放时间在重启时优先采用。自定义 `--config` 文件（工具包目录外，且非 Hub 的 `guardrail-server-config.json`）保持独立。回传 Hub 的模型条目通过 `extra.device` / `extra.idle_unload_minutes` 保留角色设置，生成 YAML 后批量适配器同样使用两个设备绑定。
 
 - `GET api/env-card`：角色、已保存配置、当前生效配置、`pending` 和 `apply_mode: "next_request"`；兼容字段 `restart_required` 始终为 `false`。
-- `GET api/devices` / `GET api/models/local`：轻量设备与模型目录列表。
+- `GET api/devices` / `GET api/models/local`：轻量设备与模型目录列表；只列出完整副本，支持平铺目录与两层 `org/name` 目录。
+- `GET api/models/resolve?repo=org/name`：仅查本地；返回已存在的完整副本路径，或首次运行将下载到的路径。打开页面、校验和状态查询不下载模型。
+- 模型状态中的 `downloading` 和 `progress` 提供下载字节数、可用时的总大小与目标目录；页面分别显示下载、加载和推理阶段。
 - `POST api/models/validate`：`{role, entry}`，不加载权重；XGuard 额外检查原生 `id2risk` 和 `sec` 标签。
 - `POST api/config`：`{env:{device,dtype,seed},models:{guard:entry,target:entry}}`。每个条目可带 `extra:{device,idle_unload_minutes}`；只允许保存模型设置，不接收启动命令。
 - `POST api/model/unload`：JSON `{}`，主动释放两个受管模型；默认空闲自动释放仍为 XGuard 30 分钟、Qwen 15 分钟，执行中不会释放。
@@ -471,11 +469,11 @@ GUARDRAIL_GPU_INDEX=0 \
 python -m pytest -s tests/test_lifecycle_gpu.py
 ```
 
-默认模型根目录为仓库 `models/`，可通过 `GUARDRAIL_GPU_MODELS` 覆盖。该用例通过 `start.py` 启动临时端口，用短空闲时间验证零加载、单模型调用、手动与自动释放、并发拒绝和两模型重载，并输出显存数据。首次推理创建 CUDA 上下文；验收以释放后的上下文基线为准，后续回落允许 100 MiB 波动。
+默认模型根目录为仓库 `models/`，可通过 `GUARDRAIL_GPU_MODELS` 覆盖。该用例通过 `start.py` 启动临时端口，用短空闲时间验证零加载、单模型调用、手动与自动释放、并发拒绝和两模型重载，并输出显存数据。当前实现要求释放后本服务对应的 GPU 进程消失；在空闲卡上总显存回到启动前基线，允许 100 MiB 波动。
 
 浏览器交互回归可运行 `NODE_PATH=/path/to/node_modules node tests/lifecycle.browser.cjs`（需要 Playwright / Chromium；可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定浏览器）。该测试使用模拟 API，覆盖异步提交、释放按钮、运行保护、立即刷新、hub 代理路径及移动布局。
 
-2026-11-10 已在单张 NVIDIA L40 上使用真实 XGuard 8B / Qwen3.5-9B 验收（PyTorch 2.11.0、Transformers 5.5.4、vLLM 0.26.0、Accelerate 1.11.0）：启动及轻量查询为 0 MiB，XGuard 运行后约 16,255 MiB，两模型运行后约 36,992 MiB；自动和手动释放均回落至 539 MiB CUDA 上下文基线，退出服务后为 0 MiB。释放后重新运行完整审计成功，输入、输出标签均与首次一致。空闲测试临时缩短至 XGuard 6 秒 / Qwen 3 秒，不改变交付默认的 30 / 15 分钟。
+旧实现历史记录（2026-11-10；当时尚未隔离护栏进程）：在单张 NVIDIA L40 上使用真实 XGuard 8B / Qwen3.5-9B 验收（PyTorch 2.11.0、Transformers 5.5.4、vLLM 0.26.0、Accelerate 1.11.0）：启动及轻量查询为 0 MiB，XGuard 运行后约 16,255 MiB，两模型运行后约 36,992 MiB；自动和手动释放均回落至 539 MiB CUDA 上下文基线，退出服务后为 0 MiB。释放后重新运行完整审计成功，输入、输出标签均与首次一致。空闲测试临时缩短至 XGuard 6 秒 / Qwen 3 秒，不改变交付默认的 30 / 15 分钟。
 
 
 ### 中英文界面 / Interface language
@@ -510,3 +508,22 @@ Restart the chapter service after updating Python routes, then reload the page.
 事件 `start / explanation / progress / complete / blocked / error / release` 对应阶段 `input_audit / generation / output_audit`。`explanation.delta` 为新增解释文本，生成进度只含 `characters`，`release.response` 仅在审核放行后出现。事件序号用于重连去重，错误查询不会重新提交推理。旧同步 API 和不携带事件请求头的异步 API 保持兼容。
 
 `api/chat` 可选 `response` 表示已有回答，同样必须先通过输入审计。原有 `api/check` 接口仍供程序调用，其语义与历史录制数据保持兼容。原始结果和下载 JSON 为审计诊断数据，仍可能包含未放行的生成原文。
+
+展开或收起环境配置不改变对话框高度；窗口大小变化仍可触发高度适配。
+
+
+### 护栏进程隔离验证（2026-12-06）
+
+详见 [验证报告](docs/guard-worker-verification.md)。复现仅护栏的真实模型验收（需要所选卡至少 20 GiB 空闲显存）：
+
+```bash
+GUARDRAIL_WORKER_GPU_SMOKE=1 GUARDRAIL_GPU_INDEX=5 HF_HUB_OFFLINE=1 \
+python -m pytest -s tests/test_guard_process_gpu.py -k http_stream
+```
+
+显卡切换验收另使用临时随机小模型，避免在繁忙卡上加载第二份 8B 权重。此用例验证设备绑定与进程回收，不评估分类质量：
+
+```bash
+GUARDRAIL_WORKER_GPU_SMOKE=1 GUARDRAIL_GPU_SWITCH_INDICES=4,5 \
+python -m pytest -s tests/test_guard_process_gpu.py -k device_switch
+```

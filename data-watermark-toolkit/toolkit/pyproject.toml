@@ -43,4 +43,11 @@ packages = [
   "datamark.methods",
   "datamark.models",
   "datamark.real",
+  "datamark._semantic_data",
 ]
+
+[tool.setuptools.package-dir]
+"datamark._semantic_data" = "data/fictitious_knowledge"
+
+[tool.setuptools.package-data]
+"datamark._semantic_data" = ["source.json", "articles.jsonl"]

@@ -33,6 +33,9 @@ class CADConfig:
             raise ValueError("filter_top_p must be in (0, 1]")
 
 
+_TRACE_TOP_TOKENS = 5  # merged-distribution candidates kept per decoding step
+
+
 def combine_context_logits(
     context_logits: np.ndarray, no_context_logits: np.ndarray, alpha: float
 ) -> np.ndarray:
@@ -107,6 +110,18 @@ class CADMethod:
             )
             context_top = int(np.argmax(context_for_sample))
             no_context_top = int(np.argmax(no_context_for_sample))
+            # Per-step probabilities of the two views and of the merged
+            # distribution (viz only; the sampling itself is unchanged).
+            context_probabilities = softmax(context_for_sample)
+            no_context_probabilities = softmax(no_context_for_sample)
+            combined_probabilities = softmax(combined)
+            # Strongest tokens of the merged distribution; argpartition keeps this O(V) per step.
+            top_size = min(_TRACE_TOP_TOKENS, combined_probabilities.shape[-1])
+            top_ids = (
+                np.argpartition(combined_probabilities, -top_size)[-top_size:]
+                if 0 < top_size < combined_probabilities.shape[-1]
+                else np.arange(combined_probabilities.shape[-1])
+            )
             trace_steps.append(
                 {
                     "step": step,
@@ -117,8 +132,32 @@ class CADMethod:
                     "no_context_top": no_context_top,
                     "context_top_text": engine.decode([context_top]),
                     "no_context_top_text": engine.decode([no_context_top]),
+                    "context_top_probability": float(context_probabilities[context_top]),
+                    "no_context_top_probability": float(
+                        no_context_probabilities[no_context_top]
+                    ),
                     "chosen_token": token,
                     "chosen_text": engine.decode([int(token)]),
+                    "chosen_probability": float(combined_probabilities[int(token)]),
+                    # Raw logits of both views for the strongest tokens of the
+                    # merged distribution (viz only; the sampling is unchanged).
+                    "candidates": [
+                        {
+                            "token": int(index),
+                            "text": engine.decode([int(index)]),
+                            "context_logit": float(context_logits[int(index)]),
+                            "no_context_logit": float(no_context_logits[int(index)]),
+                            "context_probability": float(context_probabilities[int(index)]),
+                            "no_context_probability": float(
+                                no_context_probabilities[int(index)]
+                            ),
+                            "combined_probability": float(combined_probabilities[int(index)]),
+                        }
+                        for index in sorted(
+                            {*(int(value) for value in top_ids), context_top, no_context_top, int(token)},
+                            key=lambda value: -combined_probabilities[value],
+                        )
+                    ],
                 }
             )
             if engine.eos_token_id is not None and token == engine.eos_token_id:
@@ -145,6 +184,9 @@ class CADMethod:
                 "finish_reason": finish_reason,
                 "alpha": config.alpha,
                 "context_template": config.context_template,
+                "context_prompt": context_prompt,
+                "no_context_prompt": no_context_prompt,
+                "filter_top_p": config.filter_top_p,
                 "context_view_tokens": len(engine.encode(context_prompt)),
                 "no_context_view_tokens": len(engine.encode(no_context_prompt)),
             },

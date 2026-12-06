@@ -81,10 +81,51 @@ def test_empty_files_are_not_reused(tmp_path, downloads, filename):
     assert len(downloads) == 1
 
 
-def test_flat_directory_is_not_searched(tmp_path, downloads):
-    checkpoint(tmp_path / 'models/model')
-    assert resolve(tmp_path) == str(tmp_path / 'models/org/model')
-    assert len(downloads) == 1
+@pytest.mark.parametrize('canonical', ['absent', 'incomplete', 'complete'])
+def test_complete_flat_snapshot_is_reused_unless_canonical_is_complete(tmp_path, downloads, capsys, canonical):
+    flat = tmp_path / 'models/model'
+    target = tmp_path / 'models/org/model'
+    checkpoint(flat, sharded=True)
+    if canonical != 'absent':
+        checkpoint(target, sharded=True)
+        if canonical == 'incomplete':
+            (target / 'part-2').unlink()
+    expected = target if canonical == 'complete' else flat
+    assert resolve(tmp_path) == str(expected)
+    assert not downloads
+    assert f'Using local model org/model (main): {expected}' in capsys.readouterr().out
+    if canonical == 'absent':
+        assert not target.exists(), 'Reuse must not create a duplicate model directory'
+
+
+@pytest.mark.parametrize('missing', ['config.json', 'tokenizer.json', 'part-2'])
+def test_incomplete_flat_snapshot_downloads_to_canonical_directory(tmp_path, downloads, missing):
+    flat = tmp_path / 'models/model'
+    target = tmp_path / 'models/org/model'
+    checkpoint(flat, sharded=True)
+    (flat / missing).unlink()
+    assert resolve(tmp_path) == str(target)
+    assert len(downloads) == 1 and downloads[0]['local_dir'] == str(target)
+    assert not (flat / missing).exists(), 'Never download into the legacy directory'
+
+
+def test_complete_flat_snapshot_is_reusable_offline(tmp_path, monkeypatch):
+    flat = tmp_path / 'models/model'
+    checkpoint(flat)
+    monkeypatch.setenv('HF_HUB_OFFLINE', '1')
+    def no_network(**kwargs):
+        pytest.fail('A complete legacy snapshot must not trigger a download')
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', SimpleNamespace(snapshot_download=no_network))
+    assert resolve(tmp_path) == str(flat)
+
+
+def test_non_main_revision_does_not_reuse_flat_main(tmp_path, downloads):
+    flat = tmp_path / 'models/model'
+    checkpoint(flat)
+    revised = Path(resolve(tmp_path, 'v2'))
+    assert revised.parent == tmp_path / 'models/org/model'
+    assert revised.name.startswith('revision-v2-')
+    assert len(downloads) == 1 and downloads[0]['revision'] == 'v2'
 
 
 def test_revision_does_not_reuse_main_and_download_is_reused(tmp_path, downloads):
@@ -95,3 +136,14 @@ def test_revision_does_not_reuse_main_and_download_is_reused(tmp_path, downloads
     assert len(downloads) == 1 and downloads[0]['revision'] == 'refs/pr/2'
     assert resolve(tmp_path, 'refs/pr/2') == revised
     assert len(downloads) == 1
+
+
+@pytest.mark.parametrize('custom', [True, False])
+def test_custom_destination_and_explicit_revision_keep_download_target(tmp_path, downloads, custom):
+    checkpoint(tmp_path / 'models/model')
+    destination = tmp_path / 'models/custom/location' if custom else tmp_path / 'models/org/model'
+    revision = 'main' if custom else 'v2'
+    actual = resolve_model_path('org/model', revision, source='huggingface', local_dir=destination)
+    assert actual == str(destination)
+    assert len(downloads) == 1
+    assert downloads[0] == {'repo_id':'org/model', 'revision':revision, 'local_dir':str(destination)}

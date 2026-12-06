@@ -47,7 +47,13 @@ def use_default_hf_endpoint() -> None:
 
 def default_models_root(root: Path | None = None) -> Path:
     """``models/`` of the integrated repository; the package's own ``models/`` when deployed standalone."""
-    root = Path(root) if root is not None else ROOT
+    if root is None:
+        if override := os.environ.get("DATAMARK_MODELS_DIR"):
+            return Path(override).expanduser().resolve()
+        if not (Path(__file__).resolve().parents[1] / "pyproject.toml").is_file():
+            return Path.home() / "models"
+        root = ROOT
+    root = Path(root)
     return (root.parent if (root.parent / "hub").is_dir() else root) / "models"
 
 

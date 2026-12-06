@@ -2,6 +2,10 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。各章工具包版本互相独立：发布新版本时同步仓库根 `versions.json` 的 `alignment` 键并打 tag `alignment-vX.Y.Z`。
 
+## [Unreleased]
+
+- HF 模型加载优先复用标准目录，默认版本可回退到完整的旧目录 `models/<name>`，避免重复下载；残缺副本仍下载到标准目录，非默认 revision 与自定义下载位置保持隔离。
+
 ## [1.0.2] - 2026-11-23
 
 ### Added

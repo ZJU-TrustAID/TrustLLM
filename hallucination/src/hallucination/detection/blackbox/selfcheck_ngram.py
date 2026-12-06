@@ -48,6 +48,8 @@ class SelfCheckNgramScorer(BaseSentenceScorer):
         for sentence in sentences:
             ngrams = self._ngrams(self._tokens(sentence))
             token_logprobs: list[float] = []
+            # per-n-gram lookup behind the sentence score, for a process view
+            token_details: list[dict[str, object]] = []
             unseen = 0
             for ngram in ngrams:
                 count = counts.get(ngram, 0)
@@ -57,6 +59,14 @@ class SelfCheckNgramScorer(BaseSentenceScorer):
                 if probability <= 0.0:
                     probability = self.unseen_floor
                 token_logprobs.append(-math.log(probability))
+                token_details.append(
+                    {
+                        "ngram": " ".join(ngram),
+                        "count": count,
+                        "probability": probability,
+                        "neg_logprob": token_logprobs[-1],
+                    }
+                )
             all_token_logprobs.append(token_logprobs)
             per_sentence.append(
                 {
@@ -64,6 +74,7 @@ class SelfCheckNgramScorer(BaseSentenceScorer):
                     "max_neg_logprob": max(token_logprobs, default=0.0),
                     "num_ngrams": len(ngrams),
                     "unseen_ngrams": unseen,
+                    "token_details": token_details,
                 }
             )
 
@@ -98,6 +109,12 @@ class SelfCheckNgramScorer(BaseSentenceScorer):
                         "max_neg_logprob": float(values["max_neg_logprob"]),
                         "num_ngrams": int(values["num_ngrams"]),
                         "unseen_ngrams": int(values["unseen_ngrams"]),
+                        "token_details": values["token_details"],
+                        "corpus": {
+                            "passages": 1 + len(example.samples),
+                            "total_ngrams": total_ngrams,
+                            "vocabulary_size": vocabulary_size,
+                        },
                         "doc_level": {
                             "avg_neg_logprob": doc_avg,
                             "avg_max_neg_logprob": doc_avg_max,

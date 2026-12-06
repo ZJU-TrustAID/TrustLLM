@@ -4,17 +4,25 @@ import time
 import uuid
 import random
 import tempfile
-import numpy as np
 from pathlib import Path
 from threading import Lock
 from types import SimpleNamespace
 
+from dotenv import load_dotenv
+from src.model_paths import has_safetensors, use_default_hf_endpoint
+
+# Load any configured mirror first; Transformers reads HF_ENDPOINT at import time.
+load_dotenv()
+use_default_hf_endpoint()
+
+import numpy as np
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextStreamer
 
 from src.attack.llmp.llmp import LLMParaphraseAttack, LLMParaphraseConfig
 from src.watermark import load_watermark
 from .settings import Settings
+from src.util.env import resolve_model_path
 
 
 class CallbackTextStreamer(TextStreamer):
@@ -65,13 +73,14 @@ class ToolkitEngine:
             torch_dtype = getattr(torch, dtype) if device.startswith('cuda') else torch.float32
         else:
             raise RuntimeError(f"Unsupported dtype: {self.settings.dtype!r} (use auto/float16/bfloat16/float32).")
-        options = {'local_files_only': self.settings.local_files_only, 'trust_remote_code': False,
-                   'revision': self.settings.model_revision}
-        tokenizer = AutoTokenizer.from_pretrained(self.settings.model_id, **options)
-        # Only safetensors weights are accepted, including on the pinned Torch runtime.
+        model_path = getattr(self, 'resolved_model_id', None) or resolve_model_path(
+            self.settings.model_id, revision=self.settings.model_revision,
+        )
+        options = {'local_files_only': self.settings.local_files_only, 'trust_remote_code': False}
+        tokenizer = AutoTokenizer.from_pretrained(model_path, **options)
         model = AutoModelForCausalLM.from_pretrained(
-            self.settings.model_id,
-            use_safetensors=True,
+            model_path,
+            use_safetensors=has_safetensors(Path(model_path)),
             torch_dtype=torch_dtype,
             **options,
         ).to(device).eval()
@@ -194,6 +203,113 @@ class ToolkitEngine:
             **({'attack_method': 'LLMP'} if attacked else {}),
         }
 
+    def _scrub_text(self, *, text: str, prompt: str, formatted: str, watermark: str,
+                    watermark_runtime, max_new_tokens: int, attack: str,
+                    attack_temperature: float = 0.7, attack_top_p: float = 0.9,
+                    attack_max_new_tokens: int | None = None,
+                    self_information_threshold: float = 30, k_top_tokens: int = 10,
+                    alpha_smoothness: float = 1, confidence_norm_samples: int = 32,
+                    on_event=None):
+        if attack not in ('LLMP', 'SIRA', 'SA'):
+            raise ValueError(f'Unsupported interactive attack: {attack}')
+        if attack == 'SA' and watermark not in ('KGW', 'Unigram'):
+            raise ValueError('SA 当前交互实现支持 KGW / Unigram，请更换水印或擦除方法。')
+        emit = on_event or (lambda event: None)
+        rewrite_tokens = attack_max_new_tokens if attack_max_new_tokens is not None else max_new_tokens
+        emit({'type': 'status', 'phase': 'erasing', 'method': attack})
+        if attack == 'LLMP':
+            config_path = Path(__file__).resolve().parent / 'static' / 'LLMP.json'
+            attack_config = LLMParaphraseConfig(
+                str(config_path),
+                generation_config={
+                    'max_new_tokens': rewrite_tokens,
+                    'min_new_tokens': min(16, rewrite_tokens),
+                    'do_sample': True, 'temperature': attack_temperature,
+                    'top_p': attack_top_p,
+                },
+            )
+            rewrite_prompt = attack_config.prompt_template.format(text=text, prompt=prompt)
+            self._check_context(self._format_prompt(rewrite_prompt), rewrite_tokens)
+            rewriter = LLMParaphraseAttack(config=attack_config, base_model=self.model, tokenizer=self.tokenizer)
+            rewritten = rewriter.edit(text, prompt=prompt)
+        elif attack == 'SIRA':
+            from src.attack.sira.sira import SIRAConfig, SIRAAttack
+            if not getattr(self.tokenizer, 'chat_template', None):
+                raise ValueError('SIRA 需要支持聊天模板的指令模型。')
+            config = SIRAConfig(
+                str(Path(__file__).parent / 'static' / 'SIRA.json'),
+                self_information_threshold=self_information_threshold,
+                generation_config={'max_new_tokens': rewrite_tokens, 'do_sample': False},
+            )
+            rewriter = SIRAAttack(config, self.device, watermark_runtime, self.model, self.tokenizer)
+            rewriter.prepare()
+            rewritten = rewriter.edit(text, prompt=prompt)
+        else:
+            from src.attack.smoothing.smoothing import SmoothingConfig, SmoothingAttack
+            config = SmoothingConfig(
+                str(Path(__file__).parent / 'static' / 'SA.json'),
+                watermark_name=watermark, watermark_type='distortionary',
+                gamma_wm=watermark_runtime.config.config_dict.get('gamma', 0.5),
+                delta_wm=watermark_runtime.config.config_dict.get('delta', 2.0),
+                k_top_tokens=k_top_tokens, alpha_smoothness=alpha_smoothness,
+                confidence_norm_samples_N=confidence_norm_samples,
+                max_new_tokens=max_new_tokens, device=self.device,
+            )
+            oracle = SimpleNamespace(config=SimpleNamespace(
+                vocab_size=self.model.config.vocab_size, generation_model=self.model),
+                logits_processor=watermark_runtime.logits_processor)
+            eraser = SmoothingAttack(config, watermark_model=oracle,
+                                     watermark_tokenizer=self.tokenizer, ref_model=self.model)
+            with tempfile.TemporaryDirectory(prefix='marksec-sa-') as cache:
+                eraser.output_dir = cache
+                eraser.prepare()
+                rewritten = eraser.edit(text, prompt=formatted)
+        if not rewritten.strip():
+            raise RuntimeError(f'{attack} returned an empty completion.')
+        emit({'type': 'status', 'phase': 'detecting'})
+        variant = self._variant(rewritten, watermark_runtime, attacked=True, prompt_for_detection=formatted)
+        variant.update(attack_method=attack)
+        if attack == 'SIRA':
+            variant.update(description='SIRA 自信息分析与两阶段改写（共享生成模型）。')
+        elif attack == 'SA':
+            variant.update(description='SA 概率平滑再采样（共享参考模型）。')
+        return variant
+
+    def attack(self, *, text: str, prompt: str, watermark: str, max_new_tokens: int,
+               seed: int, attack: str, gamma: float = 0.5, delta: float = 2.0,
+               z_threshold: float | None = None, ngram_len: int = 5,
+               context_length: int = 5, p_threshold: float = 0.0005,
+               attack_temperature: float = 0.7, attack_top_p: float = 0.9,
+               attack_max_new_tokens: int | None = None,
+               self_information_threshold: float = 30, k_top_tokens: int = 10,
+               alpha_smoothness: float = 1, confidence_norm_samples: int = 32):
+        if not text.strip():
+            raise ValueError('A generated dialogue is required before scrubbing.')
+        if attack not in ('LLMP', 'SIRA', 'SA'):
+            raise ValueError(f'Unsupported interactive attack: {attack}')
+        if attack == 'SA' and watermark not in ('KGW', 'Unigram'):
+            raise ValueError('SA 当前交互实现支持 KGW / Unigram，请更换水印或擦除方法。')
+        self._load()
+        formatted = self._format_prompt(prompt)
+        self._check_context(formatted + text, 0)
+        wm = self._watermark(watermark, max_new_tokens, gamma=gamma, delta=delta,
+                             z_threshold=z_threshold, ngram_len=ngram_len,
+                             context_length=context_length, p_threshold=p_threshold)
+        devices = [torch.device(self.device).index or 0] if self.device.startswith('cuda') else []
+        with torch.random.fork_rng(devices=devices):
+            torch.manual_seed(seed)
+            random.seed(seed)
+            np.random.seed(seed)
+            return self._scrub_text(
+                text=text, prompt=prompt, formatted=formatted, watermark=watermark,
+                watermark_runtime=wm, max_new_tokens=max_new_tokens, attack=attack,
+                attack_temperature=attack_temperature, attack_top_p=attack_top_p,
+                attack_max_new_tokens=attack_max_new_tokens,
+                self_information_threshold=self_information_threshold,
+                k_top_tokens=k_top_tokens, alpha_smoothness=alpha_smoothness,
+                confidence_norm_samples=confidence_norm_samples,
+            )
+
     def run(self, *, prompt: str, watermark: str, max_new_tokens: int, seed: int,
             attack: str = 'LLMP', gamma: float = 0.5, delta: float = 2.0,
             z_threshold: float | None = None, ngram_len: int = 5,
@@ -234,75 +350,16 @@ class ToolkitEngine:
             emit({'type': 'status', 'phase': 'detecting'})
             variants = [self._variant(generated, wm, attacked=False,
                                       prompt_for_detection=formatted)]
-            if attack == 'LLMP':
-                emit({'type': 'status', 'phase': 'erasing', 'method': attack})
-                config_path = Path(__file__).resolve().parent / 'static' / 'LLMP.json'
-                attack_config = LLMParaphraseConfig(
-                    str(config_path),
-                    generation_config={
-                        'max_new_tokens': rewrite_tokens,
-                        'min_new_tokens': min(16, rewrite_tokens),
-                        'do_sample': True, 'temperature': attack_temperature,
-                        'top_p': attack_top_p,
-                    },
-                )
-                rewrite_prompt = attack_config.prompt_template.format(text=generated, prompt=prompt)
-                self._check_context(self._format_prompt(rewrite_prompt), rewrite_tokens)
-                rewriter = LLMParaphraseAttack(
-                    config=attack_config, base_model=self.model, tokenizer=self.tokenizer,
-                )
-                rewritten = rewriter.edit(generated, prompt=prompt)
-                emit({'type': 'status', 'phase': 'detecting'})
-                variants.append(self._variant(rewritten, wm, attacked=True,
-                                              prompt_for_detection=formatted))
-            elif attack == 'SIRA':
-                emit({'type': 'status', 'phase': 'erasing', 'method': attack})
-                from src.attack.sira.sira import SIRAConfig, SIRAAttack
-                if not getattr(self.tokenizer, 'chat_template', None):
-                    raise ValueError('SIRA 需要支持聊天模板的指令模型。')
-                config = SIRAConfig(
-                    str(Path(__file__).parent / 'static' / 'SIRA.json'),
+            if attack != 'none':
+                variants.append(self._scrub_text(
+                    text=generated, prompt=prompt, formatted=formatted, watermark=watermark,
+                    watermark_runtime=wm, max_new_tokens=max_new_tokens, attack=attack,
+                    attack_temperature=attack_temperature, attack_top_p=attack_top_p,
+                    attack_max_new_tokens=attack_max_new_tokens,
                     self_information_threshold=self_information_threshold,
-                    generation_config={'max_new_tokens': rewrite_tokens, 'do_sample': False},
-                )
-                rewriter = SIRAAttack(config, self.device, wm, self.model, self.tokenizer)
-                rewriter.prepare()
-                rewritten = rewriter.edit(generated, prompt=prompt)
-                if not rewritten.strip():
-                    raise RuntimeError('SIRA returned an empty completion.')
-                emit({'type': 'status', 'phase': 'detecting'})
-                variant = self._variant(rewritten, wm, attacked=True, prompt_for_detection=formatted)
-                variant.update(attack_method='SIRA', description='SIRA 自信息分析与两阶段改写（共享生成模型）。')
-                variants.append(variant)
-            elif attack == 'SA':
-                emit({'type': 'status', 'phase': 'erasing', 'method': attack})
-                from src.attack.smoothing.smoothing import SmoothingConfig, SmoothingAttack
-                config = SmoothingConfig(
-                    str(Path(__file__).parent / 'static' / 'SA.json'),
-                    watermark_name=watermark, watermark_type='distortionary',
-                    gamma_wm=gamma, delta_wm=delta, k_top_tokens=k_top_tokens,
-                    alpha_smoothness=alpha_smoothness,
-                    confidence_norm_samples_N=confidence_norm_samples,
-                    max_new_tokens=max_new_tokens, device=self.device,
-                )
-                # SA's benchmark interface expects model/vocabulary on wm.config;
-                # the lightweight detector keeps those on its runtime instead.
-                oracle = SimpleNamespace(config=SimpleNamespace(
-                    vocab_size=self.model.config.vocab_size, generation_model=self.model),
-                    logits_processor=wm.logits_processor)
-                eraser = SmoothingAttack(config, watermark_model=oracle,
-                                         watermark_tokenizer=self.tokenizer, ref_model=self.model)
-                # Calibration belongs to this exact model/config/seed and dies with the worker.
-                with tempfile.TemporaryDirectory(prefix='marksec-sa-') as cache:
-                    eraser.output_dir = cache
-                    eraser.prepare()
-                    rewritten = eraser.edit(generated, prompt=formatted)
-                if not rewritten.strip():
-                    raise RuntimeError('SA returned an empty completion.')
-                emit({'type': 'status', 'phase': 'detecting'})
-                variant = self._variant(rewritten, wm, attacked=True, prompt_for_detection=formatted)
-                variant.update(attack_method='SA', description='SA 概率平滑再采样（共享参考模型）。')
-                variants.append(variant)
+                    k_top_tokens=k_top_tokens, alpha_smoothness=alpha_smoothness,
+                    confidence_norm_samples=confidence_norm_samples, on_event=emit,
+                ))
         return {
             'id': str(uuid.uuid4()), 'mode': 'live',
             'title': f'{watermark} watermark' + (f' vs {attack}' if attack != 'none' else ''),

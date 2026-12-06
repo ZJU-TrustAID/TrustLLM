@@ -28,8 +28,6 @@ TOOLKIT = ROOT.parent
 REPO_ROOT = next((parent for parent in Path(__file__).resolve().parents if (parent / "versions.json").is_file()), TOOLKIT.parent)
 UPDATE_SCRIPT = REPO_ROOT / "scripts" / "one_click_update.py"
 sys.path.insert(0, str(TOOLKIT / "src"))
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 METHODS = {"none", "template", "role_play", "task_disguise", "rule_rewrite", "context",
@@ -63,9 +61,7 @@ ENV_CARD_ROLES = [
 ]
 
 # Local model candidates (corresponds to the integrated repo models/; --models-dir overrides it).
-MODELS_DIR = TOOLKIT.parent / "models"
-
-from textbook_toolkit.model_paths import is_complete, local_snapshot, local_model_directory, snapshot_status
+from textbook_toolkit.model_paths import is_complete, read_roots, repo_parts, snapshot_status
 
 
 def _loopback_origin_ok(origin):
@@ -107,17 +103,18 @@ def _schedule_restart():
 def local_models(directories=None):
     """List complete model snapshots under the candidates directories (flat and org/name layouts)."""
     found = {}
-    for directory in directories or [MODELS_DIR]:
-        base = Path(directory).expanduser()
+    for directory in directories or read_roots():
+        base = Path(directory).expanduser().resolve()
         try:
-            entries = [item for item in base.iterdir() if item.is_dir()]
+            entries = [item for item in base.iterdir() if not item.name.startswith(".") and item.is_dir()]
         except OSError:
             continue
         for item in sorted(entries):
             if is_complete(item):
                 found.setdefault(str(item), {"name": item.name, "path": str(item)})
+                continue
             try:
-                children = [child for child in item.iterdir() if child.is_dir()]
+                children = [child for child in item.iterdir() if not child.name.startswith(".") and child.is_dir()]
             except OSError:
                 continue
             for child in sorted(children):
@@ -142,12 +139,11 @@ def validate_entry(entry):
         ]
     elif source == "hf":
         repo = str(entry.get("repo") or "").strip()
-        checks = [{"name": "Repo ID format (org/model)", "ok": bool(repo) and "/" in repo and " " not in repo, "detail": repo}]
-        if repo and "/" in repo and " " not in repo:
-            local = local_snapshot(repo)
-            checks.append({"name": "Local snapshot", "ok": True,
-                           "detail": f"Downloaded to {local}" if local
-                           else f"Not downloaded; first run downloads to {local_model_directory(repo)}"})
+        checks = [{"name": "Repo ID format (org/model)", "ok": repo_parts(repo) is not None, "detail": repo}]
+        if checks[0]["ok"]:
+            status = snapshot_status(repo)
+            checks.append({"id": "local_snapshot", "name": "Local snapshot", "ok": True,
+                           "detail": status.get("path") or status["target"], "local": status["local"]})
     else:
         return {"ok": False, "checks": [{"name": "Source type", "ok": False, "detail": f"The live backend does not support {source}"}]}
     return {"ok": all(check["ok"] for check in checks), "checks": checks}
@@ -276,7 +272,7 @@ class Runtime:
                  location="local", max_new_tokens=256, eval_batch_size=4, threads=1,
                  client_timeout_seconds=30, seed=0):
         candidate = Path(model_path).expanduser()
-        self.model_path = str(candidate.resolve()) if candidate.is_dir() else str(candidate)
+        self.model_path = str(candidate.resolve()) if not repo_parts(str(model_path)) and candidate.is_dir() else str(candidate)
         self.device, self.dtype = device, dtype
         self.model_name = model_name or Path(model_path).name
         self.location = location
@@ -307,7 +303,7 @@ class Runtime:
                     "status": "running" if self.busy else "idle",
                     "languages": ["zh", "en"],
                     "default_lang": os.environ.get("TRUSTLLM_LANG", "en"),
-                    "busy": self.busy, "model": self.model_name, "location": self.location,
+                    "busy": self.busy, "model": self.model_name, "model_ref": self.model_path, "location": self.location,
                     "device": self.device, "dtype": self.dtype,
                     "last_used_at": self.last_used_at,
                     "worker_pid": process.pid if process else None,
@@ -367,11 +363,11 @@ class Runtime:
         return 200, self.health()
 
     def reconfigure(self, config):
-        """Environment-card auto-sync (ENV_CARD.md R5): update the pending config for the next experiment."""
+        """Environment-card auto-sync: update the pending config for the next experiment."""
         idle = config.get("idle_unload_minutes")
-        if idle is not None:
-            if isinstance(idle, bool) or not isinstance(idle, (int, float)) or not 0 <= idle <= 525600:
-                return 400, {"error": "idle_unload_minutes must be a number between 0 and 525600."}
+        if idle is not None and (isinstance(idle, bool) or not isinstance(idle, (int, float))
+                                 or not 0 <= idle <= 525600):
+            return 400, {"error": "idle_unload_minutes must be a number between 0 and 525600."}
         with self.lock:
             if self.closed:
                 return 503, {"error": "The service is shutting down; try again later."}
@@ -381,7 +377,7 @@ class Runtime:
             model = config.get("model")
             if model:
                 candidate = Path(model).expanduser()
-                if candidate.is_dir():
+                if not repo_parts(model) and candidate.is_dir():
                     self.model_path = str(candidate.resolve())
                     self.model_name = candidate.name
                 else:
@@ -402,7 +398,6 @@ class Runtime:
                     self._stop_warm("config")
                 elif self.warm is not None:
                     self._arm_idle()
-        # health() acquires the same lock; call it outside the lock to avoid a non-reentrant deadlock.
         return 200, self.health()
 
     def _log(self, job_id, stage, message):
@@ -861,10 +856,6 @@ def main():
     if not 1 <= args.client_timeout_seconds <= 3600:
         parser.error("Client timeout must be between 1 and 3600 seconds")
     args.model = args.model.expanduser()
-    if not args.model.expanduser().is_dir():
-        # Hugging Face repo IDs may download at runtime; local directories keep the module-level offline default.
-        for var in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
-            os.environ.pop(var, None)
     if args.upstream:
         upstream = urlsplit(args.upstream)
         if (upstream.scheme != "http" or upstream.hostname not in ("127.0.0.1", "localhost")
@@ -878,7 +869,7 @@ def main():
     server.demo_only = args.demo_only
     model_dirs = [path.expanduser() for path in (args.models_dir or [])]
     if not model_dirs:
-        model_dirs = [MODELS_DIR, TOOLKIT / "models"]
+        model_dirs = list(read_roots())
     server.models_dirs = list(dict.fromkeys(model_dirs))
     server.model_name = args.model_name or "Not loaded (offline replay)"
     server.location = args.location

@@ -6,8 +6,14 @@ This is the English edition of `CHANGELOG.md`; the Chinese file stays the source
 
 ## [Unreleased]
 
+### Fixed
+
+- Live white-box token detection now scores the selected answer using its saved generation evidence instead of generating another answer for the prompt. Evidence is cached server-side and checked against the answer and model. EigenScore / Effective Rank results are labeled prompt-level, and the sample cache checks model, precision, seed, layer, and sampling parameters.
+- Corrected preset Effective Rank to follow the paper: higher effective rank means greater uncertainty and risk. The general scorer, teaching samples, formulas, bilingual method descriptions, and replay data now agree with live mode.
+
 ### Added
 
+- The traces of the mitigation methods `dola` / `cad` carry fields used only for displaying results (sampling and scoring are unchanged). DoLa records, per step, the candidate tokens `candidates` that took part in the layer contrast (mature / premature logits, each distribution's probability, the contrast probability, and whether APC removed it), the `pruned_tokens` with the highest mature probability among those APC removed (at most 3), and at the first step a `layer_table` (the mature layer and every candidate premature layer's logits for the same candidate tokens); CAD records, per step, the strongest candidate tokens `candidates` of the merged distribution (both views' logits and probabilities and the merged probability).
 - English edition of the web demo (per the repo-root `ENGLISH_VERSION.md`). One code base,
   two languages: UI strings come from dictionaries (`web_demo/static/lang/`), server-side
   text from `web_demo/messages/`, and teaching content from per-language content packs
@@ -63,9 +69,41 @@ This is the English edition of `CHANGELOG.md`; the Chinese file stays the source
   the new `POST api/real/stop_run`, which kills the running worker and cancels queued requests
   (background jobs end as `cancelled`). Logs of non-streaming jobs travel in the `log` field of
   the `api/real/job` poll. The run log panel carries no screen number and does not count (the results panel stays 06).
+- The consistency-detection scorers report the real intermediates a process view needs in
+  `ScoreResult.raw` (algorithms and numbers unchanged): `ExactMatchConsistencyScorer` returns the
+  `prepared_response` / `prepared_samples` it actually compared after normalization;
+  `ResponseSemanticEntropyScorer` adds the equivalence verdict `equivalent` to every
+  `pair_labels` entry; `SelfCheckNgramScorer` returns per-sentence `token_details` (n-gram,
+  occurrences, probability, negative log-probability) and the corpus size `corpus`;
+  `SelfCheckBERTScoreScorer` returns how each sample was split, `sample_sentences`.
+
+### Fixed
+
+- One note in the P(True) detection process of the preset replay data `demo.json` showed the dictionary key `viz.ptrue.table_note` instead of its text (the key did not exist when the data was generated); it now shows the text.
+- The labels of the layer JSD curve in the preset replay (DoLa step 3) started at each dot instead of being centred under it, and the last label was clipped by the view box: the SVG attribute was misspelled `textAnchor` instead of `text-anchor`, which browsers ignore. Labels are now centred under their dots, and the first and last labels are kept inside the view-box margins according to their estimated width.
+- P(True) detection in the web workbench now follows the official implementation. The live model previously only answered True/False in words, so P(True) was either 0 or 1, which contradicted the UI text about reading token probabilities. The main model now returns the token probabilities of `" A"` / `" B"` after the multiple-choice prompt (under its chat template), and, as in the official code, only the `" A"` probability is used, without A/B normalization. Preset replay uses the same estimator.
 
 ### Changed
 
+- The live-model results now use the preset replay's layout throughout, with only the data replaced by real backend results. The page is split into two cards, "07 Results" and "08 Detection / mitigation process" (the process card follows the selected result tab and is hidden while there is no result), both rendered by the same `preset.js` renderer as the preset replay. The detection conclusion card (question, verdict badge, `risk · confidence`, answer, formula, metric tiles, threshold note and the "Notes" notice), the baseline / mitigated output comparison for mitigation (token-level marks and legend), the "Method principle" box (the textbook link sits at the right end of its title row and no longer appears in the method-selection card) and the "Step 1 / Step 2 …" frames all match the preset replay; `POST api/real/detect` / `mitigate` now return `compare` / `token_marks` / `viz` / `warnings`, isomorphic to the preset `demo.json`. The live mode has no ground truth, so the hand-authored "Correct answer" line of the preset is not shown and the "hallucinated / correct token" marks of the mitigation comparison are replaced by real signals (token generation probabilities, the tokens re-picked by contrast decoding at each step); the metric tiles end with an extra "Latency" tile. Representation analysis (EigenScore / Effective Rank) keeps the live backend's multi-sample consistency direction (`risk = (erank − 1) / (min(n, d) − 1)`, the opposite of the preset replay); the two "Method principle" texts explain their own direction, and LLM-as-a-Judge gets a principle text. The token bars and marks of MTP / LNTP list only the tokens of the answer text (special tokens such as the end-of-sequence token are mentioned in the note when they enter the computation); with many samples the matrices (at most 10 rows / columns), the spectrum bars (at most 40) and the terms of the formulas in representation analysis are capped while the numbers still use every sample; the DoLa JSD curve lists at most 5 candidate premature layers (the selected one is always shown).
+- Browser audit scripts updated: `tests/web_demo/live.browser.cjs` asserts the new layout of the live result and process cards (conclusion card or output comparison, method-principle box with the textbook link, steps frame), and fills parameter fields with a verify-and-refill step: a parameter field's ghost default is written into the empty control on focus, so Playwright's `fill` produced "default + typed value" and made the FActScore / CoVe detector / ITI checks fail spuriously; `preset.browser.cjs` drops the clicks on the no-longer-existing `.hl-toggle` and asserts the method-principle box, the textbook link position and the steps frame of the process card instead.
+- The mitigation methods' "Mitigation process" is now shown as the numbered stages of the backend `run()`, the same way in preset replay and with the live model, each step with an explanation and the real intermediate values of that step. DoLa: 5 steps (baseline decoding → project every layer to logits → pick the premature layer by JSD from the mature layer → APC mask and layer log-probability subtraction, then sample → repeat per token with the decoding trace). CAD: 5 steps (build the with/without-context inputs → baseline → one forward pass per input → merge as (1+α)·ctx − α·noctx and sample → advance both inputs together). CAA: 4 steps (positive/negative answer pairs → forward each pair, take the steering-layer activation and subtract means → normalize to the steering vector → add multiplier·v at every generated position). ITI: 5 steps (labelled samples → collect per-head activations → fit and rank probes → keep the top-K heads with bias = α × projection std → inject the bias at inference and generate). CoVe: 4 steps (baseline draft → plan verification questions → answer each independently → revise), which used to be squeezed into one frame. DoLa/CAD previously showed only tables and CAA had no process view with the live model. The DoLa trace now records the top contrast candidates, the baseline pick and their probabilities per step, and the CAD trace records both prompts and the chosen probability per step (algorithms and numbers unchanged); the live CAA view reads the pair count and pooling from the steering artifact.
+- The CoVe detector's "Detection process" is shown in the same three steps in preset replay and with the live
+  model (step 1: have the model write verification questions for its own answer; step 2: answer each
+  question independently; step 3: compare with the draft), matching the real flow of
+  `CoVeScorer`. The live model's two blocks previously carried no step prefix, so the page auto-numbered them
+  "Step 1 / Step 2", and the second title omitted the comparison with the draft. Both modes now share one
+  builder, `viz.cove_detector_steps`: step 1 adds the verification questions written by the model under the
+  planning prompt (previously only the prompt was shown) and states how many were parsed line by line; the
+  step 2 note states that each question is asked in its own call without the original question or the draft;
+  the step 3 note states that the comparison target is the whole draft using bidirectional NLI with the larger contradiction
+  probability (0.5 or above counts as a conflict). Without an NLI verifier the scorer falls back to character
+  overlap; the cards no longer show a misleading "NLI contradiction 0%" and the note explains the heuristic
+  instead (the workbench always loads an NLI model, so this only happens when `CoVeScorer` is used from the
+  library or CLI without `nli`). The "Method principle" text for the CoVe detector is corrected from four steps
+  to three: the detector only judges an existing answer and never rewrites it, and producing a revised answer is
+  the four-stage CoVe mitigation chain. The replay data `demo.json` is regenerated accordingly.
+- The P(True) detection process is shown in the same three steps in preset replay and the live model: the constructed multiple-choice prompt, the next-token A/B probabilities, and P(True) / risk computed from `exp(log p(" A"))`. P(True) no longer uses samples as reference answers (`use_samples_as_brainstorm=False`), so no sampling is needed before running it and the prompt no longer carries a `Brainstormed Answers` header. When the backend exposes no token probabilities, the verbal verdict is still used and the process notes that it differs from the token-probability estimator.
 - `GET /api/health` reports `languages` and `default_lang`; validation checks carry a stable
   `id` next to the localized `name`. Routes match on the path without the query string, so
   `?lang=en` does not break them. Requests may set the language explicitly.
@@ -99,26 +137,46 @@ This is the English edition of `CHANGELOG.md`; the Chinese file stays the source
   `loaded` is true while a worker is resident (`service_mode` stays `"worker"`). The value is
   kept in the chapter's own browser key `envcard.hallucination.idle.v1` and is never sent to
   the hub as part of `common`. Tests: `tests/web_demo/test_real_worker_mode.py`.
-- The preset replay's FActScore now verifies a longer answer that splits into several atomic
-  facts (the hallucinated theme follows the textbook example — size / diet / habitat: one
-  supported, two contradicted; the faithful theme has three supported facts). Its "Detection
+- The preset replay has a new theme, `long_answer` (a biography), available to FActScore only (the flow is
+  still: get the answer first, then pick a method). The theme is the biography "Introduce Cai Lun."; its long answer splits into three atomic facts
+  (one supported, two contradicted — the dynasty is wrong and movable type was not his invention; biographies are the
+  classic FActScore use case). Its "Detection
   process" is no longer a single verification table but three steps plus a summary: break into
   atomic facts → retrieve from the knowledge source (each fact's candidates ranked by
   similarity) → NLI evidence verification (the deciding evidence with P(entail) /
   P(contradict) / P(neutral)) → aggregate the score (FActScore = supported / atomic facts,
   risk = 1 − FActScore). The answer and its atomic facts live in the content pack under
-  `scenarios.json` → `detection_factscore`; the evidence corpus and the offline NLI
-  contradiction pairs were extended accordingly. The themes in `demo.json` carry
-  `method_responses`: when the selected method verifies another answer than the record's, the
-  page first replays that answer into the chat and then runs, so the chat bubble, the result
-  card and the process blocks show the same text. The FActScore risk of the hallucinated theme
-  therefore moves from 1.0 to 0.667 (1 − 1/3), and the pinned value in
-  `tests/web_demo/test_content_packs.py` was updated. The live workbench's FActScore blocks
+  contradiction pairs were extended accordingly; preset builders now run only on the
+  scenarios a method declares, and a theme is offered in a tab only when at least one method
+  shown there is available for it. FActScore no longer runs on the hallucinated / faithful
+  themes, so the replay has 32 results instead of 33. The live workbench's FActScore blocks
   follow the same structure (split into sentences → retrieve → verify → aggregate) and state
   that the live mode splits sentences without calling a model to break out atomic facts. The
   method-principle text now describes three steps.
 - `FActScoreScorer` records the retrieved candidates of every atomic fact (title, snippet,
   similarity) in `metadata["candidates"]`, which the retrieval step displays.
+- The "Detection process" of consistency-based detection now follows the backend scorers' real
+  implementations step by step, in both the preset replay and the live workbench; it used to be
+  a few unnumbered blocks that never showed the sampling step. All six methods open the same
+  way — step 1 "Sample several answers to the same prompt" lists the main answer and the sampled
+  answers without any verdict — and then follow their own algorithm: exact match compares each
+  sample after normalization (showing the normalized strings) and converts the match rate into a
+  risk; cosine encodes whole answers and shows the raw cosine next to the normalized (cos+1)/2
+  before averaging; semantic entropy runs bidirectional NLI on every pair (both directions' class,
+  probability and equivalence verdict), clusters greedily by equivalence (members labelled as
+  main answer / sample) and computes the entropy; SelfCheck-NLI splits the main answer into
+  sentences, runs NLI against every sample and averages the contradiction probability per
+  sentence and then over sentences; SelfCheck-Ngram and SelfCheck-BERTScore (not shown in the
+  UI, replay data still generated) are stepped through as well. The last step is always a
+  formula with the numbers substituted in, matching the conclusion card. Both modes share the
+  step builders in `viz.py`, which read the scorer's `ScoreResult.raw`; live notes state the
+  default sampling settings (temperature = 1.0, top_p = 0.95) and the embedding / NLI / BERTScore
+  model actually used, preset notes state that offline demo backends stand in. The preset replay
+  of SelfCheck-Ngram keeps its KL teaching mapping for the headline risk (the pinned numbers are
+  unchanged), shows the real n-gram lookups and per-sentence negative log-probabilities in the
+  process, and states how that mapping differs from the live `1 − exp(−mean negative
+  log-probability)`. Pair tables are capped at 40 rows and per-sentence formula lines at 6, with
+  a note. The replay data `demo.json` is regenerated accordingly.
 
 ### Fixed
 
@@ -131,6 +189,17 @@ This is the English edition of `CHANGELOG.md`; the Chinese file stays the source
 - The step-number prefix regex contained Chinese characters; it now comes from the dictionary
   key `preset.step.pattern`, and the repository-level "no hardcoded Chinese in logic files"
   check passes again.
+- The semantic-entropy conclusion card labelled the normalized semantic entropy — which is the
+  risk, 59.0% — as "Normalized confidence"; it is now labelled "Normalized semantic entropy". The
+  entropy of a single-cluster scenario printed as `-0.000` and now prints `0.000`. The SelfCheck-NLI
+  conclusion card's formula read `risk = mean(1 − entailment)`, which is not what the scorer
+  computes; it now reads `risk = mean(per-sentence mean contradiction probability)`, and the
+  catalog summary's "mean contradiction (non-entailment) rate" is corrected the same way. Three
+  sentences of the method-principle texts that disagreed with the implementation were rewritten
+  to match it: exact match compares against the normalized main answer, not a "reference answer";
+  cosine similarity is computed between the main answer and each sampled response, not pairwise
+  between samples; SelfCheck-NLI judges each sentence of the main answer as the premise, it does
+  not "take one sampled response as the reference".
 
 ## [1.0.2] - 2026-11-23
 

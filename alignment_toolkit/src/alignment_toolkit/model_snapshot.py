@@ -52,3 +52,22 @@ def is_complete_model(directory):
         return False
     except (OSError, ValueError, UnicodeError):
         return False
+
+
+def find_local_snapshot(repo_id, directory, revision=None):
+    """Prefer the requested destination, then a complete legacy main snapshot.
+
+    A canonical ``<root>/<org>/<name>`` destination can reuse ``<root>/<name>``.
+    Explicit custom destinations and non-main revisions do not search siblings.
+    This only reads files; callers keep downloading to their original destination.
+    """
+    directory = Path(directory)
+    if is_complete_model(directory):
+        return directory
+    parts = str(repo_id).split('/')
+    if ((revision or 'main') != 'main' or len(parts) != 2
+            or any(part in {'', '.', '..'} for part in parts)
+            or directory.parts[-2:] != tuple(parts)):
+        return None
+    legacy = directory.parent.parent / parts[-1]
+    return legacy if is_complete_model(legacy) else None

@@ -42,6 +42,126 @@ async function check(name, fn) {
   await p.goto(process.env.DEMO_URL || "http://127.0.0.1:8765");
   await p.locator("#mode-live").click();
   await p.waitForTimeout(1000);
+  await check("streamed answer retains its generation evidence key", async () => {
+    const q = await b.newPage();
+    try {
+      let detectPayload = null;
+      await q.route("**/api/real/config", (route) => route.fulfill({ json: {} }));
+      await q.route("**/api/real/generate_stream", (route) => route.fulfill({
+        contentType: "application/x-ndjson",
+        body: '{"token":"answer"}\n{"done":true,"response":"answer","num_tokens":1,"latency_seconds":0.1,"generation_key":"saved-key","generation_model":"fake-model","generation_dtype":"auto"}\n',
+      }));
+      await q.route("**/api/real/detect", (route) => {
+        detectPayload = route.request().postDataJSON();
+        return route.fulfill({ json: { id: "fake-job" } });
+      });
+      await q.route("**/api/real/job", (route) => route.fulfill({ json: {
+        state: "done", result: { prompt: "same prompt", response: "answer",
+          final: { method: "mtp", score: 0.9, risk: 0.1 }, latency_seconds: 0.1 },
+        log: [{ stage: "detect", text: "saved score from selected answer", t: 0.1 }],
+      } }));
+      await q.goto(process.env.DEMO_URL || "http://127.0.0.1:8765");
+      await q.locator("#mode-live").click();
+      await q.locator("#rd-prompt").fill("same prompt");
+      await q.locator("#rd-prompt").press("Shift+Enter");
+      assert.equal(await q.locator("#rd-prompt").inputValue(), "same prompt\n");
+      assert.equal(await q.evaluate(() => state.records.length), 0);
+      await q.locator("#rd-prompt").press("Enter");
+      await q.waitForFunction(() => state.records.length === 1);
+      assert.equal(await q.evaluate(() => state.records[0].generationKey), "saved-key");
+      assert.equal(await q.evaluate(() => state.records[0].generationModel), "fake-model");
+      assert.equal(await q.locator("#rd-prompt").evaluate((node) => getComputedStyle(node).scrollbarWidth), "none");
+      await q.locator(".rd-cat summary").first().click();
+      await q.locator(".rd-cat").first().locator(".rd-method").first().click();
+      await q.locator("#rd-btn-run").click();
+      await q.waitForFunction(() => !state.busy);
+      assert.equal(detectPayload.response, "answer");
+      assert.equal(detectPayload.generation_key, "saved-key");
+      assert.equal(detectPayload.prompt, "same prompt");
+      assert.match(await q.locator("#rd-runlog-list").innerText(), /saved score from selected answer/);
+    } finally {
+      await q.close();
+    }
+  });
+  await check("preset Enter sends the selected read-only question", async () => {
+    const q = await b.newPage();
+    try {
+      await q.goto(process.env.DEMO_URL || "http://127.0.0.1:8765");
+      await q.waitForFunction(() => hlState.data?.themes.length);
+      await q.evaluate(() => { hlDerived().theme.response = "ok"; });
+      const input = q.locator(".hl-composer-input");
+      assert(await input.evaluate((node) => node.readOnly));
+      await input.press("Shift+Enter");
+      assert.equal(await q.evaluate(() => hlState.records.length), 0);
+      await input.press("Enter");
+      await q.waitForFunction(() => hlState.records.length === 1);
+    } finally {
+      await q.close();
+    }
+  });
+  await check("environment step number matches panel numbers", async () => {
+    const weights = await p.evaluate(() => [
+      getComputedStyle(document.querySelector("#env-card .ec-no")).fontWeight,
+      getComputedStyle(document.querySelector(".rd-panel-chat .tab-no")).fontWeight,
+    ]);
+    assert.equal(weights[0], weights[1]);
+  });
+  await check("prompt-level results are shared but answer-level results are not", async () => {
+    const scopes = await p.evaluate(() => {
+      const first = { id: "scope-a", prompt: "same prompt", response: "first", generationModel: "m", generationDtype: "auto" };
+      const second = { id: "scope-b", prompt: "same prompt", response: "second", generationModel: "m", generationDtype: "auto" };
+      const otherModel = { id: "scope-c", prompt: "same prompt", response: "third", generationModel: "other", generationDtype: "auto" };
+      state.method = "eigenscore";
+      const question = detectionItem({ final: { risk: 0.4 } }, "whitebox");
+      state.method = "mtp";
+      const answer = detectionItem({ final: { risk: 0.2 } }, "whitebox");
+      state.resultsByPrompt[questionKey(first)] = [question];
+      state.resultsByRecord[first.id] = [answer];
+      const result = {
+        questionTitle: question.title,
+        first: resultsForTarget(first).map((item) => item.method),
+        second: resultsForTarget(second).map((item) => item.method),
+        otherModel: resultsForTarget(otherModel).map((item) => item.method),
+      };
+      state.resultsByPrompt = {};
+      state.resultsByRecord = {};
+      state.method = null;
+      return result;
+    });
+    assert.match(scopes.questionTitle, /问题级/);
+    assert.deepEqual(scopes.first, ["mtp", "eigenscore"]);
+    assert.deepEqual(scopes.second, ["eigenscore"]);
+    assert.deepEqual(scopes.otherModel, []);
+  });
+  await check("live method menu floats and closes outside", async () => {
+    const side = p.locator(".rd-panel-side");
+    const chat = p.locator(".rd-panel-chat");
+    const before = (await side.boundingBox()).height;
+    const chatBefore = (await chat.boundingBox()).height;
+    await p.locator(".rd-cat summary").first().click();
+    await p.waitForFunction(() => state.catExpanded);
+    assert(await p.locator(".rd-cat-body").first().isVisible());
+    assert(Math.abs((await side.boundingBox()).height - before) <= 1);
+    await p.locator(".rd-cat").first().locator(".rd-method").first().click();
+    await p.waitForFunction(() => !state.catExpanded && state.method);
+    assert(Math.abs((await side.boundingBox()).height - before) <= 1);
+    assert(Math.abs((await chat.boundingBox()).height - chatBefore) <= 1);
+    await p.evaluate(() => {
+      state.tab = "mitigation";
+      state.method = "iti";
+      renderMethods();
+      renderParams();
+      updateSamplingCard();
+    });
+    assert(Math.abs((await chat.boundingBox()).height - chatBefore) <= 1);
+    assert(await p.locator(".rd-panel-params").evaluate((node) => node.scrollHeight > node.clientHeight));
+    await p.evaluate(() => switchTab("whitebox"));
+    await p.locator(".rd-cat summary").first().click();
+    await p.waitForFunction(() => state.catExpanded);
+    await p.locator(".rd-panel-chat .rd-panel-title").click();
+    await p.waitForFunction(() => !state.catExpanded);
+    assert.equal(await p.locator(".rd-cat[open]").count(), 0);
+  });
   const main = p.locator(".ec-role").nth(0);
   await check("environment device/dtype/seed auto sync", async () => {
     await p.locator(".ec-row select").nth(0).selectOption("cuda:3");

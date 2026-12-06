@@ -1,4 +1,4 @@
-"""Single-process local HTTP server; one resident model, no web dependencies."""
+"""Lightweight HTTP server with lazily owned model subprocesses."""
 from __future__ import annotations
 
 from .lang import tr, request_lang, request_context, lang_env, env_lang
@@ -18,10 +18,12 @@ from urllib.parse import urlsplit, parse_qs
 
 from .generation import DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, LocalQwen, ManagedQwen
 from .model import DEFAULT_MODEL, XGuard
+from .guard_process import ManagedXGuard
 from .pipeline import GuardedChat, PipelineError
 from . import __version__
 from .lifecycle import ModelLifecycle, idle_minutes
 from .jobs import BackgroundJobs
+from . import model_paths
 from .settings import EnvironmentSettings, gpu_devices, validate_entry
 
 LOG = logging.getLogger(__name__)
@@ -210,6 +212,11 @@ def make_server(guard: XGuard, host="127.0.0.1", port=8766, *, generator=None, t
             path = urlsplit(self.path).path
             if path == "/api/env-card" and settings is not None:
                 self.send_json(200, settings.describe())
+                return
+            if path == "/api/models/resolve":
+                repo = parse_qs(urlsplit(self.path).query).get('repo', [''])[0]
+                root = model_paths.default_models_root(settings.root) if settings is not None else None
+                self.send_json(200, model_paths.snapshot_status(repo, models_root=root))
                 return
             if path == "/api/models/local" and settings is not None:
                 self.send_json(200, settings.local_models())
@@ -417,7 +424,7 @@ def main():
     if args.device == 'auto':
         from .settings import resolve_devices
         args.device = resolve_devices(card_config)['guard']['device']
-    guard = XGuard(args.model, args.device, args.max_input_tokens, dtype=args.dtype)
+    guard = ManagedXGuard(args.model, args.device, args.max_input_tokens, dtype=args.dtype)
     managed_config = os.environ.get("GUARDRAIL_MANAGED_QWEN")
     if managed_config:
         from .vllm_process import VllmProcess
@@ -437,7 +444,7 @@ def main():
     def model_factory(section, updated):
         item = updated[section]
         if section == 'guard':
-            return XGuard(item['model'], item['device'], args.max_input_tokens, dtype=item.get('dtype', 'auto'))
+            return ManagedXGuard(item['model'], item['device'], args.max_input_tokens, dtype=item.get('dtype', 'auto'))
         if not managed_config:
             raise ValueError(tr("msg.external.qwen.services.must.be.configured.by.their.launcher.use.s"))
         from .launcher import build_commands

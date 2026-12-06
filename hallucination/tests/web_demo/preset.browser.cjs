@@ -36,6 +36,21 @@ async function check(name, fn) {
   await p.route("**/api/real/config", (r) => r.fulfill({ json: {} }));
   await p.goto(base);
   await p.waitForFunction(() => hlState.data?.themes.length);
+  await check("preset parameters scroll without resizing chat", async () => {
+    await p.setViewportSize({ width: 1440, height: 500 });
+    try {
+      await p.waitForTimeout(100);
+      const before = (await p.locator(".hl-box-chat").boundingBox()).height;
+      await p.locator(".hl-cat summary").first().click();
+      await p.locator(".hl-cat").first().locator(".hl-option").first().click();
+      await p.waitForFunction(() => hlState.methodKey === "mtp");
+      assert(Math.abs((await p.locator(".hl-box-chat").boundingBox()).height - before) <= 1);
+      assert(await p.locator(".hl-box-params").evaluate((node) => node.scrollHeight > node.clientHeight));
+    } finally {
+      await p.evaluate(() => { hlState.methodKey = ""; hlRenderAll(); });
+      await p.setViewportSize({ width: 1440, height: 1100 });
+    }
+  });
   for (const lang of ["zh", "en"]) {
     if (lang === "en") {
       await Promise.all([
@@ -51,8 +66,17 @@ async function check(name, fn) {
     }
     const themes = await p.evaluate(() => hlState.data.themes);
     for (const theme of themes) {
-      // Themes available for all detection categories, choose via the actual popover.
-      const themeCat = theme.available.detection.length ? 0 : 2;
+      // Choose via the actual popover on a tab that offers the theme: a theme shows up in a
+      // tab only when at least one method displayed there is available for it (long_answer is
+      // FActScore-only, so it appears on the black-box tab).
+      const themeCat = await p.evaluate((theme) => {
+        const tabs = ["whitebox", "blackbox", "mitigation"];
+        return tabs.findIndex((tab) =>
+          HL_PAGE_METHOD_GROUPS[tab]
+            .flatMap((g) => g.keys)
+            .some((k) => !HL_HIDDEN_METHODS.has(k) && theme.available[tab === "mitigation" ? "mitigation" : "detection"].includes(k)),
+        );
+      }, theme);
       if (
         (await p.evaluate(() => hlState.pageId)) !==
         ["whitebox", "blackbox", "mitigation"][themeCat]
@@ -116,8 +140,12 @@ async function check(name, fn) {
               await p.evaluate(() => hlDerived().activeResult.methodKey),
               method,
             );
-            await p.locator(".hl-toggle").click();
-            await p.locator(".hl-toggle").click();
+            /* 结果展示框与检测/缓解过程框同时渲染:过程框 = 方法原理（教材链接挂在标题行）+ 步骤框；
+               方法选择框里不再放教材链接 */
+            assert.equal(await p.locator(".hl-box-process .hl-principle").count(), 1);
+            assert.equal(await p.locator(".hl-box-process .hl-steps").count(), 1);
+            assert.equal(await p.locator(".hl-box-process .hl-principle-head .hl-paper-link").count(), 1);
+            assert.equal(await p.locator(".hl-box-side .hl-paper-link").count(), 0);
           });
       }
     }

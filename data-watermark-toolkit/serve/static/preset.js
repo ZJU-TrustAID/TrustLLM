@@ -105,7 +105,7 @@
     </section>
     </div>
     <section class="wm-preset-card wm-preset-params wm-preset-parameter-details" aria-labelledby="wm-preset-params-title">
-      <h2 class="wm-preset-title" id="wm-preset-params-title"><span class="wm-preset-no">04</span>${t('参数设置', 'Parameter Settings')}</h2>
+      <h2 class="wm-preset-title" id="wm-preset-params-title"><span class="wm-preset-no">04</span>${t('参数设置', 'Parameter Setting')}</h2>
       <div class="parameter-body parameter-sections">
         <section>
           <h3>${t('实验设置', 'Experiment Settings')}</h3>

@@ -206,10 +206,17 @@ class ModelLifecycle:
             self._closed = True
             self._cancel_timers()
             self._condition.notify_all()
-        # Stop the heavyweight child first, even when a request is still waiting
-        # for generation. The launcher also has a PID-file fallback after a crash.
-        if "qwen" in self._models and getattr(self._models["qwen"], "managed", False):
-            self._models["qwen"].unload(reason="shutdown")
+        # Interrupt owned workers before waiting for requests to finish.
+        # Each model retains its own cleanup/ownership boundary.
+        for name, model in self._models.items():
+            if (name == "qwen" and getattr(model, "managed", False)
+                    or getattr(model, "interruptible_shutdown", False)):
+                try:
+                    model.unload(reason="shutdown")
+                except Exception:
+                    # Still stop the other owned model. _release below retries
+                    # and reports a failure rather than claiming full release.
+                    LOG.exception("Initial shutdown failed: model=%s", name)
         with self._condition:
             while self._active or self._unloading:
                 self._condition.wait()

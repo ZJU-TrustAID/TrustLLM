@@ -256,7 +256,7 @@ judge = LLMJudgeScorer(judge_backend, mode="binary")  # also "continuous" and "l
 panel = LLMPanelScorer([judge, LLMJudgeScorer(other_judge, mode="likert")])
 ```
 
-- `PTrueScorer` uses the A) True / B) False prompt and reads the ` A` / ` B` logprob when the backend implements `next_token_logprobs`; the default normalizes over A/B, while `normalize_ab=False` reproduces the official "read only the ` A` logprob" estimator. The official few-shot exemplars are not included; without logprobs the scorer falls back to a temperature-zero verbalized answer. The fallback is labelled in `raw["method"]`.
+- `PTrueScorer` uses the A) True / B) False prompt and reads the ` A` / ` B` logprob when the backend implements `next_token_logprobs`; the default normalizes over A/B, while `normalize_ab=False` reproduces the official "read only the ` A` logprob" estimator. The official few-shot exemplars are not included; without logprobs the scorer falls back to a temperature-zero verbalized answer. The fallback is labelled in `raw["method"]`. The web workbench uses `normalize_ab=False` for both the live model (the main model's `next_token_logprobs` under its chat template) and preset replay, so both follow the official estimator.
 - `CoVeScorer` reports the fraction of verification answers that conflict with the draft. It never rewrites the answer. An NLI verifier is recommended; the lexical fallback is explicitly labelled.
 - `LLMJudgeScorer` supports binary, continuous (0–100), and Likert (1–5) judgements with JSON parsing and trace. `LLMPanelScorer` averages independent judges.
 - All three are self-report/judge signals; none is a factual oracle, and all should be calibrated on validation data.

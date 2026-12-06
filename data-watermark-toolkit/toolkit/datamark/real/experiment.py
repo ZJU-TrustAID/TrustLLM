@@ -15,19 +15,16 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import math
-import os
-import random
 import time
 from pathlib import Path
 
 from ..corpus import read_jsonl
 from ..keyring import load_or_create_key
-from ..model_paths import repo_parts, resolve_for_run, use_default_hf_endpoint
-
-use_default_hf_endpoint()
+from ..model_paths import resolve_for_run
 from .lm import TrainableLM
-from .methods import REAL_METHODS, stable_int
+from .methods import REAL_METHODS
+from .stages import (detect_watermark, method_config, require_compatible_tokenizer,
+                     train_model, training_inputs)
 
 
 @dataclasses.dataclass
@@ -119,9 +116,7 @@ class RealExperiment:
         log("检查改写模型与学生模型的分词器兼容性。")
         teacher_identity = self._reading_tokenizer_identity(teacher_cfg)
         student_identity = self._reading_tokenizer_identity(student_cfg)
-        identity_fields = ("vocab_size", "total_tokens", "vocabulary_sha256", "special_token_ids")
-        if any(teacher_identity.get(key) != student_identity.get(key) for key in identity_fields):
-            raise ValueError("Reading 检测要求改写模型与学生模型的词表映射和特殊 token 一致。")
+        require_compatible_tokenizer(teacher_identity, student_identity)
         log(f"加载改写模型：{teacher_cfg['name']}。")
         teacher = self._new_lm(teacher_cfg)
         try:
@@ -145,20 +140,16 @@ class RealExperiment:
             for text in train_texts:
                 handle.write(json.dumps({"text": text}, ensure_ascii=False) + "\n")
 
-    def _selected_ids(self, docs: list[dict]) -> list[str]:
-        """按 ρ 确定携带水印的文档（与旧流水线的语义一致）。"""
-        n = 0 if self.fraction <= 0 else max(1, int(round(self.fraction * len(docs))))
-        rng = random.Random(stable_int(self.key, "selected", self.seed, self.fraction))
-        return sorted(d["doc_id"] for d in rng.sample(docs, n))
-
     def run(self, out_dir: str | Path | None = None,
-            save_model: bool = False, log_fn=None) -> RealResult:
+            save_model: bool = False, log_fn=None, *, stage_fn=None) -> RealResult:
         t0 = time.time()
 
         def log(message: str) -> None:
             if log_fn is not None:
                 log_fn(f"[{time.time() - t0:.1f}s] {message}")
 
+        stage = stage_fn or (lambda name: None)
+        stage("initialize")
         reading = self.method_name == "token_statistics"
         # Resolve both roles before the tokenizer compatibility check or any
         # Transformers import. This runs inside the cancellable experiment.
@@ -174,10 +165,6 @@ class RealExperiment:
             if name:
                 role["name"] = resolved[name]
                 role["local_files_only"] = True
-        if all(not repo_parts(role.get("name", "")) for role in roles):
-            os.environ["HF_HUB_OFFLINE"] = "1"
-            os.environ["TRANSFORMERS_OFFLINE"] = "1"
-
         lm = None
         if not reading:
             log("开始加载模型。")
@@ -187,30 +174,21 @@ class RealExperiment:
             log("开始读取本次实验数据并构建水印训练语料。")
         docs = read_jsonl(self.dataset_path)
         mix = []
-        cfg = dict(self.config.get("methods", {}).get(self.method_name, {}))
-        from .material_language import corpus_language
-
-        cfg.update({"_fraction": self.fraction, "_seed": self.seed,
-                    "_selected_ids": self._selected_ids(docs),
-                    "_language": corpus_language(docs)})
+        options = self.config.get("methods", {}).get(self.method_name, {})
+        cfg = method_config(docs, self.key, self.fraction, self.seed, options)
         if cfg.get("enabled", True) is False:
             raise ValueError(f"配置中方法 {self.method_name} 未启用")
         cfg.pop("enabled", None)
+        stage("embed")
         if reading:
             cfg["_log_fn"] = log
             train_texts, manifest = self._prepare_reading(docs, mix, cfg, log)
         else:
             train_texts, manifest = self.method.build_training_data(
                 docs, mix, self.key, cfg, lm)
-        training_protocol = manifest.pop("_training_protocol", None)
-        pairs = manifest.pop("_train_pairs", None)
-        if training_protocol not in (None, "mixed_lm_completion"):
-            raise ValueError(f"未知的训练协议：{training_protocol}")
+        train_texts, auxiliary_pairs, training_protocol = training_inputs(train_texts, manifest)
         mixed_training = training_protocol == "mixed_lm_completion"
-        auxiliary_pairs = pairs or []
         n_train = len(train_texts) + (len(auxiliary_pairs) if mixed_training else 0)
-        if mixed_training:
-            manifest["training_protocol"] = training_protocol
         manifest.setdefault("meta", {}).update({
             "method": self.method_name,
             "reference": self.method.reference,
@@ -242,6 +220,7 @@ class RealExperiment:
         if log_fn is not None:
             common["log_fn"] = log
         try:
+            stage("train")
             if reading:
                 log(f"加载初始学生模型：{self.config['model']['name']}。")
                 lm = self._load_lm()
@@ -249,35 +228,28 @@ class RealExperiment:
                 if lm.tokenizer_identity() != expected:
                     raise ValueError("学生实际加载的分词器与预检结果不一致。")
             log(f"开始微调：{common['epochs']} 轮，batch size={common['batch_size']}。")
-            if mixed_training:
-                stats_train = lm.train_mixed(train_texts, auxiliary_pairs, **common)
-            elif pairs:
-                stats_train = lm.train_completion(pairs, **common)
-            else:
-                stats_train = lm.train(list(train_texts) if reading else train_texts, **common)
+            stats_train = train_model(lm, list(train_texts) if reading else train_texts,
+                                      auxiliary_pairs, training_protocol, **common)
             log(f"微调完成：{stats_train.get('steps', 0)} steps，"
                 f"最终 loss={stats_train.get('final_loss')}。")
             alpha = float(self.config.get("audit", {}).get("fpr", 0.01))
-            cfg["_alpha"] = alpha
+            stage("detect")
             log(f"开始水印检测：α={alpha:g}。")
-            detection = self.method.detect(lm, manifest, cfg)
-            detection["alpha"] = alpha
+            detection = detect_watermark(self.method, lm, manifest, cfg, alpha,
+                                         inconclusive="inconclusive" if mixed_training else "unknown")
             p_value = detection.get("p_value")
-            valid = isinstance(p_value, (int, float)) and math.isfinite(p_value) and 0 <= p_value <= 1
-            if valid:
-                detection["decision"] = "watermarked" if p_value < alpha else "clean"
+            if p_value is not None:
                 log(f"检测完成：p={p_value:.4g}，"
                     + ("检出水印。" if detection["decision"] == "watermarked" else "未检出水印。"))
             elif mixed_training:
-                detection["decision"] = "inconclusive"
                 log("检测完成：存在无法解析的回答，当前证据无法判定。")
             else:
-                detection["decision"] = "unknown"
                 log("检测完成：有效评分位置不足，无法判定。")
             result = RealResult(method=self.method_name, fraction=self.fraction,
                                 seed=self.seed, n_train=n_train,
                                 train_stats=stats_train, detection=detection,
                                 elapsed_sec=round(time.time() - t0, 1))
+            stage("results")
             if out_dir:
                 log("正在保存实验报告与水印数据。")
                 self._save(Path(out_dir), manifest, train_texts, result, lm, save_model,

@@ -4,11 +4,11 @@
 
 ## 教材集成工作台（2026-11-11）
 
-实时问答使用 `POST v1/run_stream` 的 NDJSON 流，直接转发模型生成循环的解码片段。首字前显示加载 / 生成动画，回答完成后继续报告擦除与检测进度；终端 result 帧在 worker 退出后发送。停止或断连会终止进程，前端保留部分文字；原 `v1/run` JSON 接口保持兼容。
+实时问答使用 `POST v1/run_stream` 的 NDJSON 流，直接转发模型生成循环的解码片段。首字前显示模型定位、下载和加载状态，回答完成后继续报告擦除与检测进度；默认设置下 worker 在请求结束后退出，启用显存常驻时则在返回终态帧后继续等待。停止或断连会终止 worker，前端保留部分文字；原 `v1/run` JSON 接口保持兼容。
 
 `src/api/static/` 的内置工作台以第六章 hallucination 为样式基线：01 选择模式；02 环境配置（仅实时模式）；右侧等宽上下排列 03 方法选择和 04 方法参数；左侧 05 模型问答。水印和擦除方法独立选择，菜单挂到 body 浮动定位，展开不挤压其他组件。问答气泡与输入胶囊直接复用第六章 CSS。
 
-环境卡片直接复制 `hallucination/web_demo/static/env-card.js`，不修改其样式。配置通过 `POST v1/config` 自动同步，运行时再次同步最新快照后再提交；下一次 worker 使用新配置。`api/real/validate` 仅检查路径或仓库格式，不加载权重。嵌入 Hub 时按 `ENV_CARD.md` 一次性复制公共设置并回传本章环境。
+环境卡片沿用 `hallucination/web_demo/static/env-card.js` 的复制语义并保留 MarkSec 当前样式。初始化和配置变更通过 `POST v1/config` 自动同步；刷新时沿用本章保存值，仅首次打开、Hub 重置或服务重启时重新复制 Hub 公共配置。`api/real/validate` 只做轻量路径、仓库格式和本地快照检查，不加载权重。嵌入 Hub 时按 `ENV_CARD.md` 回传本章环境。
 
 集成实时接口新增 **SIRA 自信息改写**和 **SA 概率平滑**，调用 `src/attack/` 的原有算法。SIRA 需要带聊天模板的指令模型，复用生成权重执行两阶段改写；SA 当前开放 KGW / Unigram，参考模型与生成模型共享，校准数据只存在于本次 worker 的临时目录。参数分别为自信息百分位 / 每阶段生成长度和 Top-k / 平滑强度 / 校准样本数。默认校准 32 个样本用于交互，正式实验应按论文协议配置。LLMP、SIRA、SA 的效果取决于所用模型，单次输出不构成性能比较。
 
@@ -51,7 +51,7 @@ python -m pip install -e ".[api]"
 python -m src.api --host 127.0.0.1 --port 8000
 ```
 
-Windows 使用 `.venv\Scripts\Activate.ps1` 激活环境。首次执行请求会下载并载入 `HuggingFaceTB/SmolLM2-135M-Instruct` 的 safetensors 权重；下载时间取决于网络。
+Windows 使用 `.venv\Scripts\Activate.ps1` 激活环境。HuggingFace 模型首次真实调用时会检查共享目录 `models/<org>/<name>`，完整快照直接复用；未命中时下载到该目录，下载完成后再次检查文件完整性。校验、状态查询与预设回放不会下载或加载权重。
 
 在第二个终端启动前端：
 
@@ -62,13 +62,19 @@ npm ci
 npm run dev
 ```
 
-打开 <http://localhost:3000/marksec/toolkit>，输入问题并点击「运行工具包」。后端不可用时显示错误，不会返回预设答案。`/health` 仅表示服务进程存活；`model_loaded` 在 worker 模式下恒为 `false`，`/v1/model/status` 提供运行状态。私有 GitHub Release 提供 `0.1.1` wheel 和源码包；wheel 自带 Python API 使用的工作台、中文预设与 LLMP 配置，安装后可在任意工作目录运行 `marksec-api`。完整批量 benchmark 的数据和配置仍从仓库检出目录运行。
+打开 <http://localhost:3000/marksec/toolkit>，输入问题并点击「运行工具包」。后端不可用时显示错误，不会返回预设答案。`/health` 与 `/api/health` 返回健康状态和服务启动标识；`/v1/model/status` 提供 worker 常驻状态、PID、设备、空闲释放时长与预计释放时间。私有 GitHub Release 提供 `0.1.1` wheel 和源码包；wheel 自带 Python API 使用的工作台、中文预设与 LLMP 配置，安装后可在任意工作目录运行 `marksec-api`。完整批量 benchmark 的数据和配置仍从仓库检出目录运行。
 
-交互服务不持有模型权重。每次 `/v1/run` 或 `/v1/detect` 启动独立 worker，在同一进程内完成模型加载、生成或检测、回传结果后退出；请求失败、超时或浏览器断开时也会终止并回收 worker。并发真实请求返回 429。默认 135M 模型每次都需冷加载，模型文件下载后由 Hugging Face 磁盘缓存复用。Hub 批量适配器仍使用自身的一次性进程路径。
+交互服务进程不持有模型权重。环境卡片的「空闲释放（分钟）」默认值为 0，worker 收到请求后关闭 stdin，完成请求并退出以释放显存；设为大于 0 后，同一模型、设备、精度和界面语言的后续调用复用常驻 worker。倒计时从模型加载完成、worker 首次被保留时开始，后续调用不会延长；计时期间到期的请求正常结束，随后释放。模式栏右侧提供当前倒计时和手动释放按钮。手动释放不会中断运行中的请求，停止或断连会终止 worker 并释放显存。并发真实请求返回 429。模型配置改变或界面语言改变会结束不匹配的常驻 worker。`GET /v1/model/status` 返回常驻状态、worker PID 和 `unload_at`，`POST /v1/model/unload` 手动释放。空闲时长保存在当前浏览器的 MarkSec 设置中，不写进 Hub 的 `common` 配置。
 
 实时服务首次启动时会在运行账号的 `~/.config/marksec/uw.key` 自动生成 0600 私钥，后续启动及 Hub 批量任务复用该文件；可用 `MARKSEC_UW_KEY` 显式指定稳定密钥，或用 `MARKSEC_UW_KEY_FILE` 指定私钥文件位置。直接构造 Python `Settings()` 的离线示例仍使用公开演示密钥，不适合安全评估。UW 生成和复检需使用同一密钥、原提示词及相同模型权重；换模型、换密钥或丢失提示词均不能复现原分数。当前实现采用 δ-reweight 和归一化的有界似然比证据，后者给出 `p ≤ exp(-S)` 的零假设上界；它不是教材中其它 UW 评分变体的复刻。
 
 后端默认监听本机。连接其它机器上的模型服务时，在前端服务器的私有环境中设置 `MARKSEC_BACKEND_URL`；配置了 `MARKSEC_API_TOKEN` 时，后端和前端服务器需设置相同值。令牌不会发到浏览器。跨机器部署应使用受保护的网络连接及访问控制。
+
+## 模型显存生命周期与 HuggingFace 快照
+
+在实时模式的环境设置中填写「空闲释放（分钟）」。0 表示 worker 收到请求后关闭 stdin，完成后退出；大于 0 表示模型加载完成后启动固定倒计时。常驻窗口不会因后续请求重置，窗口在请求执行期间到期时会等请求正常完成后释放。模式栏右侧的按钮显示倒计时并可手动释放，运行期间禁用；停止请求会结束当前 worker。浏览器设置通过 `/v1/config` 顶层字段 `idle_unload_minutes` 同步，不属于 `common`。非法时长以中英文提示拒绝，原配置保持有效。
+
+HuggingFace 仓库先按 `models/<org>/<name>` 查完整快照，并兼容读取早期的 `models/<name>` 平铺目录。缺少完整本地快照时，只在真实模型加载前下载到 `models/<org>/<name>`；非 `main` revision 使用独立 revision 目录。下载过程中工作台显示已下载大小、总大小和百分比；20 秒仍无数据时提示检查网络。模型加载后的校验、健康状态、模型列表和路径查询均不触发下载。`chapter.yaml` 提供 `https://hf-mirror.com` 默认端点，进程中已有 `HF_ENDPOINT` 时保留现有值。可用 `GET /api/models/local` 查看完整本地模型，`GET /api/models/resolve?repo=org/name` 查询本地命中或下载目标。
 
 ## 给集成方的接口
 
@@ -95,7 +101,7 @@ bash MarkSec/setup.sh
 python hub/start.py            # http://127.0.0.1:8680
 ```
 
-工作台流程与其他章节一致：总览页选模型（默认 HuggingFace 仓库 `HuggingFaceTB/SmolLM2-135M-Instruct`，CPU 可跑；也可填本地绝对路径，如 `models/Qwen2.5-7B-Instruct`）→ 进入章节工作台 → 顶部切换预设回放或实时模型 → 选择英文或中文示例并编辑提示词 → 分别选择防御、攻击并调整各自参数 → 查看生成与检测结果。Hub 抽屉的 `example_language` 默认为 `English`，切到 `中文` 时使用对应的中文提示词，也可编辑后生成 YAML 执行批量任务。HuggingFace 不可直连的服务器可设 `HF_ENDPOINT=https://hf-mirror.com`，或使用本地权重（本机已下载一份：`models/SmolLM2-135M-Instruct`）。YAML 可脱离前端直接复跑：
+工作台流程与其他章节一致：总览页选模型（默认 HuggingFace 仓库 `HuggingFaceTB/SmolLM2-135M-Instruct`，CPU 可跑；也可填本地绝对路径，如 `models/Qwen2.5-7B-Instruct`）→ 进入章节工作台 → 顶部切换预设回放或实时模型 → 选择英文或中文示例并编辑提示词 → 分别选择防御、攻击并调整各自参数 → 查看生成与检测结果。Hub 抽屉的 `example_language` 默认为 `English`，切到 `中文` 时使用对应的中文提示词，也可编辑后生成 YAML 执行批量任务。`chapter.yaml` 默认使用 `HF_ENDPOINT=https://hf-mirror.com`；显式设置的 `HF_ENDPOINT` 优先。也可使用本地权重（本机已下载一份：`models/SmolLM2-135M-Instruct`）。YAML 可脱离前端直接复跑：
 
 ```bash
 conda run -n marksec python -m src.hub_adapter --config <hub 会话目录>/config.yaml --output-dir <输出目录>

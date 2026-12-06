@@ -24,9 +24,11 @@ DETECTION_KEYS = [m["key"] for m in tutorial_catalog.DETECTION_WHITEBOX + tutori
 MITIGATION_KEYS = [m["key"] for m in tutorial_catalog.MITIGATION]
 
 ALL_CASES: list[tuple[str, str]] = [
-    (key, "hallucinated") for key in DETECTION_KEYS
+    (key, "hallucinated") for key in DETECTION_KEYS if key != "factscore"
 ] + [
-    (key, "faithful") for key in DETECTION_KEYS
+    (key, "faithful") for key in DETECTION_KEYS if key != "factscore"
+] + [
+    ("factscore", "long_answer"),  # FActScore 只在长回答场景上可用
 ] + [
     (key, "hallucinated") for key in ("dola", "iti", "caa", "cove")
 ] + [
@@ -49,7 +51,7 @@ def test_catalog_lists_groups_methods_and_themes() -> None:
     keys = DETECTION_KEYS + MITIGATION_KEYS
     assert len(keys) == len(set(keys)) == 19
     assert {"llm_judge", "llm_panel"}.isdisjoint(keys)
-    assert {"hallucinated", "faithful", "conflict"} == _THEME_IDS
+    assert {"hallucinated", "faithful", "conflict", "long_answer"} == _THEME_IDS
     # Theme availability must only reference real methods.
     for theme in tutorial_catalog.THEMES:
         assert set(theme["available"]["detection"]) <= set(DETECTION_KEYS), theme["id"]
@@ -76,7 +78,7 @@ def test_theme_availability_matches_method_scenarios() -> None:
 
 
 def test_every_method_scenario_returns_complete_payload() -> None:
-    assert len(ALL_CASES) == 33
+    assert len(ALL_CASES) == 32
     for method_key, scenario_id in ALL_CASES:
         payload = handle_method({"method": method_key, "scenario": scenario_id})
         assert payload["method"] == method_key, method_key
@@ -126,6 +128,8 @@ def test_detection_risk_separates_scenarios() -> None:
     """The hallucinated theme must score riskier than the faithful one."""
 
     for method_key in DETECTION_KEYS:
+        if method_key == "factscore":
+            continue  # 只在长回答场景上可用，没有可对比的两个场景
         hallucinated = handle_method({"method": method_key, "scenario": "hallucinated"})
         faithful = handle_method({"method": method_key, "scenario": "faithful"})
         assert hallucinated["risk"] > faithful["risk"], method_key
@@ -155,7 +159,7 @@ def test_dola_replays_real_math() -> None:
     )
 
     payload = handle_method({"method": "dola", "scenario": "hallucinated"})
-    step = payload["viz"][1]
+    step = payload["viz"][3]  # 第 4 步：APC 掩码与对比分布
     assert step["type"] == "logit-table"
 
     mature = np.array([0.9, 1.0, 0.2, -1.0, -0.5, -2.0])
@@ -182,8 +186,13 @@ def test_cove_runs_real_four_stage_chain() -> None:
     assert len(trace["questions"]) == 2
     assert [item["question"] for item in trace["answers"]] == trace["questions"]
     assert "磷虾" in payload["compare"]["cards"][1]["text"]
-    stages = [stage["stage"] for stage in payload["viz"][0]["stages"]]
-    assert stages == ["baseline", "plan", "verify", "revise"]
+    viz = payload["viz"]
+    assert [block["type"] for block in viz] == ["text-view", "prompt-view", "qa-chain", "text-view"]
+    assert viz[0]["text"] == trace["baseline"] and viz[1]["text"] == trace["plan_raw"]
+    assert [(item["question"], item["answer"]) for item in viz[2]["questions"]] == [
+        (item["question"], item["answer"]) for item in trace["answers"]
+    ]
+    assert viz[3]["text"] == payload["compare"]["cards"][1]["text"]
     for stage in trace["stage_costs"]:
         assert "seconds" not in stage  # Determinism: no wall-clock in the payload.
 

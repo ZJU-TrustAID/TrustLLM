@@ -117,6 +117,9 @@ class ResponseSemanticEntropyScorer(BaseScorer):
                         "right": right,
                         "forward": relation_label(pair[0]),
                         "backward": relation_label(pair[1]),
+                        # the clustering rule's own verdict for this pair, so a
+                        # process view reports the decision instead of re-deriving it
+                        "equivalent": self._is_equivalent(pair),
                         "forward_probabilities": {
                             "entailment": pair[0].entailment,
                             "contradiction": pair[0].contradiction,

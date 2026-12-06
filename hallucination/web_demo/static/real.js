@@ -99,13 +99,19 @@ const REF_KEYS = {
   "blackbox.bertscore": "selfcheck_bertscore",
   "mitigation.dola": "dola", "mitigation.iti": "iti", "mitigation.cad": "cad", "mitigation.cove": "cove",
 };
+/* 实时接口里键名更短的三种一致性方法 → 词典里同一方法的 preset.principle 键 */
+const PRINCIPLE_KEYS = {
+  exact_match: "exact_match_consistency",
+  response_cosine: "response_cosine_consistency",
+  semantic_entropy: "response_semantic_entropy",
+};
 let REFERENCES = { base_url: "", methods: {} };
 
 const state = {
   tab: "whitebox",
   catExpanded: false,   // 用户是否展开过大类：刷新/初次打开默认全部收起
   method: null,
-  records: [],          // 全部问答记录 [{ id, prompt, response, num_tokens, latency_seconds }]
+  records: [],          // 全部问答记录（含该次生成的服务端证据键）
   targetId: null,       // 手动选中的回答记录 id；null = 默认使用最新一条
   response: null,       // 当前目标回答（与 target 同步，供抽样等旧逻辑引用）
   samples: null,        // 黑盒文本样本
@@ -113,17 +119,20 @@ const state = {
   hiddenSampleKey: null, // 表征分析的抽样缓存键
   hiddenSampleLayer: null, // 该缓存键对应的层选择（last/second_last/middle）
   fitting: false,       // ITI probe 拟合进行中
-  resultsByRecord: {},  // 每条回答的检测结果列表 { [recordId]: [{ title, html }] }
+  resultsByRecord: {},  // 每条回答的结果列表 { [recordId]: [{ title, tab, method, payload }] }（payload 与预设结果同构）
+  resultsByPrompt: {},  // 谱分析是同一问题的多样本信号，跨该问题的回答共享
   activeResultIdx: {},  // 每条回答当前查看的结果下标（切回时停在上次查看处）
   busy: false,
   fitting: false,       // ITI probe 拟合进行中
 };
 
 /* 生成完成：登记问答记录，绑定气泡点选，回到默认「检测最新」 */
-function commitAssistantAnswer(bubble, { prompt, response, num_tokens, latency_seconds }) {
+function commitAssistantAnswer(bubble, { prompt, response, num_tokens, latency_seconds,
+    generation_key, generation_model, generation_dtype }) {
   const record = {
     id: `rec-${state.records.length + 1}-${Date.now()}`,
-    prompt, response, num_tokens, latency_seconds,
+    prompt, response, num_tokens, latency_seconds, generationKey: generation_key || null,
+    generationModel: generation_model || "", generationDtype: generation_dtype || "auto",
   };
   state.records.push(record);
   state.targetId = null; // 生成新回答后回到默认「检测最新」
@@ -143,6 +152,14 @@ function commitAssistantAnswer(bubble, { prompt, response, num_tokens, latency_s
 function currentTarget() {
   if (state.targetId) return state.records.find((r) => r.id === state.targetId) || null;
   return state.records[state.records.length - 1] || null;
+}
+
+function resultsForTarget(target) {
+  return [...(state.resultsByRecord[target.id] || []), ...(state.resultsByPrompt[questionKey(target)] || [])];
+}
+
+function questionKey(target) {
+  return JSON.stringify([target.generationModel, target.generationDtype, target.prompt]);
 }
 
 /* 回答选中态：手动选中的气泡打勾高亮；未手动选时默认目标为最新一条 */
@@ -222,22 +239,31 @@ function el2(tag, attrs, html) {
   return node;
 }
 
-/* 结果显示在下方「检测结果」区域；清空时恢复占位提示 */
-/* 「检测结果」区域：按回答记录保存结果，顶部的标签可在同一条回答的不同方法结果间切换。
+/* ---------------- 结果展示：结果展示框 + 检测/缓解过程框 ----------------
+   与预设回放同一套版式、同一套渲染器（preset.js）：每条结果存后端返回的展示数据，
+   结构与内容包 demo.json 的结果同构——
+     结果展示框：compare.cards（检测 = 结论卡；缓解 = 基线 / 缓解后输出对照）+ token_marks（词元级标注）
+               + warnings（结果说明）；
+     过程框：方法原理框（「方法原理 · 方法名 … 教材链接」+ 原理说明）+ 具体步骤框（viz 块按「第 n 步」排在一个大框里）。
+   结果按回答记录保存，顶部的标签可在同一条回答的不同方法结果间切换。
    切换回答 → 展示该回答的结果集（没有则占位提示）；同一方法重跑 → 覆盖旧结果。 */
 function renderResultsPanel() {
   const tabs = $("rd-result-tabs");
   const box = $("rd-result");
   const empty = $("rd-result-empty");
+  const process = $("rd-process");
+  const processBody = $("rd-process-body");
   const target = currentTarget();
-  const list = target ? (state.resultsByRecord[target.id] || []) : [];
+  const list = target ? resultsForTarget(target) : [];
   tabs.innerHTML = "";
   if (!target || !list.length) {
     tabs.hidden = true;
     box.style.display = "none";
-    box.innerHTML = "";
+    box.replaceChildren();
     empty.style.display = "";
     empty.textContent = target ? t("live.result.empty_target") : t("live.result.empty");
+    process.hidden = true;
+    processBody.replaceChildren();
     return;
   }
   const idx = state.activeResultIdx[target.id];
@@ -251,26 +277,140 @@ function renderResultsPanel() {
   tabs.hidden = false;
   empty.style.display = "none";
   box.style.display = "";
-  box.innerHTML = `<div class="rd-result-card">${list[active].html}</div>`;
+
+  /* 正在展示的结果所属的大类：以结果自身为准，而不是当前选中的方法——
+     用结果标签在检测 / 缓解方法之间切换时，当前选中项可能并不是正在展示的那条 */
+  const item = list[active];
+  const group = item.tab === "mitigation" ? "mitigation" : "detection";
+  const processLabel = t(group === "detection" ? "panel.process.detection" : "panel.process.mitigation");
+  $("rd-process-title").textContent = processLabel;
+  process.setAttribute("aria-label", processLabel);
+
+  /* 两个框各自套一层 .hl-lab（预设渲染器的配色变量挂在它上面）。过程框里方法原理框与步骤框是并排的
+     两个块，容器要带预设的 .hl-result-body（grid + 16px 间距），否则两框会贴在一起 */
+  const resultLab = el2("div", { class: "hl-lab rd-result-lab" });
+  const processLab = el2("div", { class: "hl-lab hl-result-body" });
+  try {
+    const { body, process: blocks } = hlRenderAnalysis(
+      { payload: item.payload, methodKey: item.method }, group, { principle: livePrinciple(item) });
+    resultLab.append(body);
+    processLab.append(...blocks);
+  } catch (err) {
+    // 单条结果渲染失败：错误显示在结果展示框，不影响其他结果
+    resultLab.append(el2("div", { class: "rd-error" }, esc(String(err && err.message ? err.message : err))));
+  }
+  box.replaceChildren(resultLab);
+  processBody.replaceChildren(processLab);
+  process.hidden = processLab.childElementCount === 0;
 }
 
-function showResult(html, title) {
+/* 过程框的方法原理：文案优先取实时专用的 live.principle.<key>，没有再用与预设回放同一份的
+   preset.principle.<key>；教材链接（论文出处 + 教材小节，内容包 references.json）挂在「方法原理」
+   标题行的右端。 */
+function livePrinciple(item) {
+  const key = item.method;
+  const presetKey = PRINCIPLE_KEYS[key] || key;
+  const text = hasText(`live.principle.${key}`) ? t(`live.principle.${key}`)
+    : hasText(`preset.principle.${presetKey}`) ? t(`preset.principle.${presetKey}`) : "";
+  const ref = REFERENCES.methods[REF_KEYS[`${item.tab}.${key}`]];
+  return { text, ref, baseUrl: REFERENCES.base_url, paperLink: ref ? textbookLink(ref) : undefined };
+}
+
+/* 词典里没有该键时 t() 原样返回键名 */
+function hasText(key) {
+  return t(key) !== key;
+}
+
+/* 教材链接：挂进方法原理框的标题行，悬停可看论文全称 */
+function textbookLink(ref) {
+  const link = el2("a", { class: "hl-paper-link", target: "_blank", rel: "noopener" },
+    esc(tf("live.ref.link", { section: [ref.section, ref.label].filter(Boolean).join(" ") })));
+  link.href = `${REFERENCES.base_url}${ref.anchor ? `#${ref.anchor}` : ""}`;
+  link.title = ref.paper || "";
+  return link;
+}
+
+/* 一条检测结果：展示数据由后端给出（detect 接口的 compare / token_marks / viz / warnings） */
+function detectionItem(data, tabKey) {
+  const final = data.final || {};
+  const questionLevel = tabKey === "whitebox" && ["eigenscore", "effective_rank"].includes(state.method);
+  return {
+    title: `${tabTitle(tabKey)} · ${methodTitle(tabKey, state.method)}${questionLevel ? t("live.result.question_scope") : ""}`,
+    tab: tabKey,
+    method: state.method,
+    scope: questionLevel ? "question" : "response",
+    payload: {
+      compare: data.compare || fallbackCompare(data),
+      token_marks: data.token_marks ?? null,
+      viz: Array.isArray(data.viz) ? data.viz : [],
+      warnings: Array.isArray(data.warnings) ? data.warnings : [],
+    },
+    latency_seconds: data.latency_seconds,
+    score: final.score,
+    risk: final.risk,
+  };
+}
+
+/* 旧版服务端的返回没有 compare：用 final / verdict 拼一张只有基本数值的结论卡 */
+function fallbackCompare(data) {
+  const verdict = data.verdict && typeof data.verdict === "object" ? data.verdict : null;
+  const risk = Number(verdict ? verdict.risk : (data.final || {}).risk);
+  const card = verdict
+    ? { title: verdict.prompt || "", text: verdict.response || "", risk, confidence: Number(verdict.score),
+        verdict: verdict.verdict || "", tone: verdict.tone || "", metrics: verdict.metrics || [],
+        active: true, formula: verdict.formula || "" }
+    : { title: data.prompt || "", text: data.response || "", risk, confidence: Number((data.final || {}).score),
+        verdict: t(risk >= 0.5 ? "live.det.bad_high" : "live.det.bad_low"), tone: risk >= 0.5 ? "bad" : "good",
+        metrics: [], active: true, formula: "" };
+  return { cards: [card], threshold_note: verdict ? verdict.threshold || "" : "" };
+}
+
+/* 一条缓解结果：输出对照卡的说明与词元标注由后端给出（mitigate 接口的 compare / token_marks） */
+function mitigationItem(data) {
+  return {
+    title: `${tabTitle("mitigation")} · ${methodTitle("mitigation", state.method)}`,
+    tab: "mitigation",
+    method: state.method,
+    payload: {
+      compare: data.compare || {
+        cards: [
+          { title: t("live.mit.baseline"), text: data.baseline || "", tone: "", verdict: "", metrics: [], active: false },
+          { title: t("live.mit.mitigated"), text: data.mitigated || "", tone: "", verdict: `${data.latency_seconds ?? ""}s`, metrics: [], active: true },
+        ],
+        threshold_note: (data.warnings || []).join(t("live.warn.sep")),
+      },
+      token_marks: data.token_marks ?? null,
+      viz: Array.isArray(data.viz) ? data.viz : [],
+      warnings: Array.isArray(data.warnings) ? data.warnings : [],
+    },
+    latency_seconds: data.latency_seconds,
+  };
+}
+
+/* 登记一条结果并展示（同一方法重跑覆盖旧结果），随后把结果展示框滚进视野 */
+function showResult(item) {
   const target = currentTarget();
   if (!target) return;
-  const list = (state.resultsByRecord[target.id] ||= []);
-  const item = { title: title || t("live.result.title"), html };
+  const list = item.scope === "question"
+    ? (state.resultsByPrompt[questionKey(target)] ||= [])
+    : (state.resultsByRecord[target.id] ||= []);
   const existing = list.findIndex((it) => it.title === item.title);
   if (existing >= 0) list[existing] = item; // 同一方法重跑覆盖旧结果
   else list.push(item);
-  state.activeResultIdx[target.id] = list.indexOf(item);
+  state.activeResultIdx[target.id] = resultsForTarget(target).indexOf(item);
   renderResultsPanel();
+  requestAnimationFrame(() => {
+    $("rd-result-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
 }
 function showError(message) {
-  // 运行错误即时显示，不写入结果列表
+  // 运行错误即时显示，不写入结果列表；过程框收起（它展示的是上一次的结果，与这次报错无关）
   renderResultsPanel();
+  $("rd-result-empty").style.display = "none"; // 没有任何结果时不叠着显示空态提示
   const box = $("rd-result");
   box.style.display = "";
-  box.innerHTML = `<div class="rd-result-card"><div class="rd-error">${esc(message)}</div></div>`;
+  box.innerHTML = `<div class="rd-error">${esc(message)}</div>`;
+  $("rd-process").hidden = true;
 }
 
 async function api(action, payload) {
@@ -293,15 +433,13 @@ async function runJob(action, payload, onStatus = null, onLog = null) {
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
     const job = await api("job", { id: started.id });
-    if (job.state === "done") return job.result;
-    // worker 的最新阶段（正在加载模型…）与到目前为止的运行日志随轮询带回，页面据此更新状态条与日志框
-    if (job.state === "running") {
-      if (onStatus && job.status) onStatus(job.status);
-      if (onLog && Array.isArray(job.log)) {
-        for (const entry of job.log.slice(seen)) onLog(entry);
-        seen = job.log.length;
-      }
+    // 快任务可能在首次轮询前结束；完成态也必须先补齐 worker 日志。
+    if (onLog && Array.isArray(job.log)) {
+      for (const entry of job.log.slice(seen)) onLog(entry);
+      seen = job.log.length;
     }
+    if (job.state === "done") return job.result;
+    if (job.state === "running" && onStatus && job.status) onStatus(job.status);
     // error 带后端原文（与同步接口的 data.error 一致）；cancelled = 页面点了「停止实验」
     if (job.state === "cancelled") throw Object.assign(new Error(job.error || ""), { stopped: true });
     if (job.state !== "running") {
@@ -489,11 +627,13 @@ async function generate() {
     if (!final) throw new Error(t("live.err.stream"));
     bubble.innerHTML =
       `${esc(final.response)}<div class="rd-note">${esc(tf("live.note.tokens", { tokens: final.num_tokens, seconds: final.latency_seconds }))}</div>`;
-    commitAssistantAnswer(bubble, { prompt, response: final.response, num_tokens: final.num_tokens, latency_seconds: final.latency_seconds });
+    commitAssistantAnswer(bubble, { prompt, response: final.response, num_tokens: final.num_tokens,
+      latency_seconds: final.latency_seconds, generation_key: final.generation_key,
+      generation_model: final.generation_model, generation_dtype: final.generation_dtype });
     logFinish("done");
   } catch (err) {
     if (stoppedRun(err)) {
-      bubble.innerHTML = `<span class="rd-phase">${esc(t("live.log.stopped"))}</span>`;
+      bubble.textContent = t("live.log.stopped");
       logFinish("cancelled");
     } else {
       bubble.innerHTML = `<span style="color:#c0392b">${esc(tf("live.generate.failed", { message: err.message }))}</span>`;
@@ -596,8 +736,9 @@ async function sample() {
   } finally { setBusy(false); }
 }
 /* ---------------- 方法与参数 ---------------- */
-/* 方法列表：三个大类为可折叠分组（同越狱攻击工具包），展开即切换大类（手风琴），
-   组内保留教材小分类；未选方法时在列表末尾提示。 */
+/* 方法列表：三个大类为手风琴分组，展开列表与预设模式一样悬浮显示；
+   组内保留教材小分类。教材 / 论文链接不在这里：出结果后挂在过程框「方法原理」的标题行
+   （见 livePrinciple），与预设回放一致。 */
 function renderMethods() {
   const tab = TABS[state.tab];
   const box = $("rd-methods");
@@ -628,8 +769,6 @@ function renderMethods() {
       for (const group of cat.groups) {
         body.append(el2("p", { class: "rd-group-title" }, esc(t(group.titleKey))));
         for (const mkey of group.keys) body.append(methodNode(mkey, cat, key));
-        // 论文链接收在所选方法所属小分类的末尾
-        if (group.keys.includes(state.method)) body.append(paperLinkNode());
       }
     }
     details.append(body);
@@ -648,16 +787,15 @@ function renderMethods() {
       else if (!wasExpanded) renderMethods(); // 展开收起选中态的大类：重渲染以填回方法列表、复位标题
     });
     box.append(details);
-    // 收起选中态：教材链接插在大类之后，显示在高亮标题框与分割线之间
-    if (collapsedSel) {
-      const link = paperLinkNode();
-      if (link.nodeType === Node.ELEMENT_NODE) {
-        link.classList.add("rd-paper-link-inline");
-        details.after(link);
-      }
-    }
   });
 }
+
+document.addEventListener("click", (event) => {
+  if (!state.catExpanded || state.busy) return;
+  if (event.target instanceof Element && event.target.closest("#rd-methods .rd-cat")) return;
+  state.catExpanded = false;
+  renderMethods();
+});
 
 /* 单个方法条目：选中高亮，超出当前模型能力的方法置灰 */
 function methodNode(mkey, cat, tabKey) {
@@ -674,17 +812,6 @@ function methodNode(mkey, cat, tabKey) {
     renderMethods(); renderParams(); updateSamplingCard();
   });
   return node;
-}
-
-/* 论文/教材链接：跟随选中方法条目下方，悬停可看论文全称 */
-function paperLinkNode() {
-  const ref = REFERENCES.methods[REF_KEYS[`${state.tab}.${state.method}`]];
-  if (!ref) return document.createDocumentFragment();
-  const link = el2("a", { class: "rd-paper-link", target: "_blank", rel: "noopener" },
-    esc(tf("live.ref.link", { section: [ref.section, ref.label].filter(Boolean).join(" ") })));
-  link.href = `${REFERENCES.base_url}${ref.anchor ? `#${ref.anchor}` : ""}`;
-  link.title = ref.paper || "";
-  return link;
 }
 
 /* 上下文卡（提示词输入框上方）：缓解大类下显示；CAD 依赖上下文做对比解码，
@@ -713,7 +840,7 @@ function modelEntryFromString(raw) {
 }
 function buildModelField(key, p, id, stored) {
   const wrap = document.createElement("div");
-  wrap.className = "field";
+  wrap.className = "field field-model";
   const label = document.createElement("label");
   label.className = "field-label";
   label.htmlFor = id;
@@ -1189,6 +1316,9 @@ async function run() {
       return showError(t("live.err.hidden_mismatch"));
     }
   }
+  if (state.tab === "whitebox" && !target.generationKey) {
+    return showError(t("live.err.generation_missing"));
+  }
 
   setBusy(true);
   showRunStatus();
@@ -1199,11 +1329,13 @@ async function run() {
     if (state.tab === "whitebox") {
       const data = await runJob("detect", {
         task: "whitebox", method: state.method, prompt: target.prompt,
+        response: target.response, generation_key: target.generationKey,
         params: { ...params, max_new_tokens: parseInt($("rd-max-tokens").value || "512", 10),
-          hidden_state_layer: selectedHiddenLayer() },
+          hidden_state_layer: selectedHiddenLayer(),
+          n_samples: parseInt($("rd-num-samples").value || "5", 10) },
         sample_key: state.hiddenSampleKey || null,
       }, onRunPhase, appendLog);
-      renderDetection(data, state.tab);
+      showResult(detectionItem(data, state.tab));
       logFinish("done");
     } else if (state.tab === "blackbox") {
       // LLM 评审的评审模型写在参数面板里：未填时不发起调用
@@ -1215,7 +1347,7 @@ async function run() {
         task: "blackbox", method: state.method, prompt: target.prompt, response: target.response,
         samples: needsSamples ? state.samples : null, params,
       }, onRunPhase, appendLog);
-      renderDetection(data, state.tab);
+      showResult(detectionItem(data, state.tab));
       logFinish("done");
     } else {
       const context = $("rd-context").value.trim();
@@ -1232,7 +1364,7 @@ async function run() {
         context: context || null,
         params: { ...params, max_new_tokens: parseInt($("rd-max-tokens").value || "512", 10) },
       }, onRunPhase, appendLog);
-      renderMitigation(data);
+      showResult(mitigationItem(data));
       logFinish("done");
     }
   } catch (err) {
@@ -1245,146 +1377,6 @@ async function run() {
   } finally {
     setBusy(false);
   }
-}
-
-/* ---------------- 结果渲染 ---------------- */
-/* 后端返回的 viz 块与预设 demo.json 同 schema，交给 preset.js 的渲染器。 */
-function renderVizHtml(blocks, label) {
-  if (!Array.isArray(blocks) || !blocks.length || !window.HLViz) return "";
-  const holder = document.createElement("div");
-  holder.className = "hl-lab rd-viz";
-  if (label) {
-    const caption = document.createElement("p");
-    caption.className = "hl-label";
-    caption.textContent = label;
-    holder.append(caption);
-  }
-  blocks.forEach((block, index) => {
-    try {
-      holder.append(window.HLViz.renderBlock(block, `${block.type}-${index}`));
-    } catch (err) { /* 单个块失败不影响其余结果 */ }
-  });
-  return holder.outerHTML;
-}
-
-/* 检测结论框：数值 → 问题/回答 → risk 公式 → 指标卡，仿预设的 verdict card。 */
-function renderVerdict(verdict) {
-  if (!verdict || typeof verdict !== "object") return "";
-  const tone = verdict.tone === "bad" ? "bad" : "good";
-  const metric = (label, value) => `<div class="hl-metric"><span class="hl-metric-label">${esc(label)}</span><strong class="hl-metric-value">${esc(value)}</strong></div>`;
-  const stats = `<div class="rd-final rd-verdict-stats">
-    <div><div class="big-num">${Number(verdict.score).toFixed(4)}</div><div class="big-label">${esc(t("live.det.score"))}</div></div>
-    <div><div class="big-num">${Number(verdict.risk).toFixed(4)}</div><div class="big-label">${esc(t("live.det.risk"))}</div></div>
-    <div><div class="big-num" style="font-size:16px">${Number(verdict.latency_seconds).toFixed(2)}s</div><div class="big-label">${esc(t("live.det.latency"))}</div></div>
-  </div>`;
-  const metrics = (verdict.metrics || []).map((item) => metric(item.label, item.value)).join("");
-  return `<div class="hl-lab rd-verdict"><section class="hl-block tone-${tone}">
-    <div class="hl-block-head">
-      <p class="hl-block-title">${esc(t("live.det.verdict"))}</p>
-      <span class="hl-card-verdict">${esc(verdict.verdict || "")}</span>
-    </div>
-    ${stats}
-    <p class="hl-card-text"><b>${esc(t("live.det.question"))}</b>${esc(verdict.prompt || "—")}</p>
-    <p class="hl-card-text"><b>${esc(t("live.det.answer"))}</b>${esc(verdict.response || "—")}</p>
-    <p class="hl-card-formula">${esc(verdict.formula || "")}</p>
-    <div class="hl-metrics">${metrics}</div>
-    <p class="hl-footnote">${esc(verdict.threshold || "")}</p>
-  </section></div>`;
-}
-
-function renderDetection(data, tabKey) {
-  const f = data.final;
-  const badge = f.is_hallucinated
-    ? `<span class="rd-badge bad">${esc(t("live.det.bad_high"))}</span>`
-    : `<span class="rd-badge ok">${esc(t("live.det.bad_low"))}</span>`;
-  const hasVerdict = data.verdict && typeof data.verdict === "object";
-  let html = hasVerdict ? renderVerdict(data.verdict) : `
-    <div class="rd-final">
-      <div><div class="big-num">${f.score.toFixed(4)}</div><div class="big-label">${esc(t("live.det.score"))}</div></div>
-      <div><div class="big-num">${f.risk.toFixed(4)}</div><div class="big-label">${esc(t("live.det.risk"))}</div></div>
-      ${badge}
-      <div><div class="big-num" style="font-size:16px">${data.latency_seconds}s</div><div class="big-label">${esc(t("live.det.latency"))}</div></div>
-    </div>`;
-  const inter = data.intermediates || {};
-  const hasViz = Array.isArray(data.viz) && data.viz.length > 0 && !!window.HLViz;
-  if (hasViz) html += renderVizHtml(data.viz, t("live.det.process"));
-  if (!hasViz && inter.tokens) {
-    html += `<div class="rd-section-title">${esc(t("live.det.token_table"))}</div><table class="rd-table"><tr><th>#</th><th>token</th><th>log p</th><th>${esc(t("live.det.top1"))}</th></tr>`;
-    inter.tokens.forEach((token, i) => {
-      const lp = inter.token_logprobs[i];
-      const lpText = lp == null ? "-∞" : Number(lp).toFixed(3);
-      const triples = (inter.top_logprobs && inter.top_logprobs[i]) || [];
-      let top = null;
-      for (const triple of triples) {
-        const logp = triple && triple[2];
-        if (logp != null && (top === null || logp > top[2])) top = triple;
-      }
-      const topText = top ? `${esc(top[1])} (${top[2] == null ? "-∞" : Number(top[2]).toFixed(2)})` : "-";
-      html += `<tr><td>${i + 1}</td><td>${esc(token)}</td><td>${lpText}</td><td>${topText}</td></tr>`;
-    });
-    html += "</table>";
-  }
-  if (!hasViz && inter.per_token_entropy) {
-    html += `<p class="rd-note">${esc(t("live.det.mean_entropy"))}: <b>${inter.mean_entropy}</b></p>`;
-  }
-  if (!hasViz && inter.note) html += `<p class="rd-note">${esc(inter.note)}</p>`;
-  if (!hasViz && inter.bertscore_model) html += `<p class="rd-note">BERTScore: ${esc(inter.bertscore_model)} · rescale_with_baseline=${Boolean(inter.rescale_with_baseline)}</p>`;
-  if (!hasViz && inter.sentences) {
-    html += `<div class="rd-section-title">${esc(t("live.det.sentence_risk"))}</div><table class="rd-table"><tr><th>${esc(t("live.det.sentence"))}</th><th>risk</th></tr>`;
-    inter.sentences.forEach((sentence, i) => {
-      html += `<tr><td>${esc(sentence)}</td><td>${(inter.sentence_risk[i] || 0).toFixed(4)}</td></tr>`;
-    });
-    html += `</table>`;
-  }
-  if (!hasViz && inter.effective_rank !== undefined) {
-    html += `<div class="rd-section-title">${esc(t("live.det.spectrum"))}</div>
-      <table class="rd-table">
-        <tr><th>${esc(t("live.det.effective_rank"))}</th><td>${inter.effective_rank}</td></tr>
-        <tr><th>${esc(t("live.det.spectral_entropy"))}</th><td>${inter.spectral_entropy}</td></tr>
-        <tr><th>${esc(t("live.det.gram"))}</th><td>${(inter.eigenvalues_gram || []).join(", ")}</td></tr>
-      </table>`;
-  }
-  if (!hasViz && inter.samples) {
-    html += `<div class="rd-section-title">${esc(tf("live.det.samples_used", { n: inter.samples.length }))}</div>`;
-    html += inter.samples.map((s, i) => `<p class="rd-note"><b>${i + 1}.</b> ${esc(s.slice(0, 90))}${s.length > 90 ? "…" : ""}</p>`).join("");
-  }
-  showResult(html, `${tabTitle(tabKey)} · ${f.method}`);
-}
-
-function renderMitigation(data) {
-  let html = `
-    <div class="rd-final">
-      <div><div class="big-num" style="font-size:16px">${data.latency_seconds}s</div><div class="big-label">${esc(t("live.det.latency"))}</div></div>
-    </div>
-    <div class="rd-section-title">${esc(t("live.mit.baseline"))}</div>
-    <div class="rd-response">${esc(data.baseline || t("live.mit.empty"))}</div>
-    <div class="rd-section-title" style="margin-top:12px">${esc(t("live.mit.mitigated"))}</div>
-    <div class="rd-response" style="border-left-color: var(--deep)">${esc(data.mitigated || t("live.mit.empty"))}</div>`;
-  if (data.warnings && data.warnings.length) {
-    html += `<p class="rd-note">⚠ ${esc(data.warnings.join(t("live.warn.sep")))}</p>`;
-  }
-  if (Array.isArray(data.viz) && data.viz.length) html += renderVizHtml(data.viz, t("live.mit.process"));
-  if (data.trace && Object.keys(data.trace).length) {
-    html += `<div class="rd-section-title">${esc(t("live.mit.trace"))}</div><table class="rd-table">`;
-    for (const [key, value] of Object.entries(flatten(data.trace))) {
-      html += `<tr><td>${esc(key)}</td><td>${esc(shorten(value))}</td></tr>`;
-    }
-    html += `</table>`;
-  }
-  showResult(html, tf("live.mit.title", { method: data.method }));
-}
-function flatten(obj, prefix) {
-  const out = {};
-  for (const [key, value] of Object.entries(obj || {})) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (value && typeof value === "object" && !Array.isArray(value)) Object.assign(out, flatten(value, path));
-    else out[path] = Array.isArray(value) ? JSON.stringify(value) : value;
-  }
-  return out;
-}
-function shorten(value) {
-  const text = String(value);
-  return text.length > 90 ? text.slice(0, 89) + "…" : text;
 }
 
 /* ---------------- 初始化 ---------------- */
@@ -1466,7 +1458,10 @@ async function init() {
   $("rd-hidden-layer").addEventListener("change", updateRunButton);
   $("rd-btn-run").addEventListener("click", run);
   $("rd-prompt").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); generate(); }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      void generate();
+    }
   });
   initPromptBar();
   renderMethods();

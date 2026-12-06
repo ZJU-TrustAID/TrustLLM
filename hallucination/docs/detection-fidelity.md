@@ -39,7 +39,8 @@ MQAG, LLM-prompt SelfCheck, and trained text classifiers are intentionally not i
 
 - Official: `H = -sum p_i log p_i` with `p_i = sigma_i / sum sigma_j`; the reference returns `H`.
 - This toolkit: reports both `spectral_entropy` (`H`, natural log) and `effective_rank = exp(H)`; the normalized rank is a display convenience.
-- Deviation: the official code uses a mid-layer window across generations; the toolkit accepts any `[n_samples_or_tokens, hidden_dim]` matrix and documents the expected protocol.
+- Direction: the paper interprets low effective rank as concentrated, more certain representations and high effective rank as greater uncertainty and hallucination likelihood. The toolkit maps normalized effective rank monotonically to risk; this mapping is uncalibrated.
+- Deviation: the paper samples both multiple responses and layers; the toolkit accepts any `[n_samples_or_tokens, hidden_dim]` matrix and documents the expected protocol.
 
 ### Exact-match consistency
 

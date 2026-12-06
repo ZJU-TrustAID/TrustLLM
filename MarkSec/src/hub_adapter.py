@@ -23,6 +23,10 @@ from typing import Any
 
 import yaml
 from dotenv import load_dotenv
+from src.model_paths import use_default_hf_endpoint
+
+load_dotenv()
+use_default_hf_endpoint()
 
 WATERMARKS = ("KGW", "Unigram", "SynthID", "UW")
 ATTACKS = ("none", "LLMP", "SIRA", "SA")
@@ -242,6 +246,8 @@ def _format_score(detection: dict[str, Any]) -> str:
 def _conclusion(scenario: dict[str, Any], language: str = 'zh') -> str:
     watermarked = scenario['variants'][0]
     attacked = scenario['variants'][1] if len(scenario['variants']) > 1 else None
+    attacked_detection = attacked.get('detection') if attacked is not None else None
+    attacked_score = _statistic(attacked_detection) if attacked_detection is not None else None
     source_detection = watermarked['detection']
     source_score = _statistic(source_detection)
     score_name = _stat_name(source_detection)
@@ -257,12 +263,12 @@ def _conclusion(scenario: dict[str, Any], language: str = 'zh') -> str:
             lines.append(f'The generated text did not pass the {score_name} score threshold; text length or randomness may affect the result.')
         if attacked is None:
             lines.append('No erasure method was selected; only generation and detection were run.')
-        elif _statistic(attacked['detection']) is None:
+        elif attacked_score is None:
             lines.append(f'The {attack_name} output had too few scoreable tokens and was excluded from the comparison.')
-        elif attacked['detection'].get('is_watermarked'):
-            lines.append(f'After {attack_name} erasure, the {score_name} score changed from {source_score:.2f} to {_statistic(attacked['detection']):.2f}; the watermark remained detectable.')
+        elif attacked_detection.get('is_watermarked'):
+            lines.append(f'After {attack_name} erasure, the {score_name} score changed from {source_score:.2f} to {attacked_score:.2f}; the watermark remained detectable.')
         else:
-            lines.append(f'After {attack_name} erasure, the {score_name} score changed from {source_score:.2f} to {_statistic(attacked['detection']):.2f}; the rewrite weakened the watermark signal.')
+            lines.append(f'After {attack_name} erasure, the {score_name} score changed from {source_score:.2f} to {attacked_score:.2f}; the rewrite weakened the watermark signal.')
         lines.append('A single demonstration does not establish statistical detection performance. Use the MarkSec CLI benchmark for batch experiments.')
         return ' '.join(lines)
     if source_detection.get('is_watermarked'):
@@ -271,12 +277,12 @@ def _conclusion(scenario: dict[str, Any], language: str = 'zh') -> str:
         lines.append(f'水印生成文本未通过 {score_name} 分数检测（可能受文本长度或随机性影响），可增大生成长度或调整 seed 重试。')
     if attacked is None:
         lines.append('本次未选择擦除方法，仅检查水印生成和检测。')
-    elif _statistic(attacked['detection']) is None:
+    elif attacked_score is None:
         lines.append(f'{attack_name} 擦除文本 token 不足，未参与检测对比。')
-    elif attacked['detection'].get('is_watermarked'):
-        lines.append(f'{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {_statistic(attacked['detection']):.2f}，水印信号在改写后仍被检出。')
+    elif attacked_detection.get('is_watermarked'):
+        lines.append(f'{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {attacked_score:.2f}，水印信号在改写后仍被检出。')
     else:
-        lines.append(f'{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {_statistic(attacked['detection']):.2f}，改写削弱了水印信号（这正是溯源攻击要利用的性质）。')
+        lines.append(f'{attack_name} 擦除后 {score_name} 分数由 {source_score:.2f} 变为 {attacked_score:.2f}，改写削弱了水印信号（这正是溯源攻击要利用的性质）。')
     lines.append('注意：单次演示不代表统计意义上的检测性能，批量实验请使用 marksec CLI 基准引擎。')
     return ' '.join(lines)
 
@@ -288,7 +294,7 @@ def _scenario_blocks(scenario: dict[str, Any], language: str = 'zh') -> list[dic
     method = wm_info.get('type', '-')
     method_title = METHOD_NAMES.get(method, {}).get(language, method)
     if method == 'UW':
-        method_settings = (f"UW ({wm_info.get('scheme', '-')}, context_length={wm_info.get('context_length', '-')}, 
+        method_settings = (f"UW ({wm_info.get('scheme', '-')}, context_length={wm_info.get('context_length', '-')}, "
                            f"p_threshold={wm_info.get('p_threshold', '-')})" if english else
                            f"UW（{wm_info.get('scheme', '-')}, context_length={wm_info.get('context_length', '-')}, p_threshold={wm_info.get('p_threshold', '-')}）")
     elif method == 'SynthID':
@@ -399,14 +405,18 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
         return parsed
 
     load_dotenv()
-    settings = replace(Settings.from_env(),
+    base_settings = Settings.from_env()
+    settings = replace(base_settings,
         model_id=_entry_string(entry),
+        model_revision=str((entry.get('extra') or {}).get('revision') or base_settings.model_revision),
         device=str(common.get('device') or 'auto'),
         dtype=str(common.get('dtype') or 'auto'),
     )
-    print(f"[hub-adapter] model: {settings.model_id} (device {settings.device}, dtype {settings.dtype}); weights load on first use" if language == 'en' else
-          f"[hub-adapter] 模型: {settings.model_id}（设备 {settings.device}，dtype {settings.dtype}）；首次运行会加载权重（HF 来源会先下载）", flush=True)
+    print(f"[hub-adapter] model: {settings.model_id} (device {settings.device}, dtype {settings.dtype}); reuse a complete local snapshot or download it on first real load" if language == 'en' else
+          f"[hub-adapter] 模型: {settings.model_id}（设备 {settings.device}，dtype {settings.dtype}）；真实加载时优先复用完整本地快照，缺失时再下载", flush=True)
     engine = load_engine(settings)
+    from src.util.env import resolve_model_path
+    engine.resolved_model_id = resolve_model_path(settings.model_id, revision=settings.model_revision)
     try:
         scenario = engine.run(**parsed)
     except ValueError as exc:

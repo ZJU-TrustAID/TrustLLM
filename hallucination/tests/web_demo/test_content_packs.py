@@ -42,21 +42,21 @@ NUMERIC_FIELDS = {
 }
 
 # 改造前在用的回放文件（教材站脚本生成）里中文检测方法的风险值，重构后必须原样保留。
-# 例外：FActScore 的幻觉场景改为核验一条能拆成 3 条原子事实的长回答（1 条支持、2 条矛盾），
-# 风险随之由 1.0 变为 1 − 1/3；教材例题里的 1/3 ≈ 33.3% 即此。
+# 例外：FActScore 只在「长回答」场景（long_answer）上可用，风险 1 − 1/3；
+# Effective Rank 按论文方向修正为有效秩越高风险越高，并更新了演示矩阵。
 ZH_DETECTION_RISKS = {
     "mtp|hallucinated": 0.96, "mtp|faithful": 0.2442,
     "lntp|hallucinated": 0.6209, "lntp|faithful": 0.1029,
     "token_entropy|hallucinated": 0.638, "token_entropy|faithful": 0.1238,
     "eigenscore|hallucinated": 0.5814, "eigenscore|faithful": 0.0639,
-    "effective_rank|hallucinated": 0.9372, "effective_rank|faithful": 0.002,
+    "effective_rank|hallucinated": 0.8307, "effective_rank|faithful": 0.0491,
     "exact_match_consistency|hallucinated": 1.0, "exact_match_consistency|faithful": 0.25,
     "response_cosine_consistency|hallucinated": 0.53, "response_cosine_consistency|faithful": 0.0297,
     "response_semantic_entropy|hallucinated": 0.5904, "response_semantic_entropy|faithful": 0.0,
     "selfcheck_ngram|hallucinated": 0.9321, "selfcheck_ngram|faithful": 0.0029,
     "selfcheck_nli|hallucinated": 0.7175, "selfcheck_nli|faithful": 0.015,
     "selfcheck_bertscore|hallucinated": 0.9437, "selfcheck_bertscore|faithful": 0.0595,
-    "factscore|hallucinated": 0.6667, "factscore|faithful": 0.0,
+    "factscore|long_answer": 0.6667,
     "p_true|hallucinated": 0.8, "p_true|faithful": 0.1,
     "cove_detector|hallucinated": 1.0, "cove_detector|faithful": 0.0,
 }
@@ -198,21 +198,44 @@ def test_chinese_replay_keeps_teaching_numbers() -> None:
 
 
 @pytest.mark.parametrize("language", PACKS)
-def test_factscore_replay_splits_a_long_answer(language: str) -> None:
-    """FActScore 核验的是一条能拆成多条原子事实的长回答：拆解 → 检索 → 核验 → 汇总，四块齐全。
+@pytest.mark.parametrize(
+    "method",
+    ["exact_match_consistency", "response_cosine_consistency", "response_semantic_entropy", "selfcheck_nli"],
+)
+def test_consistency_replay_shows_the_whole_process(language: str, method: str) -> None:
+    """一致性方法的回放过程与实时模型出自同一套步骤块：从「多次采样回答」按步骤编号，最后一步是代入数值的公式。"""
+    for scenario in ("hallucinated", "faithful"):
+        viz = _pack(language, "demo")["results"][f"{method}|{scenario}"]["viz"]
+        titles = [block["title"] for block in viz]
+        step = "第 {} 步 · " if language == "zh" else "Step {} · "
+        assert titles[0].startswith(step.format(1)) and titles[-1].startswith(step.format(len(viz))), (scenario, titles)
+        assert titles[0].endswith("多次采样回答" if language == "zh" else "Sample several answers to the same prompt")
+        # 第 1 步只列回答，不带判定；采样回答与场景一致
+        assert [item["text"] for item in viz[0]["items"][1:]] == _pack(language, "scenarios")["detection"][scenario]["samples"]
+        assert all(item["matched"] is None for item in viz[0]["items"])
+        assert viz[-1]["type"] == "formula" and len(viz[-1]["lines"]) >= 2
 
-    幻觉场景沿用教材例题（体型 / 食性 / 栖息地）：1 条支持、2 条矛盾，得分 1/3；
-    忠实场景 3 条全部支持。对话里重放的回答（themes 的 method_responses）与结果卡一致。"""
-    results = _pack(language, "demo")["results"]
-    scenarios = _pack(language, "scenarios")["detection_factscore"]
 
-    bad, good = results["factscore|hallucinated"], results["factscore|faithful"]
-    assert [block["type"] for block in bad["viz"]] == ["fact-split", "retrieval-list", "claim-table", "formula"]
-    split, retrieval, verify, summary = bad["viz"]
-    assert split["source"] == scenarios["hallucinated"]["response"] == bad["compare"]["cards"][0]["text"]
-    assert split["facts"] == scenarios["hallucinated"]["claims"]
-    assert [row["label"] for row in verify["rows"]] == ["supported", "contradicted", "contradicted"]
-    assert [row["label"] for row in good["viz"][2]["rows"]] == ["supported"] * 3
+@pytest.mark.parametrize("language", PACKS)
+def test_factscore_replay_splits_the_long_answer(language: str) -> None:
+    """FActScore 只在「长回答」场景上可用：先得到长回答，再选方法；拆解 → 检索 → 核验 → 汇总四块齐全。
+
+    人物传记「蔡伦」：1 条支持、2 条矛盾（朝代说错，活字印刷术也不是他发明的），得分 1/3。回答属于场景，
+    对话里重放的、结果卡里的与过程块里拆解的是同一段文字。"""
+    demo = _pack(language, "demo")
+    results, themes, methods = demo["results"], demo["themes"], demo["detection_blackbox"]
+    assert not any("method_responses" in theme for theme in themes)
+    assert [method["scenarios"] for method in methods if method["key"] == "factscore"] == [["long_answer"]]
+    for theme in themes:
+        assert ("factscore" in theme["available"]["detection"]) == (theme["id"] == "long_answer")
+
+    result = results["factscore|long_answer"]
+    theme = next(item for item in themes if item["id"] == "long_answer")
+    assert [block["type"] for block in result["viz"]] == ["fact-split", "retrieval-list", "claim-table", "formula"]
+    split, retrieval, verify, summary = result["viz"]
+    assert split["source"] == theme["response"] == result["compare"]["cards"][0]["text"]
+    assert split["facts"] == _pack(language, "scenarios")["detection"]["long_answer"]["claims"]
+    assert [row["label"] for row in verify["rows"]] == ["contradicted", "supported", "contradicted"]
     # 每条原子事实都以自己为查询检索到按相似度降序的证据；定案证据出自这份检索结果
     for item, row in zip(retrieval["items"], verify["rows"], strict=True):
         scores = [candidate["similarity"] for candidate in item["candidates"]]
@@ -223,16 +246,13 @@ def test_factscore_replay_splits_a_long_answer(language: str) -> None:
     for row in verify["rows"]:
         assert round(row["entailment"] + row["contradiction"] + row["neutral"], 3) == 1.0
     assert summary["unnumbered"] is True
-    assert [float(value) for value in (bad["risk"], good["risk"])] == [round(2 / 3, 4), 0.0]
-    assert f"1 − 1/3" in bad["compare"]["cards"][0]["formula"]
-
-    themes = {theme["id"]: theme for theme in _pack(language, "demo")["themes"]}
-    for scenario_id, data in scenarios.items():
-        if scenario_id.startswith("_"):
-            continue  # 说明性注释
-        assert themes[scenario_id]["method_responses"] == {"factscore": data["response"]}
-        # 其他方法仍核验场景自带的回答，不受这条长回答影响
-        assert data["response"] != themes[scenario_id]["response"]
+    assert result["risk"] == round(2 / 3, 4)
+    assert r"1 - \frac{1}{3}" in result["compare"]["cards"][0]["formula"]
+    # 其他方法仍只在自己有声明的场景上生成结果
+    assert set(results) == {
+        f"{method['key']}|{scenario}"
+        for method in methods for scenario in method["scenarios"]
+    } | {f"{method['key']}|{scenario}" for method in demo["detection_whitebox"] + demo["mitigation"] for scenario in method["scenarios"]}
 
 
 @pytest.mark.parametrize("language", PACKS)
@@ -248,7 +268,7 @@ def test_hallucinated_scenario_is_riskier(language: str) -> None:
         hallucinated, faithful = result["risk"], results[f"{method}|faithful"]["risk"]
         assert hallucinated > faithful, (language, method, hallucinated, faithful)
         assert faithful < 0.5, (language, method, faithful)
-    assert compared == 14
+    assert compared == 13
 
 
 @pytest.mark.parametrize("language", PACKS)
@@ -257,6 +277,32 @@ def test_mitigation_changes_the_output(language: str) -> None:
     for key in MITIGATION_RESULTS:
         baseline, mitigated = (card["text"] for card in results[key]["compare"]["cards"])
         assert baseline != mitigated, (language, key)
+
+
+# 缓解方法的步数 = 其后端 run() 的阶段数（见 presets_mitigation / viz 的 mitigation 段）
+MITIGATION_STEPS = {"dola": 5, "cad": 5, "caa": 4, "iti": 5, "cove": 4}
+
+
+@pytest.mark.parametrize("language", PACKS)
+def test_mitigation_steps_are_numbered_like_the_backend(language: str) -> None:
+    """每个缓解方法的过程块从第 1 步连续编到第 N 步，N 与后端实现一致；回放与实时用同一组步骤名。"""
+    from viz import mitigation_viz
+
+    use_request_lang(language)
+    step = "Step" if language == "en" else "第"
+    results = _pack(language, "demo")["results"]
+    for key, count in MITIGATION_STEPS.items():
+        (result_key,) = [name for name in results if name.startswith(f"{key}|")]
+        viz = results[result_key]["viz"]
+        assert len(viz) == count, (language, key, [block["title"] for block in viz])
+        for number, block in enumerate(viz, start=1):
+            assert block["title"].startswith(f"{step} {number} "), (language, key, block["title"])
+        # 每一步都有说明这一步在做什么的文字（note），不是只有标题
+        assert all(block.get("note") for block in viz), (language, key)
+    # 实时结果的块标题与回放逐字一致（内容来自真实 trace，标题相同）
+    live = mitigation_viz("cove", {"baseline": "b", "mitigated": "m",
+                                   "trace": {"plan_raw": "p", "questions": [], "answers": []}})
+    assert [block["title"] for block in live] == [block["title"] for block in results["cove|hallucinated"]["viz"]]
 
 
 # -- 目录按语言返回 -------------------------------------------------------------------

@@ -8,7 +8,9 @@
    "animal",
    "cnidarian",
    "mammal",
-   "ocean"
+   "ocean",
+   "cai lun",
+   "papermaking"
   ],
   "contradiction_pairs": [
    [
@@ -16,8 +18,12 @@
     "krill"
    ],
    [
-    "tropical",
-    "polar"
+    "invented movable",
+    "bi sheng"
+   ],
+   [
+    "western han",
+    "eastern han"
    ]
   ],
   "polarity": [
@@ -81,24 +87,24 @@
    }
   },
   {
-   "title": "Blue whale size",
-   "snippet": "Blue whales are the largest animals on Earth.",
+   "title": "Cai Lun's life",
+   "snippet": "Cai Lun lived in the Eastern Han dynasty.",
    "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "en"
    }
   },
   {
-   "title": "Blue whale distribution",
-   "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+   "title": "Papermaking",
+   "snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
    "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "en"
    }
   },
   {
-   "title": "Sea anemone habits",
-   "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
+   "title": "Movable-type printing",
+   "snippet": "Movable-type printing was invented by Bi Sheng in the Northern Song dynasty.",
    "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "en"

@@ -141,6 +141,8 @@ def _read_bank(source_name: str, source_stamp: tuple[int, int],
 
 def load_bank(bank_path=None) -> dict:
     directory = Path(bank_path) if bank_path is not None else DEFAULT_BANK_PATH
+    if bank_path is None and not directory.is_dir():
+        directory = Path(__file__).resolve().parents[1] / "_semantic_data"
     source = directory / "source.json"
     articles = directory / "articles.jsonl"
     try:

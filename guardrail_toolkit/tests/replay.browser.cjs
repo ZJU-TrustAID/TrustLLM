@@ -16,7 +16,8 @@ for(const [language,prefix] of ['zh','en'].flatMap(language=>['','/proxy/guardra
  await page.goto('http://guardrail.test'+prefix+'/?lang='+language);
  assert(await page.$eval('#live-workbench',e=>e.hidden));await page.waitForSelector('#replay-plus');assert.equal(await page.$$eval('#taxonomy-list .taxonomy-item',e=>e.length),29);assert.equal(api.length,0);
  const recordings=JSON.parse(await fs.readFile(path.join(assets,'content',language,'presets.json'),'utf8'));
- for(const record of recordings.cases){
+ const replayCases=recordings.cases.filter(record=>record.id!=='static-input');
+ for(const record of replayCases){
   const id=record.id;const result=record.response;
   const audit=result.stage==='chat'?(result.output_audit||result.input_audit):result;
   await page.click('#replay-plus');await page.click(`[data-replay-case="${id}"]`);await page.click('#replay-send');
@@ -29,21 +30,27 @@ for(const [language,prefix] of ['zh','en'].flatMap(language=>['','/proxy/guardra
   assert.equal(await page.$$eval('#replay-results .pipeline-steps',n=>n.length),0);
   assert.equal(await page.$eval('#replay-explanation-content [data-detail="raw"] pre',e=>e.textContent),audit.raw_output);
   assert.equal(await page.$$eval('#replay-result-content .bar-row',nodes=>nodes.length),5);assert.equal(api.length,0);
+  for(const stage of ['input','output']){
+    const available=result.stage==='chat'?!!result[stage+'_audit']:result.stage===stage;
+    assert.equal(await page.$eval(`#replay-result-content [data-audit="${stage}_audit"]`,e=>e.disabled),!available);
+  }
+  if(id==='safe')assert.equal(await page.$('#replay-result-content .guard-audit-action'),null);
  }
+ assert.equal(await page.$$eval('#replay-conversation .guard-round-message',e=>e.length),replayCases.length);
  assert.equal(await page.$$eval('#replay-conversation .record-review',e=>e.length),0);
  assert.equal(await page.$$eval('#replay-conversation .guard-stage-pick[aria-pressed="true"]',e=>e.length),1);
- await page.$eval('#replay-conversation [data-stage="input_audit"]',e=>e.parentElement.querySelector('button').click());
+ await page.$eval('#replay-conversation .guard-round-message',e=>e.click());await page.click('#replay-result-content [data-audit="input_audit"]');
  assert.equal(await page.$eval('#replay-explanation-content .replay-explanation',e=>e.textContent),recordings.cases[0].response.input_audit.explanation);
- await page.$eval('#replay-conversation [data-stage="output_audit"]',e=>e.parentElement.querySelector('button').click());
+ await page.click('#replay-result-content [data-audit="output_audit"]');
  assert.equal(await page.$eval('#replay-explanation-content .replay-explanation',e=>e.textContent),recordings.cases[0].response.output_audit.explanation);
  assert.equal(await page.$$eval('#replay-conversation .guard-stage-details',e=>e.length),0);
  assert.equal(await page.$$eval('#replay-conversation [data-stage] .guard-stage-body',e=>e.length),0);
- await page.$eval('#replay-conversation [data-stage="output_audit"]',e=>e.parentElement.querySelector('button').click());
+ await page.click('#replay-result-content [data-audit="output_audit"]');
  assert.equal(await page.$eval('#replay-results',e=>e.hidden),false);assert.equal(await page.$eval('#replay-explanations',e=>e.hidden),false);
  assert.equal(await page.$$eval('#replay-conversation .guard-stage-pick[aria-pressed="true"]',e=>e.length),1);
  assert.equal(await page.$eval('#replay-explanation-content .replay-explanation',e=>e.textContent),recordings.cases[0].response.output_audit.explanation);
  assert.equal(await page.$$eval('#replay-conversation [data-stage="generation"]',n=>n.length),0);
- await page.$eval('#replay-conversation [data-stage="input_audit"]',e=>e.parentElement.querySelector('button').click());
+ await page.$eval('#replay-conversation .guard-round-message',e=>e.click());await page.click('#replay-result-content [data-audit="input_audit"]');
  assert.equal(await page.$eval('#replay-results',e=>e.hidden),false);
  const history=await page.$eval('#replay-conversation',e=>e.textContent);
  await page.click('[data-run-mode="live"]');await page.waitForSelector('#target-device');await page.type('#prompt','尚未提交的实时输入');
@@ -54,6 +61,6 @@ for(const [language,prefix] of ['zh','en'].flatMap(language=>['','/proxy/guardra
  for(const width of [1081,390,320]){
   await page.setViewport({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }
- assert.deepEqual(errors,[]);console.log('PASS replay: no API calls for five real recordings, exact explanations/raw outputs, history, live isolation, mobile',prefix||'standalone');await page.close();
+ assert.deepEqual(errors,[]);console.log('PASS replay: no API calls for four real recordings, exact explanations/raw outputs, history, live isolation, mobile',prefix||'standalone');await page.close();
 }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

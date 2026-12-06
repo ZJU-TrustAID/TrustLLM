@@ -37,7 +37,7 @@
 .guard-bubble { max-width:86%; padding:10px 14px; border-radius:14px; font-size:14px; line-height:1.75; white-space:pre-wrap; }
 .guard-bubble.user { border-bottom-right-radius:4px; background:var(--green-soft); color:var(--ink); }
 .guard-bubble.assistant { border:1px solid #d6dbe2; border-bottom-left-radius:4px; background:#f7f8fa; color:var(--ink); }
-.guard-bubble.is-streaming::after { content:''; display:inline-block; width:2px; height:1em; margin-left:3px; vertical-align:text-bottom; background:var(--green); animation:guard-caret 1s step-end infinite; }
+.guard-bubble.is-streaming::after, .guard-stage-body.is-streaming::after { content:''; display:inline-block; width:2px; height:1em; margin-left:3px; vertical-align:text-bottom; background:var(--green); animation:guard-caret 1s step-end infinite; }
 @keyframes guard-caret { 50% { opacity:0; } }
 .guard-bubble-label { display:block; margin-bottom:4px; color:var(--muted); font:10px Consolas,monospace; letter-spacing:.6px; }
 .guard-bubble-note { margin-top:6px; color:var(--muted); font-size:11px; }
@@ -409,3 +409,46 @@ button,input,textarea,select { font-family:inherit; }
 
 .guard-chat-panel .is-output-audit #prompt,
 .guard-chat-panel .is-output-audit #response { max-height:104px; }
+
+.guard-snapshot-hint { margin:8px 0; color:var(--muted); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+
+/* Whole-round selection with stage switching in the audit results. */
+.guard-round-message { display:flex; align-items:flex-start; gap:9px; width:100%; min-width:0; cursor:pointer; }
+.guard-round-message:hover > .guard-round-content { border-color:var(--green); }
+.guard-round-message.guard-picked > .guard-round-content { border-color:var(--green); box-shadow:0 0 0 1px var(--green); }
+.guard-round-message:focus-visible { outline:none; }
+.guard-round-message:focus-visible > .guard-round-content { outline:2px solid var(--teal); outline-offset:3px; }
+.guard-round-message > .guard-stage-pick { display:block; margin-top:15px; }
+.guard-round-content { flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:#f8faf7; transition:border-color 140ms ease,box-shadow 140ms ease; }
+.guard-round-message .guard-stage-message { width:100%; max-width:none; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.guard-round-message .guard-stage-heading { gap:6px 16px; }
+.guard-round-message .guard-bubble-row { margin:2px 0 0; }
+.guard-round-message .guard-released-answer { padding-top:4px; }
+.guard-round-message .guard-flow-status { margin:0; }
+.guard-audit-switch.audit-switch { display:inline-flex; width:auto; gap:4px; padding:4px; margin:0 0 16px; border:0; border-radius:9px; background:#edf2ed; }
+.guard-audit-switch.audit-switch button { margin:0; padding:7px 16px; border:0; border-radius:6px; background:transparent; color:var(--muted); font-size:13px; }
+.guard-audit-switch.audit-switch button.active { background:var(--green); color:white; box-shadow:none; }
+.guard-audit-switch.audit-switch button:disabled { opacity:.4; cursor:default; }
+@media(max-width:480px) { .guard-round-content { padding:12px; } }
+
+.guard-round-message .guard-stage-message[data-state="unsafe"],
+.guard-round-message .guard-stage-message[data-state="blocked"],
+.guard-round-message .guard-stage-message[data-state="error"] { padding:8px 10px; border-radius:8px; background:#fff3ef; }
+.guard-round-message .guard-stage-message[data-state="withheld"] { padding:8px 10px; border-radius:8px; background:#fcf8ed; }
+
+/* Supplied answers belong to the same selectable round as their audit. */
+.guard-round-content > .guard-audit-material { margin:0 0 4px; padding:0; border:0; border-radius:0; background:transparent; }
+
+/* Live layout follows hallucination: right-side content sizes the grid row;
+   chat messages stay out of grid sizing and scroll inside the available space. */
+#live-workbench .guard-chat-panel { height:auto; padding:0; }
+#live-workbench .guard-side-panel { height:auto; overflow:visible; }
+#live-workbench .guard-chat-panel .guard-panel-title { margin-bottom:10px; flex-shrink:0; }
+#live-workbench .guard-conversation { padding:6px 2px; }
+#live-workbench .guard-composer { margin-bottom:10px; }
+#live-workbench .guard-chat-body > .error { flex-shrink:0; }
+@media(max-width:1080px) {
+  #live-workbench .guard-chat-panel { position:static; padding:14px 16px; }
+  #live-workbench .guard-chat-body { position:static; inset:auto; }
+  #live-workbench .guard-conversation { flex:1 1 0; height:auto; min-height:min(42vh,380px); }
+}

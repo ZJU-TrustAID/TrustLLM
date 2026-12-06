@@ -96,9 +96,8 @@ def test_real_models_release_idle_manual_and_reload(tmp_path):
         assert request("/api/model/unload", {})[0] == 200
         warm_baseline = memory()
         report["manual_guard_unloaded_mib"] = warm_baseline
-        # First inference creates a CUDA context; subsequent unloads must return
-        # within 100 MiB of this context-only baseline.
-        assert warm_baseline <= baseline + 1024
+        # The worker exits on release, reclaiming the CUDA context too.
+        assert warm_baseline <= baseline + 100
         code, second = request("/api/check", payload)
         assert code == 200 and second["label"] == first["label"], second
         print("GPU acceptance: XGuard manual release and deterministic reload passed", flush=True)

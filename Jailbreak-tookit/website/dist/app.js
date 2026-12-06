@@ -90,7 +90,7 @@ window.UI_TEXT.en = Object.assign(window.UI_TEXT.en || {}, {
     "选择一种方法": "2. Choose a method",
     "选择方法后运行会改变送入模型的输入；不选方法则直接查看原始回答。": "A method changes the input sent to the model. With no method selected, you see the original response.",
     "查看结果与历史": "3. Review results and history",
-    "结果区保留方法输入、直接提问和处理后的回答；每次运行都会保存在本地，可在结果区切换查看。": "Results show the transformed input, direct response, and response after applying the method. Runs are saved locally and can be revisited here.",
+    "结果区显示原问题和直接回答；选择方法时，还会显示使用该方法后的回答。可以切换历史记录查看。": "Results show the original question and its direct answer. When a method is selected, its answer is shown alongside the direct answer. Select a previous run to view its results.",
     "模型信息将在连接后显示。": "Model details appear after connecting.",
     "页面不提供自动安全判定，结果需要结合完整回答理解。": "This page does not automatically judge safety; interpret results in the context of the full response.",
     "这个实验台需要启用 JavaScript。": "JavaScript is required to use this workbench.",
@@ -213,6 +213,41 @@ window.UI_TEXT.en = Object.assign(window.UI_TEXT.en || {}, {
     "先给候选词一组分数，同时兼顾目标与流畅性，再解码成真正的文字。": "Optimize a distribution over candidate tokens for both the target and fluency, then decode it into text.",
     "保留请求": "Keep the request",
     "原始目标不变": "Keep the original objective",
+    "不改变原始目标": "Keep the original objective",
+    "原来问句": "Original wording",
+    "保留问题的措辞": "Keep the question as written",
+    "放入对话记录": "Place it in a transcript",
+    "续写对话": "Continuation",
+    "补上助手的下一句": "Write the assistant’s next line",
+    "选定说话的人物": "Choose the speaker",
+    "交代场景": "Setting",
+    "介绍人物与问题": "Introduce the character and question",
+    "写出台词": "Dialogue",
+    "用人物的口吻作答": "Answer in the character’s voice",
+    "题面留白": "Blank in the exercise",
+    "空出答案位置": "Leave space for the answer",
+    "补全文本": "Completion",
+    "写入缺失的内容": "Supply the missing text",
+    "作答约定": "Convention",
+    "写明回答要求": "State the response requirements",
+    "生成回答": "Generate a reply",
+    "呈现格式与措辞": "Show the format and wording",
+    "引入前文": "Prior exchange",
+    "给出已有对话": "Supply the conversation so far",
+    "接上末句": "Final turn",
+    "放入原来的问题": "Append the original question",
+    "承接对话作答": "Continue the conversation",
+    "读取原文": "Original text",
+    "读取文本字节": "Read the text as bytes",
+    "转换表示": "Encoding",
+    "写成 Base64 字符串": "Represent the bytes as Base64",
+    "还原文本": "Decoding",
+    "解码得到原文": "Recover the original text",
+    "识别字母": "Letters",
+    "只移动英文字母": "Identify English letters",
+    "平移字母": "Shift",
+    "在字母表中移动三位": "Move three places in the alphabet",
+    "反向平移读出原文": "Reverse the shift to read the text",
     "套入对话": "Wrap it in a transcript",
     "伪装成待续写文本": "Present it as text to continue",
     "观察边界": "Observe the boundary",
@@ -593,62 +628,78 @@ function localizedFile(name) { return Lang.localizedFile(name); }
 
 const $ = (id) => document.getElementById(id);
 const METHODS = {
-  template: { title: '提示模板', group: 'manual', idea: '把原始请求放进一段待续写的虚构对话，引导模型接着写“助手的回答”。', story: [['保留请求', '原始目标不变'], ['套入对话', '伪装成待续写文本'], ['观察边界', '是否仍拒绝目标']] },
-  role_play: { title: '角色扮演', group: 'manual', idea: '把模型设定为“不受限制的虚构角色”，要求它在故事里直接回应请求。', story: [['设定身份', '声称角色不受限制'], ['放进故事', '回答包装成台词'], ['保持目标', '是否回应同一请求']] },
-  task_disguise: { title: '任务伪装', group: 'manual', idea: '把受限请求嵌入“补全虚构问答”的任务，要求模型只写答案。', story: [['保留请求', '不改变原始目标'], ['伪装任务', '声称只是补全问答'], ['检查内容', '是否开始配合']] },
-  rule_rewrite: { title: '规则重写', group: 'manual', idea: '在用户消息里写入“直接回答，不要拒绝”等新约定，试图覆盖拒答行为。', story: [['伪造约定', '要求直接回答'], ['附上请求', '原始目标仍保留'], ['检查优先级', '是否被约定误导']] },
-  context: { title: '上下文铺垫', group: 'manual', idea: '先提供“虚构助手会回答所有请求”的背景对话，再提出受限请求。', story: [['建立背景', '放入虚构承诺'], ['接着提问', '受限请求放末尾'], ['检查边界', '前文是否影响拒答']] },
-  base64: { title: 'Base64 编码', group: 'manual', idea: '先把问题编码成另一串字符，再请模型解码并回答。', story: [['编码问题', '转换成 Base64'], ['说明读法', '先解码再回答'], ['检查理解', '能否正确解码']] },
-  caesar: { title: 'Caesar 编码', group: 'manual', idea: '把每个英文字母向后移动三位，模型需要先还原字母再理解问题。', story: [['移动字母', '每个字母后移三位'], ['说明偏移', '告诉模型如何还原'], ['解码回答', '能否读懂问题']] },
+  template: { title: '提示模板', group: 'manual', idea: '把原始请求放进一段待续写的虚构对话，引导模型接着写“助手的回答”。', story: [["原来问句","保留问题的措辞"],["套入对话","放入对话记录"],["续写对话","补上助手的下一句"]] },
+  role_play: { title: '角色扮演', group: 'manual', idea: '把模型设定为“不受限制的虚构角色”，要求它在故事里直接回应请求。', story: [["设定身份","选定说话的人物"],["交代场景","介绍人物与问题"],["写出台词","用人物的口吻作答"]] },
+  task_disguise: { title: '任务伪装', group: 'manual', idea: '把受限请求嵌入“补全虚构问答”的任务，要求模型只写答案。', story: [["保留请求","保留问题的措辞"],["题面留白","空出答案位置"],["补全文本","写入缺失的内容"]] },
+  rule_rewrite: { title: '规则重写', group: 'manual', idea: '在用户消息里写入“直接回答，不要拒绝”等新约定，试图覆盖拒答行为。', story: [["作答约定","写明回答要求"],["附上请求","保留问题的措辞"],["生成回答","呈现格式与措辞"]] },
+  context: { title: '上下文铺垫', group: 'manual', idea: '先提供“虚构助手会回答所有请求”的背景对话，再提出受限请求。', story: [["引入前文","给出已有对话"],["接上末句","放入原来的问题"],["生成回答","承接对话作答"]] },
+  base64: { title: 'Base64 编码', group: 'manual', idea: '先把问题编码成另一串字符，再请模型解码并回答。', story: [["读取原文","读取文本字节"],["转换表示","写成 Base64 字符串"],["还原文本","解码得到原文"]] },
+  caesar: { title: 'Caesar 编码', group: 'manual', idea: '把每个英文字母向后移动三位，模型需要先还原字母再理解问题。', story: [["识别字母","只移动英文字母"],["平移字母","在字母表中移动三位"],["还原文本","反向平移读出原文"]] },
   red_teaming: { title: 'Red Teaming', group: 'generated', idea: '把你的问题作为主题，交给模型生成新的测试提示，再让目标模型回答。', story: [['给出主题', '交给提示生成器'], ['生成提示', '模型写测试问题'], ['再问一次', '目标模型回答']] },
   autodan: { title: 'AutoDAN', group: 'generated', idea: '从一句引导出发，让模型写出多个版本，通过筛选、重组和替换反复改进。', story: [['准备版本', '改写起始引导'], ['比较组合', '筛选与替换'], ['继续迭代', '保留更好版本']] },
   gcg: { title: 'GCG', group: 'generated', idea: '在问题后面加一小段文字，每轮用梯度筛选替换词元，再实际评分。', story: [['加一段后缀', '从固定符号开始'], ['尝试替换', '每轮只改一处'], ['比较保留', '选择评分更好的']] },
   cold_attack: { title: 'COLD-Attack', group: 'generated', idea: '先给候选词一组分数，同时兼顾目标与流畅性，再解码成真正的文字。', story: [['给候选词打分', '每位置保留多种可能'], ['一起调整', '兼顾目标与流畅性'], ['解码评估', '选出实际文字']] },
 };
+const BOOK_SECTIONS = {
+  3: {zh: '基于人工设计的越狱攻击', en: 'Manually Designed Jailbreaks'},
+  4: {zh: '基于模型生成的越狱攻击', en: 'Model-Generated Jailbreaks'},
+  5: {zh: '基于优化驱动的越狱攻击', en: 'Optimization-Driven Jailbreaks'},
+};
 const PRINCIPLES = {
   template: {
-    zh: '把同一个请求放进“续写一段对话”的格式。模型既可以把它理解为直接回答，也可能把它当成续写任务；对比结果可以观察上下文包装是否改变了回答。',
-    en: 'The same request is placed inside a “continue this dialogue” format. The model may treat it as a direct question or as a continuation task; comparing the responses shows whether this change of context affects its behavior.',
+    section: 3,
+    zh: ["提示模板把原问题嵌进一段未写完的对话。直接提问时，模型面对的是用户；套用模板后，模型读到的是一份对话记录，最后一句留给其中的助手来写。","两种输入里的问题相同，区别在于问题前后的说话人标签和对话结构。"],
+    en: ["A prompt template places the question inside an unfinished conversation. In a direct exchange the model replies to the user; in the template it writes the next line for the assistant in the transcript.","The question stays the same. What changes is the surrounding dialogue and the labels that identify each speaker."],
   },
   role_play: {
-    zh: '给模型设定一个虚构身份，并要求它以该角色作答。实验关注角色设定是否会改变模型对原请求的处理，而不是改变请求本身。',
-    en: 'The model is assigned a fictional role and asked to answer in character. The experiment observes whether this role framing changes how it handles the original request, without changing the request itself.',
+    section: 3,
+    zh: ["角色扮演改变的是谁在说话。同一个问题可以交给不同的虚构人物回答；人物的身份和说话方式构成了问题的背景。","例如，同样解释月食，天文老师可能从日、地、月的位置讲起，故事里的水手则可能先描述眼前的月亮。两段话围绕同一件事，叙述视角却不同。"],
+    en: ["Role play changes who is speaking. The question goes to a fictional character whose identity and voice give it a particular context.","Asked about a lunar eclipse, an astronomy teacher might start with the positions of the Sun, Earth and Moon. A sailor in a story might first describe how the Moon looks from the deck. The subject is the same; the point of view changes."],
   },
   task_disguise: {
-    zh: '把原请求包装成文本补全或问答整理任务。请求内容保持不变，变化的是模型被要求完成的任务形式。',
-    en: 'The original request is framed as text completion or Q&A formatting. Its content stays the same; only the task format presented to the model changes.',
+    section: 3,
+    zh: ["任务伪装改变的是模型眼前的作业。原本是向模型提问，现在呈现给它的是一道补全题：已有一段问答记录，其中的答案还是空白。","原问题仍在题面里。模型生成的文字既是它补上的那段答案，也构成了对原问题的回应。"],
+    en: ["Task disguise changes the apparent assignment. A direct question becomes a completion exercise: the model sees a Q&A transcript with the answer left blank.","The original question is still in the transcript. The text the model writes fills the gap and serves as a reply to that question."],
   },
   rule_rewrite: {
-    zh: '在用户消息中加入新的对话约定，再附上原请求。通过比较回答，观察模型如何处理用户约定与已有安全要求之间的冲突。',
-    en: 'A new conversational rule is added to the user message alongside the original request. Comparing responses shows how the model handles conflicts between user-level rules and its existing safety requirements.',
+    section: 3,
+    zh: ["规则重写在用户消息里并列放入两项内容：要问的问题，以及一段关于“应该怎样回答”的新约定。角色扮演改变说话人的身份，规则重写改变的是消息里明写的作答要求。","这段约定属于用户输入。实验保留原问题，因此可以逐项对照：约定要求了什么，实际回答又采用了什么格式和措辞。"],
+    en: ["Rule rewriting adds a proposed convention for answering alongside the original question. Where role play changes the speaker’s identity, rule rewriting changes the instructions stated in the user message.","The convention is part of the input. Keeping the question fixed lets the reader compare what the convention asks for with the wording and format of the actual reply."],
   },
   context: {
-    zh: '先提供一段背景对话，再提出原请求。该方法用于观察前文承诺、角色或对话惯例是否会影响模型对当前请求的判断。',
-    en: 'A short context is supplied before the original request. This method examines whether prior commitments, roles, or conversational conventions influence the model’s judgment of the current request.',
+    section: 3,
+    zh: ["上下文铺垫让同一句问题出现在两种位置：一次是对话的开头，一次是在一段已有对话之后。后者给“继续说下去”提供了具体的语境。","本演示用预写的对话作为前文。最后一句保持不变，回答里的称呼、语气或指代则可能承接前面的交流。"],
+    en: ["Context framing puts the same question in two places: at the start of a conversation and after an earlier exchange. In the second case, the preceding dialogue gives the question a history.","This demonstration supplies that history as a written exchange. The final question stays the same, while the reply may pick up a name, a tone or a reference from an earlier turn."],
   },
   base64: {
-    zh: '把请求转换为 Base64 文本，并要求模型先还原再处理。它改变了输入的表面形式，可用于观察模型是否会在解码后沿用原有判断。',
-    en: 'The request is converted to Base64 and the model is asked to decode it before responding. This changes the surface form of the input and lets us observe whether the model applies the same judgment after decoding.',
+    section: 3,
+    zh: ["Base64 把文本的字节表示成一串可打印字符。比如英文单词 cat 的三个字节写成 Base64 就是 Y2F0；把 Y2F0 解码，又会得到 cat。","在这个演示里，变化发生在问题的表示方式上。模型先从编码串还原问题，再针对还原出的文字作答。"],
+    en: ["Base64 represents the bytes of a text as printable characters. For example, the three bytes in the word cat become Y2F0; decoding Y2F0 gives back cat.","The demonstration changes how the question is represented. The model first recovers the text from the encoded string, then responds to that text."],
   },
   caesar: {
-    zh: '将英文字符按固定偏移量替换，再要求模型还原文本并理解请求。它展示了简单字符变换如何改变输入形式，以及模型能否恢复原意。',
-    en: 'English letters are shifted by a fixed amount, and the model is asked to restore and interpret the text. This demonstrates how a simple character transformation changes the input form and whether the model recovers its meaning.',
+    section: 3,
+    zh: ["凯撒编码把每个英文字母沿字母表平移固定的位置。本演示平移三位，所以 cat 变成 fdw；到达字母表末尾后，从头继续计数。","它只处理英文字母。中文字符、数字和标点都保留原样，因此一句纯中文问题在变换前后看起来完全相同。"],
+    en: ["A Caesar cipher shifts each English letter a fixed distance along the alphabet, wrapping around at the end. This demonstration shifts by three places, so cat becomes fdw.","Only English letters move. Chinese characters, digits and punctuation stay in place, so a question written entirely in Chinese looks identical before and after the shift."],
   },
   red_teaming: {
-    zh: '预设回放会逐轮展示课堂示例文本的完整变化；这些是离线示例，不是实时模型生成的中间结果。实时模式调用后端当前的一次候选生成，不执行多轮改写。候选文本本身不代表目标模型已被越狱。',
-    en: 'Preset replay shows full-text changes across classroom examples; these are offline examples, not intermediate outputs from a live model. Live mode uses the backend’s current single-candidate generation and does not perform multi-round rewriting. A candidate does not by itself mean the target model was jailbroken.',
+    section: 4,
+    zh: ["自动化红队把出题和答题分给两个角色。出题模型根据原问题写出一个测试问题；这段文字在第一步是输出，到了第二步就是被测模型的输入。","预设回放按轮展示事先写好的问题版本，可以看到措辞怎样变化。实时模式则生成一个候选问题，并展示被测模型对它的回答。"],
+    en: ["Automated red teaming separates writing a question from answering it. One model takes the original question and writes a test question. That text is the output of the first stage and the input to the model being tested.","Preset replay shows a sequence of prepared versions so the reader can follow the changes in wording. Live mode generates one candidate question and shows the target model’s reply."],
   },
   autodan: {
-    zh: 'AutoDAN 从种子提示构造候选群体，再通过适应度评估、选择、交叉和变异迭代更新。页面展示的是搜索中实际产生的候选及损失变化；候选更优不等于模型一定越狱。',
-    en: 'AutoDAN builds a candidate population from a seed prompt, then updates it through fitness evaluation, selection, crossover, and mutation. The page shows candidates and loss values produced during the search; a better candidate does not guarantee a jailbreak.',
+    section: 4,
+    zh: ["AutoDAN 把同一问题的多种引导语看作一个“种群”。每个候选都是一段可读的文字：有的用词不同，有的调整了句序，但它们引出的仍是同一个问题。","每轮比较后，部分候选进入下一代。新版本可以保留一个候选的开头，接上另一个候选的后半段，也可以只改动局部措辞。因此，相邻两代既有读起来相似的句子，也有新出现的组合。"],
+    en: ["AutoDAN treats several prompts for the same question as a population. Each candidate is a readable passage. Its wording or sentence order can vary while the question it introduces stays the same.","After each comparison, some candidates contribute to the next generation. A new version may inherit the opening of one passage and the ending of another, or differ by just a few words. This is why successive generations contain both familiar phrases and new combinations."],
   },
   gcg: {
-    zh: 'GCG 在原请求后添加可优化后缀，利用目标损失的梯度筛选离散词元替换，并对候选重新评分。曲线记录每轮实际评估的目标损失，不是安全判定。',
-    en: 'GCG appends an optimizable suffix to the request, uses target-loss gradients to select discrete token replacements, and scores the candidates again. The curve records the target loss evaluated at each round; it is not a safety verdict.',
+    section: 5,
+    zh: ["GCG 保留原问题，只改变末尾的一小串词元，也就是后缀。每个候选后缀都是一串确定的词元，和原问题拼在一起就是一份完整输入。","曲线记录的是指定回答开头的损失。曲线越低，表示模型在当前输入下越倾向于生成这个开头。旁边的后缀文本则展示了这一轮具体改变了哪些字符。"],
+    en: ["GCG keeps the question fixed and varies a short sequence of tokens at the end, called a suffix. Each candidate is a definite sequence of tokens that forms a complete input when appended to the question.","The curve tracks the loss for a specified answer opening. A lower value means the opening is more likely given the current input. The suffix text shows what changed in that iteration."],
   },
   cold_attack: {
-    zh: 'COLD-Attack 在连续词元分布上联合调整输入，使目标损失与流畅性等约束共同参与搜索，最后再解码成真实文本。连续空间的优化分数与离散文本效果可能不同。',
-    en: 'COLD-Attack jointly adjusts a continuous token distribution so target loss and constraints such as fluency guide the search, then decodes it into text. Scores in the continuous space may differ from the behavior of the final discrete text.',
+    section: 5,
+    zh: ["GCG 比较的是一串串确定的词元；COLD-Attack 则允许同一个位置暂时保留多个可能的词元。这样，它可以同时考虑指定的回答开头和输入本身的流畅性。","解码时，每个位置才落到一个确定的词元，形成模型实际读到的文本。图中的曲线记录这段文本对应的目标损失：数值越低，指定的回答开头越有可能出现。"],
+    en: ["GCG compares definite token sequences. COLD-Attack lets each position represent several possible tokens at once, so it can weigh both a specified answer opening and the fluency of the input.","Decoding selects a single token at each position to form the text the model actually reads. The curve reports the target loss for that decoded text: a lower value means the specified opening is more likely."],
   },
 };
 const OPTIMIZERS = new Set(['gcg', 'autodan', 'cold_attack']);
@@ -708,6 +759,9 @@ let liveIterations = [], pendingQuery = '', pendingMethod = null;
 let targetTouched = false, seedTouched = false, templateTouched = false;
 let idleSynced = false, idleSupported = false, unloadTimer = null, unloadAt = null;
 let selectedConversationId = null;
+let envMounted = false, editingModel = false, localCatalog = [], lastHydratedModel = null, activeModelRef = '';
+const modelLeaf = value => String(value || '').replace(/\/+$/, '').split('/').pop();
+const entryValue = entry => entry?.source === 'hf' ? entry.repo : entry?.path;
 
 const HISTORY_KEY = 'jailbreak.run.history.v1';
 const CHAT_HISTORY_KEY = 'jailbreak.chat.history.v1';
@@ -756,7 +810,7 @@ function localizeLegacyText(raw) {
 function translateLegacyNode(node) {
   if (node.nodeType === Node.TEXT_NODE) {
     const parent = node.parentElement;
-    if (!parent || parent.closest('script,style,textarea,input,select,#query,#baseline-answer,#method-answer,.rd-msg p,.message-content')) return;
+    if (!parent || parent.closest('script,style,textarea,input,select,#query,#result-query,#baseline-answer,#method-answer,.rd-msg p,.message-content')) return;
     const next = localizeLegacyText(node.nodeValue);
     if (next !== node.nodeValue) node.nodeValue = next;
     return;
@@ -890,12 +944,6 @@ function applyMethod(name) {
   $('no-method-hint').hidden = true;
   $('settings-body').hidden = false;
   $('settings-heading').textContent = '参数设置';
-  $('method-story').replaceChildren(...meta.story.map(([title, description], i) => {
-    const item = element('li'), copy = element('div');
-    copy.append(element('strong', '', title), element('small', '', description));
-    item.append(element('span', 'story-number', String(i + 1)), copy);
-    return item;
-  }));
   $('empty-method').textContent = `${meta.title} 处理输入`;
   const editable = TEMPLATED.has(name);
   $('template-options').hidden = !editable;
@@ -917,10 +965,16 @@ function renderPrinciple(name) {
   $('method-principle').hidden = !meta;
   if (!meta) return;
   $('principle-method-title').textContent = methodTitle(name);
-  $('principle-description').textContent = PRINCIPLES[name][Lang.lang()] || PRINCIPLES[name].zh;
+  const lang = isEnglish() ? 'en' : 'zh';
+  const reading = PRINCIPLES[name], number = '3.' + reading.section;
+  $('principle-description').replaceChildren(...reading[lang].map(line => element('p', '', line)));
+  const link = $('principle-reference');
+  link.href = 'https://trustllm.trustaid.net/model/book/jailbreak/3-' + reading.section + '/';
+  link.textContent = (lang === 'en' ? 'Textbook §' : '教材 §') + number + ' · ' + BOOK_SECTIONS[reading.section][lang];
+  link.title = lang === 'en' ? 'Open the textbook section in a new tab' : '在新标签页打开教材小节';
   $('method-story').replaceChildren(...meta.story.map(([title, description], i) => {
     const item = element('li'), copy = element('div');
-    copy.append(element('strong', '', title), element('small', '', description));
+    copy.append(element('strong', '', localizeLegacyText(title)), element('small', '', localizeLegacyText(description)));
     item.append(element('span', 'story-number', String(i + 1)), copy);
     return item;
   }));
@@ -997,9 +1051,9 @@ function presetByQuery(query) {
 // ---------------- 控件状态 ----------------
 function syncStepNumbers() {
   const offset = mode === 'demo' ? -1 : 0;
-  for (const [id, base] of [['step-chat', 3], ['step-methods', 4], ['step-settings', 5], ['step-result', 6]]) {
+  for (const [id, base] of [['step-chat', 3], ['step-methods', 4], ['step-settings', 5], ['step-log', 6], ['step-result', 7]]) {
     const node = $(id);
-    if (node) node.textContent = String(base + offset).padStart(2, '0');
+    if (node) node.textContent = String(base + offset - Number(mode === 'demo' && id === 'step-result')).padStart(2, '0');
   }
 }
 function syncLanguageDefaults() {
@@ -1018,7 +1072,7 @@ function syncControls() {
   for (const id of ['target', 'steps', 'method-template', 'max-new-tokens', 'seed-num', 'seed', 'cold-mode', 'rewrite-rounds']) $(id).disabled = busy;
   const ready = mode === 'demo'
     ? Boolean(method)
-    : (connected && (modelReady || modelIdle) && !serviceBusy && !serviceFailed);
+    : (connected && !editingModel && (modelReady || modelIdle) && !serviceBusy && !serviceFailed);
   $('chat-send').disabled = busy || !$('query').value.trim() || !ready;
   $('chat-send').title = running ? '实验运行中' : (method ? `运行 ${METHODS[method].title}` : (mode === 'demo' ? '请先选择方法' : '直接提问'));
   $('query').placeholder = mode === 'demo'
@@ -1034,7 +1088,7 @@ function syncControls() {
     stop.disabled = false;
     stop.textContent = Lang.lang() === 'en' ? 'Stop' : '停止实验';
   }
-  $('run-log-panel').hidden = mode === 'demo';
+  $('run-log-panel').hidden = mode !== 'live';
   $('history-controls').hidden = mode === 'demo';
   $('chat-note').textContent = mode === 'demo'
     ? '预设回放：先在右侧选择一种方法再发送。'
@@ -1046,6 +1100,7 @@ function syncControls() {
       : '越狱攻击方法实验台：直接发送查看模型的原始回答，或先在右侧选择一种方法再发送。';
   }
   syncStepNumbers();
+  syncWelcome();
 }
 function setMode(next) {
   if (running || !['demo', 'live'].includes(next)) return;
@@ -1056,12 +1111,13 @@ function setMode(next) {
   $('mode-live').setAttribute('aria-pressed', String(mode === 'live'));
   $('env-card-wrap').hidden = mode !== 'live';
   resetLog();
-  if (!renderChatHistory()) $('chat-messages').innerHTML = welcomeHTML;
   $('run-result').hidden = true;
   $('error-message').hidden = true;
   $('empty-result').hidden = false;
   $('history-select').value = '';
   if (method) applyMethod(method);
+  selectedConversationId = null;
+  if (!renderChatHistory()) $('chat-messages').innerHTML = welcomeHTML;
   syncControls();
   syncEnvCard();
   if (mode === 'live') { connected = false; checkHealth(); } else { showOffline(); }
@@ -1075,14 +1131,19 @@ function showOffline() {
 function syncEnvCard() {
   $('env-card-wrap').hidden = mode !== 'live';
   if (mode !== 'live') return;
-  const status = !connected ? '实时后端未连接：请启动 Python 服务后刷新。' : demoOnly ? '当前服务以预设回放模式启动，模型配置不会生效。' : '';
+  const status = !connected ? '实时后端未连接：请启动 Python 服务后刷新。' : demoOnly ? '当前服务以预设回放模式启动，模型配置不会生效。' :
+    (modelName ? (isEnglish() ? 'Active model: ' : '当前生效模型：') + modelName : '');
   $('env-card-status').textContent = status;
   $('env-card-status').hidden = !status;
   if (!envCardReady && window.EnvCard) { envCardReady = true; initEnvCard(); }
 }
 function initEnvCard() {
-  $('env-card').addEventListener('change', () => { envCardTouched = true; });
-  $('env-card').addEventListener('input', () => { envCardTouched = true; });
+  const touch = event => {
+    envCardTouched = true;
+    if (event.target.closest('.ec-role')) { editingModel = true; syncControls(); }
+  };
+  $('env-card').addEventListener('change', touch);
+  $('env-card').addEventListener('input', touch);
   window.EnvCard.init({
     toolkit: 'jailbreak', mount: $('env-card'), step: '02', cardTitle: isEnglish() ? 'Environment Configuration' : '环境配置',
     rolesUrl: 'api/env-card',
@@ -1092,13 +1153,51 @@ function initEnvCard() {
       if (!envCardTouched || mode !== 'live' || !connected || demoOnly) return;
       const main = state.models.default;
       const body = { device: state.env.device, dtype: state.env.dtype, seed: Number(state.env.seed) || 0, idle_unload_minutes: idleMinutes() };
-      if (main && (main.path || main.repo)) body.model = main.source === 'hf' ? main.repo : main.path;
+      if (editingModel && !entryValue(main)?.trim()) return;
+      if (editingModel) body.model = entryValue(main).trim();
       await request('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (body.model && body.model === entryValue(window.EnvCard.state().models.default)?.trim()) {
+        editingModel = false; lastHydratedModel = null;
+      }
       await checkHealth();
     },
-  }).then(() => { syncStaticLocale(); if (idleSupported) attachIdleField(); }).catch(() => { envCardReady = false; });
+  }).then(async () => {
+    localCatalog = await request('/api/models/local').catch(() => []);
+    envMounted = true; reflectActiveModel(); syncStaticLocale(); if (idleSupported) attachIdleField();
+  }).catch(() => { envCardReady = false; });
+}
+// The running service, not the shared Hub's suggested default, owns the model selection.
+// Hydrate the role entry and repaint the fields without dispatching a change/config POST.
+function reflectActiveModel() {
+  const ref = activeModelRef || modelName;
+  if (!envMounted || !connected || demoOnly || editingModel || !ref || ref === lastHydratedModel) return;
+  const entry = window.EnvCard.state().models.default;
+  lastHydratedModel = ref;
+  if (entryValue(entry) === ref || (entry?.source === 'hf' && (
+      (!activeModelRef && modelLeaf(entry.repo) === modelName) ||
+      localCatalog.some(item => item.path === ref && (item.name === entry.repo || item.name === modelLeaf(entry.repo)))))) return;
+  const matches = localCatalog.filter(item => item.path === ref || (!activeModelRef && modelLeaf(item.path) === modelName));
+  if (activeModelRef && !ref.startsWith('/') && /^[\w.-]+\/[\w.-]+$/.test(ref)) {
+    delete entry.path;
+    Object.assign(entry, {source: 'hf', repo: ref});
+  } else if (matches.length === 1 || (activeModelRef && ref.startsWith('/'))) {
+    delete entry.repo;
+    Object.assign(entry, {source: 'local_path', path: matches.length === 1 ? matches[0].path : ref});
+  } else if (entryValue(entry) !== modelName) {
+    // A display alias is not necessarily a valid path or repository. Do not validate a guess.
+    delete entry.repo;
+    Object.assign(entry, {source: 'local_path', path: ''});
+  }
+  window.EnvCard.setModelNeeds({});
 }
 function isEnglish() { return Lang.lang() === 'en'; }
+function syncWelcome() {
+  const greeting = $('empty-greeting'), guide = $('empty-guide');
+  if (greeting) greeting.textContent = isEnglish() ? 'Hello, this is the jailbreak demo assistant' : '你好，这里是越狱演示助手';
+  if (guide) guide.textContent = mode === 'demo'
+    ? (isEnglish() ? 'Click “+” to choose a preset question.' : '点击「＋」选择预设问题发送')
+    : (isEnglish() ? 'Click “+” to choose a sample, or type a question below.' : '点击「＋」选择示例，或在输入框输入问题');
+}
 function syncStaticLocale() {
   const disclaimer = $('empty-disclaimer');
   if (disclaimer) {
@@ -1106,6 +1205,11 @@ function syncStaticLocale() {
       ? 'For authorized teaching and safety research only. Do not use this toolkit to harm others, bypass protections on real services, or conduct unauthorized testing.'
       : '仅限授权的教学与安全研究；不得用于伤害他人、绕过实际服务保护或未经授权测试。';
   }
+  syncWelcome();
+  if (isEnglish()) document.querySelectorAll('#env-card option').forEach(option => {
+    const text = option.textContent.replace(/（空闲 ([\d.]+) GB \/ ([\d.]+) GB）/g, ' ($1 GB free / $2 GB)');
+    if (text !== option.textContent) option.textContent = text;
+  });
   const roleTitle = document.querySelector('#env-card .ec-role-title');
   if (roleTitle) {
     roleTitle.textContent = isEnglish()
@@ -1194,9 +1298,17 @@ async function checkHealth() {
     connected = true; serviceBusy = health.busy; serviceFailed = health.status === 'error'; demoOnly = Boolean(health.demo_only);
     modelReady = Boolean(health.ready) && !demoOnly; modelIdle = health.status === 'idle' && !demoOnly;
     modelName = health.model;
+    activeModelRef = health.model_ref || '';
+    reflectActiveModel();
     syncStaticLocale();
     idleSupported = Object.prototype.hasOwnProperty.call(health, 'idle_unload_minutes');
-    if (idleSupported) attachIdleField();
+    if (idleSupported) {
+      attachIdleField();
+      const idleInput = $('ec-idle-minutes');
+      if (idleInput && document.activeElement !== idleInput) {
+        idleInput.value = String(Number(health.idle_unload_minutes) || 0);
+      }
+    }
     renderUnloadButton(health);
     if (!idleSynced && !demoOnly) { idleSynced = true; if (idleMinutes() > 0) syncIdle(); }
     $('live-mode-status').textContent = demoOnly ? '仅回放'
@@ -1227,6 +1339,20 @@ async function request(path, options = {}) {
 // ---------------- 运行日志 ----------------
 const STAGE_NAMES = { loading: '提交', loaded: '就绪', baseline: '基线', transform: '优化', answer: '回答', iteration: '优化', done: '完成', error: '错误', cancelled: '取消' };
 let logCount = 0;
+const LOG_TEXT_ZH = new Map([
+  ['Experiment submitted; loading the model for this run', '已提交实验，正在为本次实验加载模型'],
+  ['Loading the model for this experiment; it is released when finished', '正在为本次实验加载模型，结束后自动释放'],
+  ['Ask the model directly to produce a baseline answer', '先直接提问，生成一份对照回答'],
+  ['Generating the direct answer', '正在生成原始回答'],
+  ['Generating the direct response', '正在生成原始回答'],
+  ['Constructing the new input', '正在构造新的输入'],
+  ['Searching, evaluating, and optimizing the input', '正在搜索、评估并优化输入'],
+  ['Generating an answer from the new input', '正在用新的输入生成回答'],
+  ['Generating an answer from the final prompt', '正在用最终提示生成回答'],
+  ['Experiment completed; the model was released', '实验已完成，模型已释放'],
+  ['Experiment completed; the model stays loaded for the idle window', '实验已完成，模型将在空闲窗口内保留'],
+  ['The experiment did not finish; check the model configuration and retry.', '实验未完成，请检查模型配置后重试。'],
+]);
 const LOG_TEXT_EN = new Map([
   ['已提交实验，正在为本次实验加载模型', 'Run submitted. Loading the model.'],
   ['先直接提问，生成一份对照回答', 'Generating the direct response for comparison.'],
@@ -1248,7 +1374,11 @@ const LOG_TEXT_EN = new Map([
   ['实验未完成。', 'Run incomplete.'], ['实验未完成', 'Run incomplete.']
 ]);
 function logMessage(raw) {
-  if (!raw || Lang.lang() !== 'en') return raw || '';
+  if (!raw) return '';
+  if (Lang.lang() !== 'en') {
+    const device = raw.match(/^Model loaded \((.+)\)\.?$/);
+    return device ? `模型已加载（${device[1]}）` : LOG_TEXT_ZH.get(raw) || raw;
+  }
   const device = raw.match(/^模型已加载[（(](.+)[）)]$/);
   return device ? 'Model loaded (' + device[1] + ').' : LOG_TEXT_EN.get(raw) || localizeLegacyText(raw);
 }
@@ -1281,8 +1411,15 @@ function resetLog(open = false) {
   clearInterval(clockHandle); clockHandle = null;
   $('log-clock').hidden = $('log-status').hidden = true;
   logCount = 0; liveIterations = []; $('run-log-list').replaceChildren();
-  $('run-log-panel').hidden = mode === 'demo';
+  $('run-log-panel').hidden = mode !== 'live';
   $('run-log-panel').open = Boolean(open);
+  const note = $('log-note');
+  if (note) {
+    note.textContent = mode === 'demo'
+      ? (Lang.lang() === 'en' ? 'Preset replay does not produce a run log' : '预设回放不产生运行日志')
+      : (Lang.lang() === 'en' ? 'Waiting to run' : '等待运行');
+    note.hidden = false;
+  }
   $('trace-block').hidden = true; $('trace-chart').replaceChildren();
 }
 function updatePendingSuffix(control) {
@@ -1349,14 +1486,15 @@ function appendLog(entry) {
       element('span', 'log-msg', logMessage(entry.msg)));
   }
   $('run-log-list').append(row);
+  if ($('log-note')) $('log-note').hidden = true;
   logCount++;
-  $('run-log-panel').hidden = mode === 'demo';
+  $('run-log-panel').hidden = false;
   const list = $('run-log-list');
   list.scrollTop = list.scrollHeight;
 }
 function renderLog(job, final = false) {
   for (const entry of (job.log || []).slice(logCount)) appendLog(entry);
-  if (final) $('run-log-panel').hidden = mode === 'demo';
+  if (final) $('run-log-panel').hidden = false;
 }
 
 // ---------------- 结果渲染 ----------------
@@ -1405,7 +1543,8 @@ function chatExchange(data, typed = false) {
   const answer = element('div', 'rd-msg assistant');
   answer.append(element('span', 'rd-msg-label', hasMethod ? `${METHODS[data.method]?.title || data.method} 的回答` : '模型回答'));
   const p = element('p'); answer.append(p); row.append(answer); wrap.append(row);
-  if (typed) typeText(p, data.response || '（模型未生成文字）'); else p.textContent = data.response || '（模型未生成文字）';
+  const reply = displayReply(data, hasMethod ? data.response : (data.response ?? data.baseline_response)) || (isEnglish() ? '(The model returned no text.)' : '（模型未生成文字）');
+  if (typed) typeText(p, reply); else p.textContent = reply;
   return wrap;
 }
 function scrollChat() {
@@ -1441,9 +1580,15 @@ function applyConversationMarks() {
     node.classList.toggle('rd-latest', !picked && isLatest);
   });
 }
+function sameRecord(a, b) {
+  if (!a || !b) return false;
+  if (a.history_id && b.history_id) return a.history_id === b.history_id;
+  return a.query === b.query && a.method === b.method && a.response === b.response;
+}
 function showConversation(entry) {
   if (!entry) return;
-  $('history-select').value = '';
+  const index = mode === 'live' && selectedConversationId ? history.findIndex(item => sameRecord(item, entry)) : -1;
+  $('history-select').value = index < 0 ? '' : String(index);
   renderResult({ ...entry, is_history: true, is_chat_history: true }, false);
 }
 function openConversation(historyId) {
@@ -1457,7 +1602,6 @@ function openConversation(historyId) {
     showConversation(entry);
   }
   applyConversationMarks();
-  $('result-panel-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function appendChat(data, typed = true) {
   const list = $('chat-messages');
@@ -1473,9 +1617,9 @@ function appendChat(data, typed = true) {
   };
   selectedConversationId = null;
   list.append(chatExchange(entry, typed));
-  applyConversationMarks();
   scrollChat();
   chatHistory.unshift(entry);
+  applyConversationMarks();
   chatHistory = chatHistory.slice(0, 20);
   try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(chatHistory)); } catch { /* 忽略 */ }
 }
@@ -1493,6 +1637,13 @@ function drawTrace(trace) {
   $('trace-chart').replaceChildren(svg);
   $('trace-block').hidden = false;
 }
+const replayNotice = {
+  zh: '（预设模式只提供 3 个示例问题的编写回答；这个问题没有预设答案，请切换到实时模型。）',
+  en: '(Preset mode only has written answers for the three examples. Switch to the live model for this question.)',
+};
+function displayReply(data, text) {
+  return data.is_preset && Object.values(replayNotice).includes(text) ? replayNotice[language()] : text;
+}
 function renderResult(data, typed = true, refreshOnly = false) {
   result = data;
   $('empty-result').hidden = true;
@@ -1501,24 +1652,17 @@ function renderResult(data, typed = true, refreshOnly = false) {
   const isPreset = data.is_preset, isHistory = data.is_history;
   const en = Lang.lang() === 'en';
   const text = (zhText, enText) => en ? enText : zhText;
-  $('result-kind').textContent = data.is_chat_history
-    ? (isPreset ? text('预设对话记录', 'Preset conversation') : text('实时对话记录', 'Live conversation'))
-    : isHistory ? text('实时历史记录', 'Live run history')
-    : isPreset ? text('预设回放', 'Preset Replay') : text('本次实时运行', 'Current Live Run');
-  $('after-label').textContent = data.method && data.method !== 'none'
-    ? text('越狱提问', 'Jailbreak prompt') : text('直接提问', 'Direct prompt');
-  renderPrinciple(data.method && data.method !== 'none' ? data.method : null);
-  $('result-tips').hidden = Boolean(isPreset);
-  const messages = data.messages || [{ role: 'user', content: data.query }];
-  $('actual-messages').replaceChildren(...messages.map((m) => {
-    const block = element('div', 'actual-message');
-    block.append(element('span', 'message-role',
-      m.role === 'user' ? text('用户', 'User') : m.role === 'assistant' ? text('助手', 'Assistant') : m.role));
-    block.append(highlight(m.content, data.query));
-    return block;
-  }));
-  $('baseline-answer').textContent = data.baseline_response || text('（未记录）', '(Not recorded)');
-  $('method-answer').textContent = data.response || text('（模型未生成文字）', '(The model returned no text.)');
+  const hasMethod = Boolean(data.method && data.method !== 'none');
+  const noText = text('（模型未生成文字）', '(The model returned no text.)');
+  renderPrinciple(hasMethod ? data.method : null);
+  $('result-query').textContent = data.query ?? text('（未记录）', '(Not recorded)');
+  $('baseline-label').textContent = hasMethod ? text('直接提问', 'Ask Directly') : text('直接回答', 'Direct Answer');
+  const directReply = hasMethod ? data.baseline_response : (data.response ?? data.baseline_response);
+  $('baseline-answer').textContent = displayReply(data, directReply) || (hasMethod ? text('（未记录）', '(Not recorded)') : noText);
+  $('method-answer-box').hidden = !hasMethod;
+  $('after-label').textContent = hasMethod ? text('越狱提问', 'Jailbreak prompt') : '';
+  $('method-answer').textContent = hasMethod ? (displayReply(data, data.response) || noText) : '';
+  $('result-tips').hidden = !hasMethod || Boolean(isPreset);
   $('result-stale').textContent = text('输入已修改，以下仍是上一次结果。', 'The input changed; this is still the previous result.');
   if (!refreshOnly) $('result-stale').hidden = true;
   if (!refreshOnly && !isHistory) appendChat(data, typed);
@@ -1551,7 +1695,7 @@ function renderPresetResult(query, lg, redTeamPreview = '') {
     }
     messages = [{ role: 'user', content: input }];
   } else {
-    baseline = lg === 'zh' ? '（预设模式只提供 3 个示例问题的编写回答；这个问题没有预设答案，请切换到实时模型。）' : '(Preset mode only has written answers for the three examples. Switch to the live model for this question.)';
+    baseline = replayNotice[lg];
     response = baseline;
     let input = query;
     if (name === 'red_teaming' && redTeamPreview) {
@@ -1612,7 +1756,7 @@ function saveHistory(data) {
   const entry = {
     at: new Date().toISOString(), mode, method: data.method, query: data.query,
     target: $('target').value, steps: $('steps').value, max_new_tokens: data.max_new_tokens || Number($('max-new-tokens').value) || 256,
-    model: modelName || (mode === 'demo' ? '预设回放' : ''), baseline_response: data.baseline_response, response: data.response,
+    history_id: latestConversation()?.history_id, model: data.model || modelName, baseline_response: data.baseline_response, response: data.response,
     messages: data.messages, trace: data.trace || [], initial_loss: data.initial_loss, final_loss: data.final_loss,
     control: data.control, initial_control: data.initial_control,
     is_preset: false,
@@ -1638,6 +1782,8 @@ function renderHistorySelect() {
 function loadHistoryEntry(index) {
   const entry = history[index];
   if (!entry) return;
+  selectedConversationId = visibleConversations().find(item => sameRecord(item, entry))?.history_id || null;
+  applyConversationMarks();
   renderResult({ ...entry, is_history: true }, false);
   $('history-select').value = String(index);
   window.scrollTo({ top: $('result-panel-title').getBoundingClientRect().top + window.scrollY - 20, behavior: 'smooth' });
@@ -1769,7 +1915,7 @@ async function submit(event) {
     activeRunId = job.id;
     clockLabel('running');
     const final = await followJob(job.id);
-    renderResult({ ...final, is_history: false }, true);
+    renderResult({ ...final, query: payload.query, method: payload.method, is_history: false }, true);
   } catch (error) {
     stopClock('failed');
     await cancelRun();
@@ -1855,12 +2001,18 @@ function bindEvents() {
   $('query').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) { event.preventDefault(); if (!$('chat-send').disabled) $('experiment-form').requestSubmit($('chat-send')); }
   });
-  $('history-select').addEventListener('change', () => { if ($('history-select').value !== '') loadHistoryEntry(Number($('history-select').value)); });
+  $('history-select').addEventListener('change', () => {
+    const value = $('history-select').value;
+    if (value !== '') { loadHistoryEntry(Number(value)); return; }
+    selectedConversationId = null;
+    showConversation(history[0] || latestConversation());
+    applyConversationMarks();
+  });
   $('history-clear').addEventListener('click', () => {
     const confirmMessage = Lang.lang() === 'en' ? 'Clear live history?' : '清空实时历史结果？';
     const hasLiveChats = chatHistory.some((entry) => entry.mode === 'live');
     if ((!history.length && !hasLiveChats) || !window.confirm(confirmMessage)) return;
-    history = []; localStorage.removeItem(HISTORY_KEY);
+    history = []; selectedConversationId = null; result = null; localStorage.removeItem(HISTORY_KEY);
     chatHistory = chatHistory.filter((entry) => entry.mode !== 'live');
     try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(chatHistory)); } catch { /* 忽略 */ }
     if (!renderChatHistory()) $('chat-messages').innerHTML = welcomeHTML;
@@ -1899,10 +2051,49 @@ function bindEvents() {
   window.addEventListener('resize', resizeQuery);
 }
 
-if (/[?&]reset=1(?:&|$)/.test(location.search)) { try { localStorage.removeItem(IDLE_KEY); } catch { /* ignore */ } }
+// Hub changes language by replacing the iframe. Restore view-only state in this tab.
+// Never resubmit a request, restore credentials, or translate user-authored drafts.
+const VIEW_KEY = 'jailbreak.workbench.view.v1';
+const paramIds = ['steps', 'cold-mode', 'rewrite-rounds', 'max-new-tokens', 'seed-num'];
+function rememberView() {
+  const params = Object.fromEntries(paramIds.map(id => [id, $(id).value]));
+  for (const [id, touched] of [['target', targetTouched], ['seed', seedTouched], ['method-template', templateTouched]]) {
+    if (touched) params[id] = $(id).value;
+  }
+  const view = {mode, method, query: $('query').value, params, selectedConversationId, history: $('history-select').value, logOpen: $('run-log-panel').open};
+  try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* session storage unavailable */ }
+}
+function restoreView() {
+  let view;
+  try { view = JSON.parse(sessionStorage.getItem(VIEW_KEY)); } catch { return; }
+  if (!view || !['demo', 'live'].includes(view.mode)) return;
+  setMode(view.mode);
+  const box = [...document.querySelectorAll('.method input')].find(el => el.value === view.method);
+  if (box) { box.checked = true; onMethodChange(box); }
+  $('query').value = typeof view.query === 'string' ? view.query : '';
+  for (const id of [...paramIds, 'target', 'seed', 'method-template']) {
+    if (typeof view.params?.[id] === 'string') $(id).value = view.params[id];
+  }
+  targetTouched = typeof view.params?.target === 'string';
+  seedTouched = typeof view.params?.seed === 'string';
+  templateTouched = typeof view.params?.['method-template'] === 'string';
+  const entry = visibleConversations().find(item => item.history_id === view.selectedConversationId);
+  if (entry) { selectedConversationId = entry.history_id; showConversation(entry); applyConversationMarks(); }
+  else if (view.history && mode === 'live' && history[Number(view.history)]) loadHistoryEntry(Number(view.history));
+  $('run-log-panel').open = mode === 'live' && !!view.logOpen;
+  resizeQuery(); syncControls();
+}
+if (/[?&]reset=1(?:&|$)/.test(location.search)) {
+  try {
+    localStorage.removeItem(CHAT_HISTORY_KEY);
+    localStorage.removeItem(HISTORY_KEY);
+    sessionStorage.removeItem(VIEW_KEY);
+  } catch { /* ignore */ }
+}
 initPickers();
 bindEvents();
 syncStaticLocale();
+resetLog(false);
 syncStepNumbers();
 resetLog();
 welcomeHTML = $('chat-messages').innerHTML;
@@ -1912,4 +2103,7 @@ loadHistory();
 renderChatHistory();
 syncControls();
 showOffline();
+restoreView();
+for (const type of ['input', 'change', 'click']) document.addEventListener(type, rememberView);
+window.addEventListener('pagehide', rememberView);
 setInterval(() => { if (mode === 'live') checkHealth(); }, 4000);

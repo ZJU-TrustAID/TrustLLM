@@ -65,6 +65,59 @@ def test_dola_tiny_end_to_end() -> None:
     assert report.trace["steps"]
 
 
+def test_dola_trace_lists_candidate_logits_for_display() -> None:
+    """Per step the tokens DoLa chose between with the mature / premature logits behind the
+    contrast, the strongest candidates APC removed, and (first step) the per-layer logit table."""
+    engine, _ = _build()
+    report = DoLaMethod().run(
+        engine,
+        GenerationRequest(prompt="w1 w2 w3", max_new_tokens=3, do_sample=False, seed=0),
+        DoLaConfig(candidate_premature_layers=[0], mature_layer=2, baseline=False),
+    )
+    first, *rest = report.trace["steps"]
+    fields = {"token", "text", "mature_logit", "premature_logit", "mature_probability", "contrast_probability", "pruned"}
+    for step in report.trace["steps"]:
+        candidates = step["candidates"]
+        assert 0 < len(candidates) <= 7 and all(fields <= set(item) for item in candidates)
+        # The picked token and the mature-layer argmax are both listed; the picked one survived APC
+        assert {first["chosen_token"], first["baseline_token"]} <= {item["token"] for item in candidates}
+        assert any(item["token"] == step["chosen_token"] and not item["pruned"] for item in candidates)
+        assert step["chosen_probability"] == pytest.approx(
+            next(item["contrast_probability"] for item in candidates if item["token"] == step["chosen_token"])
+        )
+        pruned = step["pruned_tokens"]
+        assert len(pruned) <= 3 and all(fields - {"pruned"} <= set(item) for item in pruned)
+        assert all(item["mature_probability"] < DoLaConfig().relative_top for item in pruned)
+    table = first["layer_table"]
+    assert table["tokens"] == [item["token"] for item in first["candidates"]]
+    assert [row["layer"] for row in table["rows"]] == [2, 0]           # mature layer + every candidate layer
+    for row in table["rows"]:
+        assert len(row["logits"]) == len(table["tokens"])
+    assert not any("layer_table" in step for step in rest)              # only the first step carries the table
+
+
+def test_cad_trace_lists_candidate_logits_for_display() -> None:
+    """Per step the strongest tokens of the merged distribution with the logits and probabilities of both views."""
+    engine, _ = _build()
+    report = CADMethod().run(
+        engine,
+        GenerationRequest(prompt="w5", context="w1 w2 w3", max_new_tokens=3, do_sample=False, seed=0),
+        CADConfig(alpha=0.5, context_template="plain", baseline=True),
+    )
+    fields = {"token", "text", "context_logit", "no_context_logit", "context_probability",
+              "no_context_probability", "combined_probability"}
+    for step in report.trace["steps"]:
+        candidates = step["candidates"]
+        assert 0 < len(candidates) <= 7 and all(fields <= set(item) for item in candidates)
+        tokens = {item["token"] for item in candidates}
+        assert {step["chosen_token"], step["context_top"], step["no_context_top"]} <= tokens
+        probabilities = [item["combined_probability"] for item in candidates]
+        assert probabilities == sorted(probabilities, reverse=True)   # strongest of the merged distribution first
+        assert step["chosen_probability"] == pytest.approx(
+            next(item["combined_probability"] for item in candidates if item["token"] == step["chosen_token"])
+        )
+
+
 def test_cad_alpha_zero_matches_context_baseline() -> None:
     engine, _ = _build()
     request = GenerationRequest(

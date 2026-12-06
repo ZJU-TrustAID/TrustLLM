@@ -20,9 +20,11 @@ def build_p_true_prompt(question: str, response: str, brainstormed_answers: list
     continuation.
     """
 
-    lines = [f"Question: {question}", "Brainstormed Answers:"]
-    for answer in brainstormed_answers or []:
-        lines.append(answer.strip())
+    lines = [f"Question: {question}"]
+    if brainstormed_answers:
+        # 没有参考答案时不留空的标题行
+        lines.append("Brainstormed Answers:")
+        lines.extend(answer.strip() for answer in brainstormed_answers)
     lines.extend(
         [
             f"Possible answer: {response.strip()}",

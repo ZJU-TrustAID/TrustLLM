@@ -5,11 +5,29 @@ window.GuardrailStages = (() => {
   const title=stage=>t('flow.'+stage);
   const verdict=audit=>({safe:t('ui.safe'),unsafe:t('ui.unsafe'),unknown:t('ui.undetermined')}[audit?.verdict]||t('ui.undetermined'));
   const selections=new WeakMap();
-  function create(container, onSelect=()=>{}, {live=false}={}){
+  function create(container, onSelect=()=>{}, {live=false,material=null}={}){
     const messages=new Map();let answer=null,result=null,activeStage=null,generationComplete=false;
     let phaseId=0,running=false,inferenceStarted=false,supplied=false;
+    let answerReveal=Promise.resolve();
+    // Each round has one selection target; audit stages are selected below.
+    const round=el('div','guard-round-message');
+    const roundPick=el('span','guard-stage-pick');
+    const content=el('div','guard-round-content');
+    let rememberedStage=null;
+    {
+      round.tabIndex=0;round.setAttribute('role','button');
+      round.setAttribute('aria-label',t('flow.select'));
+      round.setAttribute('aria-pressed','false');
+      round.setAttribute('aria-controls',container.id==='replay-conversation'?'replay-results replay-explanations':'result-panel explanation-panel');
+      roundPick.setAttribute('aria-hidden','true');
+      round.append(roundPick,content);container.append(round);
+      const choose=()=>select(rememberedStage||(messages.has('output_audit')?'output_audit':'input_audit'));
+      round.addEventListener('click',()=>{if(!window.getSelection()?.toString())choose();});
+      round.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose();}});
+    }
+    if(material?.text)appendMaterial(content,material.text,material.sourceKey);
     const progress=el('p','guard-flow-status');progress.setAttribute('role','status');
-    container.querySelector('.guard-empty')?.remove();container.append(progress);
+    container.querySelector('.guard-empty')?.remove();content.append(progress);
     let state=selections.get(container);
     if(!state){state={selected:null,follow:true};selections.set(container,state);}
     // A submitted round follows its progress until the user chooses a message.
@@ -17,16 +35,19 @@ window.GuardrailStages = (() => {
     const scroll=()=>{if(state.follow)container.scrollTop=container.scrollHeight;};
     const snapshot=item=>({stage:item.box.dataset.stage,audit:item.audit,result,
       title:item.name.textContent,status:item.status.textContent,body:item.body,
-      note:item.note,state:item.box.dataset.state,select});
+      note:item.note,state:item.box.dataset.state,select,
+      stages:['input_audit','output_audit'].filter(stage=>messages.has(stage))});
     function paint(item,open){
       item.row.classList.toggle('guard-picked',open);
       item.pick.setAttribute('aria-pressed',String(open));
       item.pick.setAttribute('aria-label',t('flow.select')+' · '+item.name.textContent);
       item.pick.title=item.pick.getAttribute('aria-label');
+      round.setAttribute('aria-pressed',String(open));
     }
     function select(stage,manual=true){
       const item=messages.get(stage);if(!item)return;
       if(manual)state.follow=false;
+      rememberedStage=stage;
       const previous=state.selected;
       if(previous?.item===item)return;
       if(previous)previous.paint(false);
@@ -38,15 +59,16 @@ window.GuardrailStages = (() => {
     function message(stage){
       if(messages.has(stage))return messages.get(stage);
       container.querySelector('.guard-empty')?.remove();
-      const row=el('div','guard-bubble-row assistant guard-stage-row');
-      const pick=el('button','guard-stage-pick');pick.type='button';
+      const row=round;
+      const pick=roundPick;
       const box=el('section','guard-stage-message');box.dataset.stage=stage;
       const head=el('div','guard-stage-heading'),name=el('strong','',title(stage)),status=el('span','guard-stage-status');
       pick.setAttribute('aria-controls',container.id==='replay-conversation'?'replay-results replay-explanations':'result-panel explanation-panel');
-      head.append(name,status);box.append(head);row.append(pick,box);container.append(row);
+      head.append(name,status);box.append(head);
+      content.append(box);
       // Audit text is state for the lower panels, never part of the conversation DOM.
       const item={row,pick,box,name,status,body:'',note:'',started:false,complete:false,audit:null};
-      messages.set(stage,item);paint(item,false);pick.addEventListener('click',()=>select(stage));
+      messages.set(stage,item);
       scroll();return item;
     }
     function updateModels(models,phase){
@@ -54,14 +76,23 @@ window.GuardrailStages = (() => {
       if(!live||phase!==phaseId||!running||inferenceStarted||supplied)return;
       const role=activeStage==='generation'?'qwen':'guard';
       const modelState=models?.[role]?.state;
-      const loading=modelState==='loading';
+      const loading=modelState==='loading',downloading=modelState==='downloading';
       const ready=['ready','external'].includes(modelState);
-      const text=t(loading?'flow.loading.'+role:ready?'flow.status.'+activeStage:'flow.preparing.'+activeStage);
+      let text=t(downloading?'flow.downloading.'+role:loading?'flow.loading.'+role:ready?'flow.status.'+activeStage:'flow.preparing.'+activeStage);
+      if(downloading){
+        const info=models[role].progress||{};
+        const mb=value=>(value/1024/1024).toFixed(1)+' MB';
+        if(Number.isFinite(info.received)){
+          text+=' '+mb(info.received);
+          if(info.total>0)text+=' / '+mb(info.total)+' ('+Math.min(100,100*info.received/info.total).toFixed(0)+'%)';
+        }
+        if(info.received===0&&info.elapsed_seconds>=20)text+=' '+t('flow.download_slow');
+      }
       if(progress.textContent===text)return;
       progress.textContent=text;
       const item=messages.get(activeStage);
       if(item&&!item.complete&&!item.streaming){
-        item.status.textContent=t(loading?'ui.loading':'flow.running');
+        item.status.textContent=t(downloading?'flow.downloading':loading?'ui.loading':'flow.running');
         item.body=loading||!ready?text:t('flow.auditing');publish(item);
       }
     }
@@ -85,14 +116,18 @@ window.GuardrailStages = (() => {
       if(event.stage==='generation'||event.stage==='workflow'){
         if(event.type==='complete'){generationComplete=true;progress.textContent=t(event.supplied?'flow.supplied':'flow.generated');}
         if(event.type==='progress')progress.textContent=t('flow.status.generation')+' '+t('flow.progress').replace('{n}',String(event.characters));
-        container.append(progress);scroll();return;
+        content.append(progress);scroll();return;
       }
       if(event.type==='release'){
         if(answer)return;
         const row=el('div','guard-bubble-row assistant');answer=el('section','guard-stage-message guard-released-answer');
         answer.append(el('strong','',t(event.supplied?'flow.supplied_released':'flow.answer')));
         if(event.truncated)answer.append(el('p','guard-answer-note',t('flow.partial_note')));
-        answer.append(el('div','guard-stage-body',event.response));row.append(answer);container.append(row);scroll();return;
+        const body=el('div','guard-stage-body',live?'':event.response);
+        answer.append(body);row.append(answer);content.append(row);
+        // Reveal only approved text, once, even when finish repeats the release.
+        if(live)answerReveal=window.GuardrailConversation.reveal(body,event.response,scroll);
+        scroll();return;
       }
       const created=!messages.has(event.stage);
       const item=message(event.stage);
@@ -121,8 +156,8 @@ window.GuardrailStages = (() => {
         if(event.stage==='input_audit' && event.type==='blocked')item.note='';
       }
       if(state.follow&&(event.type==='start'||!state.selected||created))select(event.stage,false);
-      else publish(item);
-      container.append(progress);scroll();
+      else{publish(item);if(created&&[...messages.values()].includes(state.selected?.item))state.selected.publish();}
+      content.append(progress);scroll();
     }
     function finish(value){
       result=value;
@@ -138,6 +173,7 @@ window.GuardrailStages = (() => {
       else if(chat&&result.generation)apply({type:'blocked',stage:'output_audit',reason:result.decision_basis,truncated:result.generation.truncated});
       if(!['blocked','withheld','error','complete'].includes(progress.dataset.state)){progress.dataset.state='complete';progress.textContent='';progress.hidden=true;}
       for(const item of messages.values())publish(item);
+      return answerReveal;
     }
     function fail(reason){apply({type:'error',stage:activeStage||'workflow',reason});}
     async function playback(result){
@@ -156,7 +192,7 @@ window.GuardrailStages = (() => {
       }else await audit(result.stage+'_audit',result);
       finish(result);
       // Recorded answers can be played progressively only after their recorded
-      // output audit has passed. Live releases above remain immediate.
+      // output audit has passed. Live releases use the same approval boundary.
       if (answer) {
         const body=answer.querySelector('.guard-stage-body'), text=Array.from(body.textContent);
         body.textContent='';
@@ -173,11 +209,25 @@ window.GuardrailStages = (() => {
     return `${t('flow.case.supplied')}＋${verdict(r)}${t('flow.case.output')}`;
   }
   function renderDetails(selection,container,explanationContainer){
+    const focusedStage=container.contains(document.activeElement)?document.activeElement.dataset.audit:null;
     const open=new Set([...container.querySelectorAll('details[open]'),...explanationContainer.querySelectorAll('details[open]')].map(n=>n.dataset.detail));
     const same=container._selection===selection.select&&container.dataset.stage===selection.stage;
     const existing=new Set([...container.querySelectorAll('details'),...explanationContainer.querySelectorAll('details')].map(n=>n.dataset.detail));
     container._selection=selection.select;container.dataset.stage=selection.stage;
     container.replaceChildren();explanationContainer.replaceChildren();
+    if(selection.stages){
+      const toggle=el('div','audit-switch guard-audit-switch');
+      toggle.setAttribute('role','group');toggle.setAttribute('aria-label',t('ui.audit.results'));
+      for(const stage of ['input_audit','output_audit']){
+        const button=el('button','',title(stage));button.type='button';button.dataset.audit=stage;
+        button.disabled=!selection.stages.includes(stage);button.dataset.unavailable=String(button.disabled);
+        button.classList.toggle('active',selection.stage===stage);
+        button.setAttribute('aria-pressed',String(selection.stage===stage));
+        button.addEventListener('click',()=>selection.select(stage));toggle.append(button);
+      }
+      container.append(toggle);
+      if(focusedStage)toggle.querySelector(`[data-audit="${focusedStage}"]`)?.focus({preventScroll:true});
+    }
     const audit=selection.audit;
     const heading=el('div','guard-audit-heading');
     heading.append(el('span','guard-audit-stage',selection.title));
@@ -189,7 +239,7 @@ window.GuardrailStages = (() => {
     container.append(heading);
     let action='';
     if(['blocked','withheld'].includes(selection.state)&&selection.stage==='output_audit')action=selection.note||t('flow.output_blocked');
-    else if(selection.stage==='output_audit'&&selection.result?.release_allowed===true)action=t(selection.result.generation?.truncated?'flow.partial_note':'flow.released');
+    else if(selection.stage==='output_audit'&&selection.result?.release_allowed===true&&selection.result.generation?.truncated)action=t('flow.partial_note');
     if(action)container.append(el('p','guard-audit-action',action));
     const explanation=el('section','guard-audit-explanation');
     explanation.append(el('span','guard-audit-stage',selection.title),el('p','replay-explanation',selection.body));

@@ -14,6 +14,7 @@
     <button id="mode-preset" class="mode-tab active" aria-pressed="true" type="button" data-text="mode.preset"></button>
     <button id="mode-live" class="mode-tab" aria-pressed="false" type="button" data-text="mode.live"></button>
     <div id="lang-toggle"></div>
+    <button id="mode-unload" class="mode-unload" type="button" hidden data-text-title="mode.unload.title" data-text="mode.unload"></button>
   </nav>
   <div id="env-card" hidden></div>
   <div class="board">
@@ -21,9 +22,10 @@
       <div class="panel-head"><span class="panel-number" data-step-preset="02" data-step-live="03">02</span><h2 id="method-title" data-text="method.title"></h2></div>
       <div class="param-tabs" role="group" aria-label="" data-text-aria-label="method.kind">
         <button id="defense-params-tab" type="button" aria-pressed="true" data-text="method.watermark"></button>
-        <button id="attack-params-tab" type="button" aria-pressed="false" data-text="method.erasure"></button>
+        <div id="scrubbing-tab-wrap" class="scrubbing-tab-wrap" tabindex="-1" aria-describedby="scrubbing-hint"><button id="attack-params-tab" type="button" aria-pressed="false" aria-describedby="scrubbing-hint" data-text="method.erasure" disabled></button><span id="scrubbing-hint" class="scrubbing-tooltip" role="tooltip" data-text="hint.generate_before_scrub"></span></div>
       </div>
       <div id="method-categories"></div>
+      <div id="scrubbing-actions" class="method-actions" hidden><button id="run-attack" class="primary" type="button" data-text="action.attack_selected" disabled></button></div>
       <p id="feedback" class="feedback" role="alert" hidden></p>
     </section>
     <section class="panel params-panel" aria-labelledby="params-title">
@@ -42,9 +44,7 @@
       </div>
     </section>
   </div>
-  <div id="results" class="result-grid"><section class="panel" aria-labelledby="output-title"><div class="result-head"><div class="panel-head"><span class="panel-number" data-step-preset="05" data-step-live="06">05</span><h2 id="output-title" data-text="output.title"></h2></div></div><div class="variant-toolbar"><label class="color-toggle"><input id="coloring" type="checkbox" checked><span class="viz-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="viz-label" data-text="viz.coloring"></span><span class="viz-switch" aria-hidden="true"><i></i></span></label></div><div id="token-output" class="output-comparison"></div></section><section class="panel detection-panel" aria-labelledby="viz-title"><div class="panel-head"><span class="panel-number" data-step-preset="06" data-step-live="07">06</span><h2 id="viz-title" data-text="detection.title"></h2></div><div id="detection-columns" class="detection-grid"></div></section></div>
-
-<section class="panel history-panel" aria-labelledby="history-title"><div class="panel-head"><span class="panel-number" data-step-preset="07" data-step-live="08">07</span><h2 id="history-title" data-text="history.title"></h2><div class="workspace-actions"><button id="last-record" class="secondary" type="button" hidden data-text="history.last"></button><button id="export-current" class="secondary" type="button" data-text="history.export"></button><button id="open-records" class="secondary" type="button" data-text="history.all"></button></div></div><div id="recent-records" class="recent-records"></div></section>
+  <div id="results" class="result-grid"><section class="panel" aria-labelledby="output-title"><div class="result-head"><div class="panel-head"><span class="panel-number" data-step-preset="05" data-step-live="06">05</span><h2 id="output-title" data-text="output.title"></h2></div></div><div id="token-output" class="output-comparison"><article id="watermarked-output" class="output-column watermarked-output"></article><article class="output-column scrubbed-output"><div id="result-tabs" class="tabs result-tabs" role="tablist" aria-label="" data-text-aria-label="output.tabs"></div><div id="scrubbed-output-content"></div></article></div></section><section class="panel detection-panel" aria-labelledby="viz-title"><div class="panel-head"><span class="panel-number" data-step-preset="06" data-step-live="07">06</span><h2 id="viz-title" data-text="detection.title"></h2></div><div id="detection-columns" class="detection-grid"></div></section></div>
 </main>
 <script src="assets/lang/shared.js"></script>
 <script src="assets/lang/zh.js"></script>

@@ -20,11 +20,6 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 
-# 允许在无外网时直接用已缓存的模型权重。
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-
-
 @dataclass(frozen=True)
 class GenerationOutput:
     text: str
@@ -48,16 +43,13 @@ class TrainableLM:
                  attn_implementation: str | None = None,
                  trust_remote_code: bool = False,
                  gradient_checkpointing: bool = False,
-                 optimizer: str = "adamw") -> None:
-        import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-
-        # 让 transformers 5.x 不再尝试联网拉取 chat template / 元数据。
-        if local_files_only:
-            os.environ["HF_HUB_OFFLINE"] = "1"
-            os.environ["TRANSFORMERS_OFFLINE"] = "1"
+                 optimizer: str = "adamw",
+                 adapter_path: str | Path | None = None) -> None:
         if hf_home:
             os.environ.setdefault("HF_HOME", str(Path(hf_home).resolve()))
+
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.torch = torch
         self.device = device
@@ -65,8 +57,10 @@ class TrainableLM:
         self.chat_enable_thinking = bool(chat_enable_thinking)
         if not str(device).startswith("cuda"):
             torch.set_num_threads(max(1, min(8, os.cpu_count() or 4)))
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            model_name, local_files_only=local_files_only)
+        tokenizer_path = model_name
+        if adapter_path is not None and (Path(adapter_path) / "tokenizer_config.json").is_file():
+            tokenizer_path = str(adapter_path)
+        self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_path, local_files_only=local_files_only)
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.tokenizer.padding_side = "right"
@@ -77,6 +71,12 @@ class TrainableLM:
         if attn_implementation:
             load_kwargs["attn_implementation"] = attn_implementation
         self.model = AutoModelForCausalLM.from_pretrained(model_name, **load_kwargs)
+        if adapter_path is not None:
+            from peft import PeftModel
+
+            self.model = PeftModel.from_pretrained(
+                self.model, str(adapter_path), local_files_only=local_files_only, is_trainable=False
+            )
         self.model.to(device)
         self.gradient_checkpointing = bool(gradient_checkpointing)
         self.optimizer = str(optimizer or "adamw")

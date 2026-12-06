@@ -2,7 +2,7 @@
  * 规范与验收标准见仓库根 ENV_CARD.md；参考接入 = hallucination web_demo。
  *
  * 继承 = 复制（无覆盖/同公共模型勾选框）：
- *   嵌入 hub（同源 iframe）时初始化把 hub.common.v1 的公共参数一次性填入输入框；
+ *   嵌入 hub（同源 iframe）时首次打开、重置或服务重启会从 hub.common.v1 复制公共参数；
  *   变更后写 hub.env.{toolkit}.v1 并 postMessage {type:"trustllm-hub-env"} 回传，
  *   hub 用它做服务启动与一键 YAML。standalone 时持久化到 envcard.{toolkit}.v1。
  * 本文件自包含（样式随 JS 注入，ec- 前缀），只依赖 DOM/fetch/localStorage 最小子集。
@@ -11,10 +11,12 @@
 "use strict";
 
 (function () {
-  var state = null;      // {env:{device,dtype,seed}, roles:{role:{entry}}, collapsed}
+  var state = null;      // {env:{device,dtype,seed}, roles:{role:{entry}}, collapsed, server}
   var cfg = null;        // init 配置
   var embedded = false;  // 是否处于 hub 同源 iframe 中
   var needs = {};        // role -> bool：工作台当前方法是否需要该角色
+  // hub 在 iframe load 后会移除 reset=1，因此必须在脚本执行时读取。
+  var RESET_AT_LOAD = typeof location !== "undefined" && /[?&]reset=1(?:&|$)/.test(location.search || "");
   var els = {};          // DOM 引用
 
   var HUB_COMMON_KEY = "hub.common.v1";
@@ -41,6 +43,7 @@
     ".ec-role-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:10px}",
     ".ec-role-title{font-size:13px;font-weight:650;color:var(--ink,#17211f);margin:0}",
     ".ec-role-title .ec-opt{color:var(--muted,#65736e);font-weight:400}",
+    "#env-card .ec-hint{margin:6px 0 2px;color:var(--muted);font-size:11.5px;line-height:1.55}",
     ".ec-locked{margin:6px 0 0;color:var(--muted,#65736e);font-size:12px}",
     ".ec-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:4px}",
     ".ec-btn{border:1px solid var(--line,#d8dfd9);background:#fff;color:var(--ink,#17211f);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer}",
@@ -166,25 +169,34 @@
   function storeKey() { return "envcard." + cfg.toolkit + ".v1"; }
   function hubEnvKey() { return "hub.env." + cfg.toolkit + ".v1"; }
 
-  function buildState() {
-    var saved = readJSON(storeKey()) || {};
+  function serverInstance() {
+    return fetchFirstJson(["api/health"], function (data) {
+      return !!data && (typeof data.started_at === "number" || typeof data.started_at === "string");
+    }).then(function (data) { return data ? String(data.started_at) : null; });
+  }
+
+  function buildState(saved, recopy) {
+    saved = recopy === "reset" ? {} : (saved || {});
+    var hubCommon = embedded ? readJSON(HUB_COMMON_KEY) : null;
+    var hubCopy = !!hubCommon && (recopy === "reset" || recopy === "restart" || !saved.roles);
     var st = {
-      env: Object.assign({ device: "auto", dtype: "auto", seed: 0 }, saved.env || {}),
+      env: Object.assign({ device: "auto", dtype: "auto", seed: 0 },
+        hubCopy
+          ? {
+              device: hubCommon.device || "auto",
+              dtype: hubCommon.dtype || "auto",
+              seed: hubCommon.seed !== undefined && hubCommon.seed !== null ? hubCommon.seed : 0,
+            }
+          : (saved.env || {})),
       roles: {},
       collapsed: !!saved.collapsed,
     };
-    var hubCommon = embedded ? readJSON(HUB_COMMON_KEY) : null;
-    if (hubCommon) {
-      // 复制语义：嵌入时 hub 公共参数优先（设备/精度/seed + 主模型），一次性填入。
-      st.env.device = hubCommon.device || st.env.device;
-      st.env.dtype = hubCommon.dtype || st.env.dtype;
-      st.env.seed = hubCommon.seed !== undefined && hubCommon.seed !== null ? hubCommon.seed : st.env.seed;
-    }
     cfg.roles.forEach(function (spec) {
       var persisted = saved.roles && saved.roles[spec.role] && saved.roles[spec.role].entry;
-      var entry = embedded && hubCommon && spec.role === "default"
-        ? entryFromCommon(hubCommon)
-        : (persisted || defaultEntry(spec));
+      var fromHub = spec.role === "default" && hubCommon ? entryFromCommon(hubCommon) : null;
+      var entry = spec.role === "default" && hubCopy && entryUsable(fromHub)
+        ? fromHub : (spec.role === "default" ? (entryUsable(persisted) ? persisted : defaultEntry(spec))
+          : (persisted || defaultEntry(spec)));
       entry = normalizeEntry(entry);
       if (sourcesFor(spec).indexOf(entry.source) < 0) entry = defaultEntry(spec);
       st.roles[spec.role] = { entry: entry };
@@ -210,7 +222,7 @@
   /* 变更后：standalone 持久化 envcard 键；嵌入态另写 hub.env 键并 postMessage 回传；
      同时防抖触发 onChange 自动同步本章后端（折叠等纯 UI 操作不触发同步）。 */
   function persist(skipSync) {
-    writeJSON(storeKey(), { env: state.env, roles: state.roles, collapsed: state.collapsed });
+    writeJSON(storeKey(), storedState());
     if (embedded) {
       writeJSON(hubEnvKey(), { env: Object.assign({}, state.env), roles: state.roles });
       try {
@@ -218,6 +230,10 @@
       } catch (err) { /* 父页面不可达时仅本地生效 */ }
     }
     if (!skipSync) scheduleSync();
+  }
+
+  function storedState() {
+    return { env: state.env, roles: state.roles, collapsed: state.collapsed, server: state.server || null };
   }
 
   /* ---------- 渲染 ---------- */
@@ -369,7 +385,24 @@
     });
   }
 
-  function renderRoleFields(spec, container) {
+  function refreshSnapshotHint(spec, entry, hint) {
+    if (!hint) return;
+    hint.textContent = tr("envcard.hint.models");
+    if (!entry || entry.source !== "hf") return;
+    var repo = String(entry.repo || "").trim();
+    if (!repo) return;
+    var requestId = (hint._snapshotRequestId || 0) + 1;
+    hint._snapshotRequestId = requestId;
+    var query = "repo=" + encodeURIComponent(repo);
+    fetchFirstJson(["api/models/resolve?" + query, "../../api/models/resolve?" + query], function (data) {
+      return data && data.repo === repo && typeof data.local === "boolean";
+    }).then(function (data) {
+      if (!data || hint._snapshotRequestId !== requestId || entry.source !== "hf" || entry.repo.trim() !== repo) return;
+      if (data.local && data.path) hint.textContent = tr("envcard.hint.local", { path: data.path });
+    });
+  }
+
+  function renderRoleFields(spec, container, hint) {
     container.innerHTML = "";
     var entry = state.roles[spec.role].entry;
     var locked = isLocked(spec.role);
@@ -389,10 +422,13 @@
       container.appendChild(h("label", { class: "ec-field" },
         h("span", { text: tr("envcard.field.path") }), field));
     } else if (entry.source === "hf") {
+      var repoInput = bindEntryInput(
+        h("input", { type: "text", value: entry.repo || "", placeholder: "org/model-name", disabled: locked }),
+        function (v) { entry.repo = v; }
+      );
+      repoInput.addEventListener("change", function () { refreshSnapshotHint(spec, entry, hint); });
       container.appendChild(h("label", { class: "ec-field" },
-        h("span", { text: tr("envcard.field.repo") }),
-        bindEntryInput(h("input", { type: "text", value: entry.repo || "", placeholder: "org/model-name", disabled: locked }),
-          function (v) { entry.repo = v; })));
+        h("span", { text: tr("envcard.field.repo") }), repoInput));
     } else {
       var row = h("div", { class: "ec-row" });
       [
@@ -412,6 +448,7 @@
     var entry = state.roles[spec.role].entry;
     var locked = isLocked(spec.role);
     var block = h("div", { class: "ec-role" });
+    var hint = h("p", { class: "ec-hint", text: tr("envcard.hint.models") });
 
     var head = h("div", { class: "ec-role-head" });
     var title = h("div", { class: "ec-role-title" }, document.createTextNode(spec.title || spec.role));
@@ -425,18 +462,23 @@
       input.addEventListener("change", function () {
         state.roles[spec.role].entry = normalizeEntry({ source: source });
         persist();
-        renderRoleFields(spec, els.roleFields[spec.role]);
+        renderRoleFields(spec, els.roleFields[spec.role], hint);
+        refreshSnapshotHint(spec, state.roles[spec.role].entry, hint);
       });
       var labelKey = SOURCE_LABEL_KEYS[source];
       radio.appendChild(h("label", null, input, document.createTextNode(labelKey ? tr(labelKey) : source)));
     });
     head.appendChild(radio);
     block.appendChild(head);
+    block.appendChild(hint);
 
     var fields = h("div", { class: "ec-role-fields" });
     block.appendChild(fields);
     els.roleFields[spec.role] = fields;
-    renderRoleFields(spec, fields);
+    els.snapshotHints = els.snapshotHints || {};
+    els.snapshotHints[spec.role] = hint;
+    renderRoleFields(spec, fields, hint);
+    refreshSnapshotHint(spec, entry, hint);
 
     var note = h("p", { class: "ec-locked", text: tr("envcard.locked") });
     note.hidden = !locked;
@@ -563,6 +605,7 @@
     mount.innerHTML = "";
     els.roleBlocks = {};
     els.roleFields = {};
+    els.snapshotHints = {};
 
     var head = h("button", { class: "ec-head", type: "button", onclick: function () { toggle(); } },
       cfg.step ? h("span", { class: "ec-no", text: cfg.step }) : null,
@@ -620,7 +663,9 @@
         style.textContent = STYLE;
         (document.head || document.documentElement).appendChild(style);
       } catch (err) { /* 样式注入失败不影响功能 */ }
-      return fetchRoles(cfg.rolesUrl).then(function (remote) {
+      return Promise.all([fetchRoles(cfg.rolesUrl), serverInstance()]).then(function (loaded) {
+        var remote = loaded[0];
+        var serverId = loaded[1];
         if (remote) cfg.roles = remote;
         if (!cfg.roles.length) throw new Error(tr("envcard.error.roles"));
         cfg.roles = cfg.roles.map(function (spec) {
@@ -633,7 +678,11 @@
           };
         });
         embedded = window.parent !== window && !!readJSON(HUB_COMMON_KEY);
-        state = buildState();
+        var saved = readJSON(storeKey()) || {};
+        var recopy = RESET_AT_LOAD ? "reset"
+          : (embedded && saved.roles && saved.server && serverId && String(saved.server) !== String(serverId) ? "restart" : null);
+        state = buildState(saved, recopy);
+        state.server = serverId;
         render();
         persist();
         // 本地模型下拉与 GPU 列表：来自本章 / hub 接口；失败时保持静态兜底，无需重渲染

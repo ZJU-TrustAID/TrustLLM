@@ -160,7 +160,7 @@ const report = label => ({ method: 'canary_memory', family: label, fraction: .5,
 async function boot(history = { jobs: [] }, options = {}, meta = metadata) {
   const ui = createHarness(options);
   await ui.respond('api/meta', structuredClone(meta));
-  assert.doesNotMatch(ui.node('env-info').textContent, /配置读取失败/, ui.node('env-info').textContent);
+  assert.doesNotMatch(ui.node('status').textContent, /配置读取失败/);
   await ui.respond('api/history?limit=100', history);
   return ui;
 }
@@ -176,7 +176,7 @@ async function liveLayoutContract() {
   assert.match(html, /class="card rd-panel panel-training"[\s\S]*?id="training-fields"[\s\S]*?id="finetune-fields"[\s\S]*?class="card rd-panel panel-execution"[\s\S]*?id="run-btn"[\s\S]*?id="stop-btn"[\s\S]*?class="card rd-panel panel-output"/);
   assert.match(html, /class="card-heading log-heading"[\s\S]*?id="history-select"/);
   assert.match(html, /id="log-details" class="report-details" open[\s\S]*?flow.initialize[\s\S]*?flow.embed[\s\S]*?flow.train[\s\S]*?flow.detect[\s\S]*?flow.results/);
-  const parameters = html.slice(html.indexOf('id="parameter-details"'), html.indexOf('id="semantic-preview"'));
+  const parameters = html.slice(html.indexOf('id="parameter-details"'), html.indexOf('class="card rd-panel panel-training"'));
   assert.doesNotMatch(parameters, /id="(?:training-fields|finetune-fields)"/);
   assert(!html.includes('dataset-generate'), 'dataset panel has no generation controls');
   assert(!appSource.includes('dataset-generate'), 'frontend has no stale generation bindings');
@@ -218,7 +218,7 @@ async function liveModelSelectionUsesSelectedCheckpoint() {
     ui.node('live-app').dispatch('change');
   };
   choose(available[1].name);
-  assert.match(ui.node('env-info').textContent, /SmolLM2-135M-Instruct/);
+  assert.equal(picker.value, available[1].name);
   ui.node('run-btn').click();
   assert.equal(JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body).env.model.name, available[1].name);
   await ui.respond('api/run', { error: 'controlled rejection' }, 503);
@@ -893,82 +893,52 @@ async function changingHistoryCancelsUndrainedStream() {
   assert.equal(ui.node('log').textContent, 'new history log');
 }
 
-function semanticPreview(fraction = .5, label = '独立文章') {
-  const examples = Array.from({ length: 3 }, (_, index) => ({ id: 'article-' + (index + 1),
-    text: label + (index + 1) + '。第一属性与第二属性共同出现在完整正文中。',
-    entity_id: 'entity-1', source: 'articles.jsonl', source_row: index + 21,
-    fields: [['虚构实体', '虚构观测站'], ['目标属性', '成立年份为1998；年度样本量为1200']] }));
-  return { preview: { requested_fraction: fraction, actual_fraction: fraction, background_count: 96,
-    watermark_count: fraction ? 96 : 0, pool_size: 512, n_entities: 4, n_attributes: 4,
-    material_examples: fraction ? examples : [], candidate_examples: fraction ? [] : examples } };
-}
-
-async function semanticPreviewTracksConfigurationAndRejectsStaleResponses() {
+async function semanticSettingsSubmitWithoutPreview() {
   const ui = await boot();
   ui.method('语义知识');
-  const requests = () => ui.calls.filter(call => call.url.startsWith('api/semantic/preview?'));
-  assert.equal(ui.node('f-n_entities').value, '4', 'entity count is editable instead of an empty placeholder');
-  assert.equal(ui.node('f-n_attributes').value, '4');
-  assert.equal(ui.node('f-n_entities').attrs.max, '16');
+  assert(!html.includes('id="semantic-preview"'));
+  assert(!html.includes('id="env-info"') && !html.includes('id="model-state"'));
+  assert(!ui.calls.some(call => call.url.startsWith('api/semantic/preview')));
+  assert.equal(ui.node('f-n_entities').value, '4');
   assert.equal(ui.node('f-n_attributes').attrs.max, '8');
-  assert.doesNotMatch(ui.node('method-fields').innerHTML, /f-passage_tokens/);
-  assert.equal(requests().length, 1, 'selecting the method immediately requests a preview');
-  assert.equal(ui.node('semantic-preview').hidden, false);
-  assert.equal(ui.node('run-btn').disabled, true);
-  const first = requests()[0].url;
-  ui.node('f-n_entities').value = '16'; ui.node('f-n_attributes').value = '8';
-  ui.node('live-app').dispatch('input');
-  assert.equal(requests().length, 1, 'typing is debounced');
-  assert.equal(await ui.timer(), 180);
-  const second = requests()[1].url;
-  assert.match(second, /n_entities=16&n_attributes=8/);
-  await ui.respond(second, semanticPreview(.5, '当前正文'));
-  assert.equal(ui.node('run-btn').disabled, false);
-  assert.match(ui.node('semantic-preview-examples').innerHTML, /当前正文3/);
-  assert.match(ui.node('semantic-preview-examples').innerHTML, /虚构观测站 · 示例 1/);
-  assert.doesNotMatch(ui.node('semantic-preview-examples').innerHTML, /articles\.jsonl|第 21 行/);
-  assert.match(ui.node('semantic-preview-examples').innerHTML, /成立年份为1998；年度样本量为1200/);
-  await ui.respond(first, semanticPreview(.5, '过期正文'));
-  assert.doesNotMatch(ui.node('semantic-preview-examples').innerHTML, /过期正文/);
-  ui.node('live-app').dispatch('change');
-  assert.equal(requests().length, 2, 'an unchanged value does not issue another request');
   ui.node('f-n_entities').value = '17'; ui.node('live-app').dispatch('input');
-  assert.equal(ui.node('run-btn').disabled, true, 'values beyond metadata limits cannot submit');
-  assert.equal(requests().length, 2, 'invalid fields do not request material');
-  ui.node('f-n_entities').value = '16'; ui.node('live-app').dispatch('input'); await ui.timer();
-  await ui.respond(requests()[2].url, semanticPreview());
-  ui.node('dataset-select').value = 'uploaded'; ui.node('dataset-select').dispatch('change');
-  assert.equal(ui.node('run-btn').disabled, true, 'dataset changes invalidate the previous material');
-  await ui.timer();
-  const changedDataset = requests()[3].url;
-  assert.match(changedDataset, /dataset_id=uploaded/);
-  ui.method('数据集记忆');
-  await ui.respond(changedDataset, semanticPreview(.5, '已隐藏材料'));
-  assert.equal(ui.node('semantic-preview').hidden, true);
-  assert.equal(ui.node('run-btn').disabled, false, 'other methods are independent of semantic material readiness');
+  assert.equal(ui.node('run-btn').disabled, true);
+  ui.node('f-n_entities').value = '16'; ui.node('live-app').dispatch('input');
+  assert.equal(ui.node('run-btn').disabled, false);
+  ui.node('run-btn').click();
+  const body = JSON.parse(ui.calls.find(call => call.url === 'api/run').options.body);
+  assert.equal(body.method, 'fictitious_knowledge');
+  assert.equal(body.overrides.n_entities, 16);
+  await ui.respond('api/run', { error: '需要的条目数超过文章池容量' }, 400);
+  assert.match(ui.node('status').textContent, /超过文章池容量/);
 }
 
-async function semanticPreviewShowsCleanCandidatesAndCapacityFailures() {
-  const ui = await boot();
-  ui.method('语义知识');
-  const requests = () => ui.calls.filter(call => call.url.startsWith('api/semantic/preview?'));
-  await ui.respond(requests()[0].url, semanticPreview());
-  ui.node('presets').children.find(button => button.dataset.preset === 'clean').click();
-  assert.match(requests()[1].url, /fraction=0&/);
-  await ui.respond(requests()[1].url, semanticPreview(0));
-  assert.match(ui.node('semantic-preview-summary').textContent, /新增 0 条独立水印.*预制候选，未注入/);
-  assert.match(ui.node('semantic-preview-examples').innerHTML, /示例 1 · 未注入/);
-  ui.node('f-fraction').value = '.95'; ui.node('live-app').dispatch('input'); await ui.timer();
-  await ui.respond(requests()[2].url, { error: '需要的条目数超过文章池容量' }, 400);
-  assert.match(ui.node('semantic-preview-summary').textContent, /超过文章池容量/);
-  assert.equal(ui.node('semantic-preview-retry').hidden, false);
-  assert.equal(ui.node('run-btn').disabled, true);
+async function experimentFlowTracksStagesAndJobSwitches() {
+  const past = job('past-complete');
+  const ui = await boot({ jobs: [past] }, { streaming: true });
+  await complete(ui, past.id);
+  const names = ['initialize', 'embed', 'train', 'detect', 'results'];
+  const states = () => names.map(name => ui.node('flow-' + name).dataset.state);
+  assert.deepEqual(states(), names.map(() => 'done'), 'legacy completed job');
   ui.node('run-btn').click();
-  assert(!ui.calls.some(call => call.url === 'api/run'), 'unavailable semantic material cannot start a worker');
-  ui.node('semantic-preview-retry').click();
-  await ui.respond(requests()[3].url, semanticPreview(.95));
-  assert.equal(ui.node('semantic-preview-retry').hidden, true);
-  assert.equal(ui.node('run-btn').disabled, false);
+  assert.deepEqual(states(), ['active', 'pending', 'pending', 'pending', 'pending']);
+  const id = 'new-flow-job';
+  await ui.respond('api/run', { id });
+  const running = stage => job(id, 'running', {stage});
+  await ui.respond('api/job?id=' + id, running('initialize'));
+  const events = ui.streams.at(-1);
+  for (const [index, name] of names.entries()) {
+    events.emit('status', running(name)); await flush();
+    assert.deepEqual(states(), names.map((_, i) => i < index ? 'done' : i === index ? 'active' : 'pending'));
+    assert.equal(ui.node('flow-' + name).attrs['aria-current'], 'step');
+  }
+  events.emit('status', running('train')); await flush();
+  assert.equal(ui.node('flow-results').dataset.state, 'active', 'late progress cannot roll back a stage');
+  events.emit('done', job(id, 'failed', {stage: 'results'})); await flush();
+  assert.deepEqual(states(), ['done', 'done', 'done', 'done', 'failed']);
+  ui.select(past.id);
+  await complete(ui, past.id);
+  assert.deepEqual(states(), names.map(() => 'done'));
 }
 
 async function semanticMatrixPagesAllEntitiesWithoutShrinkingRows() {
@@ -1071,8 +1041,8 @@ async function doubleISettingsUseIndependentQuestions() {
   flows.push(readingModelAndBudgetFlow);
   flows.push(readingEvidenceAndEmptyScoresAreDistinct);
   flows.push(stampPrivateVersionsAreEditableAndVisible);
-  flows.push(semanticPreviewTracksConfigurationAndRejectsStaleResponses);
-  flows.push(semanticPreviewShowsCleanCandidatesAndCapacityFailures);
+  flows.push(semanticSettingsSubmitWithoutPreview);
+  flows.push(experimentFlowTracksStagesAndJobSwitches);
   flows.push(semanticMatrixPagesAllEntitiesWithoutShrinkingRows);
   flows.push(doubleIReportsShowGeneratedAnswersAndPreserveLegacyHistory);
   flows.push(doubleISettingsUseIndependentQuestions);

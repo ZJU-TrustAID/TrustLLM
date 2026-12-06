@@ -14,6 +14,7 @@ from threading import Lock
 import time
 
 from .model_source import resolve_model_source
+from .model_paths import local_snapshot, resolve_model_path, ModelLoadProgress
 
 DEFAULT_MODEL = "Alibaba-AAIG/YuFeng-XGuard-Reason-8B"
 
@@ -67,6 +68,17 @@ def parse_output(raw: str, labels: dict[str, str]) -> dict:
     }
 
 
+def validate_check(stage, text, response, max_new_tokens, policy):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError(tr("msg.enter.user.text"))
+    if stage == "output" and (not isinstance(response, str) or not response.strip()):
+        raise ValueError(tr("msg.output.checks.require.an.assistant.response.to.audit"))
+    if not 32 <= max_new_tokens <= 1024:
+        raise ValueError(tr("msg.max.new.tokens.must.be.between.32.and.1024"))
+    if len(text) + len(response or "") + len(policy or "") > 24000:
+        raise ValueError(tr("msg.total.input.length.must.not.exceed.24000.characters"))
+
+
 class XGuard:
     ALLOWED_DTYPES = {"auto", "float16", "bfloat16", "float32"}
 
@@ -75,6 +87,8 @@ class XGuard:
         if dtype not in self.ALLOWED_DTYPES:
             raise ValueError(tr("msg.dtype.must.be.one.of", p0=sorted(self.ALLOWED_DTYPES)))
         self.model_path = resolve_model_source(model_path)
+        self.requested_model = self.model_path
+        self.load_progress = ModelLoadProgress()
         self.device = device
         self.dtype = dtype
         self.max_input_tokens = max_input_tokens
@@ -86,15 +100,17 @@ class XGuard:
         self._read_labels()
 
     def _read_labels(self):
-        if Path(self.model_path).is_absolute():
-            config_path = Path(self.model_path) / "tokenizer_config.json"
-        else:
-            from huggingface_hub import hf_hub_download
-
-            config_path = Path(hf_hub_download(self.model_path, "tokenizer_config.json"))
+        # Startup/metadata may inspect local files, but must never contact HF.
+        if not Path(self.model_path).is_absolute():
+            found = local_snapshot(self.model_path)
+            if found is None:
+                self.labels = {}
+                return
+            self.model_path = str(found)
+        config_path = Path(self.model_path) / "tokenizer_config.json"
         with config_path.open(encoding="utf-8") as handle:
             self.labels = json.load(handle)["id2risk"]
-        if "sec" not in self.labels:
+        if not isinstance(self.labels, dict) or "sec" not in self.labels:
             raise ValueError(tr("msg.this.model.has.no.native.xguard.sec.label.mapping"))
 
     def _clear_weights(self):
@@ -116,7 +132,9 @@ class XGuard:
             "model": Path(self.model_path).name,
             "model_path": self.model_path,
             "model_name": "YuFeng-XGuard-Reason-8B",
-            "state": self.state,
+            "state": "downloading" if self.state == "loading" and (self.load_progress.value or {}).get("stage") == "download" else self.state,
+            "progress": self.load_progress.value,
+            "requested_model": self.requested_model,
             "loaded": self._model is not None,
             "device": self.device,
             "dtype": self.dtype,
@@ -129,13 +147,16 @@ class XGuard:
     def _load(self):
         if self._model is not None:
             return
-        import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-
         self.state = "loading"
         logging.getLogger(__name__).info("XGuard loading (reload)")
         try:
+            self.load_progress.reset()
+            self.model_path = resolve_model_path(self.requested_model,
+                log=logging.getLogger(__name__).info, progress=self.load_progress)
+            self.load_progress('loading', path=self.model_path)
             self._read_labels()
+            import torch
+            from transformers import AutoModelForCausalLM, AutoTokenizer
             tokenizer = AutoTokenizer.from_pretrained(self.model_path)
             label_ids = []
             for label in self.labels:
@@ -156,6 +177,7 @@ class XGuard:
             self._model.eval()
             self._tokenizer, self._label_ids = tokenizer, label_ids
             self.state = "ready"
+            self.load_progress('ready', path=self.model_path)
         except Exception:
             self._clear_weights()
             self.state = "error"
@@ -169,14 +191,7 @@ class XGuard:
         return self._check("output", text, response, explain, max_new_tokens, policy, on_explanation)
 
     def _check(self, stage, text, response, explain, max_new_tokens, policy, on_explanation=None):
-        if not isinstance(text, str) or not text.strip():
-            raise ValueError(tr("msg.enter.user.text"))
-        if stage == "output" and (not isinstance(response, str) or not response.strip()):
-            raise ValueError(tr("msg.output.checks.require.an.assistant.response.to.audit"))
-        if not 32 <= max_new_tokens <= 1024:
-            raise ValueError(tr("msg.max.new.tokens.must.be.between.32.and.1024"))
-        if len(text) + len(response or "") + len(policy or "") > 24000:
-            raise ValueError(tr("msg.total.input.length.must.not.exceed.24000.characters"))
+        validate_check(stage, text, response, max_new_tokens, policy)
         if not self._lock.acquire(blocking=False):
             raise BlockingIOError(tr("msg.the.model.is.processing.another.request.try.again.later"))
         started = time.perf_counter()

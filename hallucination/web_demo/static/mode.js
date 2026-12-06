@@ -69,57 +69,38 @@ function setMode(next) {
 
 /* 问答行贴合视口：「模型问答」跨右侧两框（选择方法 / 参数设置），高度 = 这两框之和。
    让这一行刚好填满模式卡下方的可视高度——下面的检测结果框被推到可视区之外，底部只留一点间距。
-   高度取决于窗口和上方「环境设置」卡片，CSS 定不了，这里量出来写在参数框的 min-height 上：
-     参数框最小高度 = 可视高度 − 网格顶部（按页面顶部算，与滚动无关）− 底部留白 − 选择方法框高度 − 行间距
+   高度取决于窗口和上方「环境设置」卡片，CSS 定不了，这里量出参数框的高度：
+     参数框高度 = 可视高度 − 网格顶部（按页面顶部算，与滚动无关）− 底部留白 − 选择方法框高度 − 行间距
+   两种模式都固定参数框的计算高度，超出的参数在框内滚动，避免切换方法撑高问答框。
    样式表里的最小高度（real.css / preset.css，窄屏和 JS 未生效时兜底）在这里不作为下限——
    窗口偏矮时要允许参数框缩到比它更矮，否则这一行会高出可视区、把输入框截掉；
-   只保底够放一行标题的高度。窄屏单列布局不适用，清空。
-   首屏例外：初始总高度固定（INITIAL_CHAT_ROW_HEIGHT），见下方说明。 */
+   只保底够放一行标题的高度。窄屏单列布局不适用，清空。 */
 const CHAT_ROW_BOTTOM_GAP = 14;
-const PARAMS_MIN_HEIGHT = 48;
-/* 初始高度固定：首屏这一行（问答框 = 选择方法 + 参数设置）按设计稿取固定总高度，不随窗口高度变化；
-   预设回放（.hl-shell）与实时模型（.tut-shell）各用一个值；
-   之后用户改动过窗口大小、折叠环境卡片或展开方法大类，再恢复为贴合视口的自适应高度 */
-const INITIAL_CHAT_ROW_HEIGHT = { ".hl-shell": 460, ".tut-shell": 410 };
-let chatRowInitial = true;
-const leaveInitialChatRow = () => { chatRowInitial = false; };
-/* 嵌入 hub 时章节 iframe 常驻：切到别的章节被隐藏（视口归零）、切回来再显示，会各触发一次 resize，
-   但窗口并没有被用户改过。只有视口尺寸真的变了（或从 0 变为可见之外的变化）才算窗口改动；
-   隐藏期间的 0 尺寸不记录，恢复成原尺寸的那次 resize 不退出固定高度。 */
-let lastViewport = [window.innerWidth, window.innerHeight];
-window.addEventListener("resize", () => {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  if (width === 0 || height === 0) return;
-  /* 首次可见（之前记录的是 0）同样不算窗口改动 */
-  const firstVisible = lastViewport[0] === 0 || lastViewport[1] === 0;
-  const unchanged = width === lastViewport[0] && height === lastViewport[1];
-  lastViewport = [width, height];
-  if (unchanged || firstVisible) return;
-  leaveInitialChatRow();
-});
-document.addEventListener("toggle", leaveInitialChatRow, true);
-document.addEventListener("click", (event) => { if (event.target.closest?.(".ec-head")) leaveInitialChatRow(); }, true);
+const PARAMS_MIN_HEIGHT = 80;
 const fitChatRow = () => {
   const shells = [
     [".hl-shell", ".hl-box-side", ".hl-box-params"],
     [".tut-shell", ".rd-panel-side", ".rd-panel-params"],
   ];
   for (const [shellSelector, sideSelector, paramsSelector] of shells) {
-    const initialHeight = INITIAL_CHAT_ROW_HEIGHT[shellSelector];
     const shell = document.querySelector(shellSelector);
     if (!shell) continue;
     const side = shell.querySelector(sideSelector);
     const params = shell.querySelector(paramsSelector);
     if (!side || !params) continue;
     const singleColumn = getComputedStyle(shell).gridTemplateColumns.split(" ").length < 2;
-    if (!shell.getClientRects().length || singleColumn) { params.style.minHeight = ""; continue; }
+    if (!shell.getClientRects().length || singleColumn) {
+      params.style.minHeight = "";
+      params.style.height = "";
+      continue;
+    }
     const gap = parseFloat(getComputedStyle(shell).rowGap) || 0;
     const shellTop = shell.getBoundingClientRect().top + window.scrollY;
-    const available = chatRowInitial
-      ? initialHeight + CHAT_ROW_BOTTOM_GAP
-      : window.innerHeight - shellTop - CHAT_ROW_BOTTOM_GAP;
-    params.style.minHeight = `${Math.max(PARAMS_MIN_HEIGHT, Math.round(available - side.getBoundingClientRect().height - gap))}px`;
+    const available = window.innerHeight - shellTop - CHAT_ROW_BOTTOM_GAP;
+    const height = Math.max(PARAMS_MIN_HEIGHT,
+      Math.round(available - side.getBoundingClientRect().height - gap));
+    params.style.minHeight = `${height}px`;
+    params.style.height = `${height}px`;
   }
 };
 const scheduleFitChatRow = () => requestAnimationFrame(fitChatRow);

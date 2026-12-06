@@ -42,6 +42,7 @@
 /* 大类间分隔线:不用相邻选择器(.hl-cat + .hl-cat),因为收起选中态会在两个
    details 之间插入教材链接,相邻关系被打断;改按第一个 details 类型元素判定。 */
 .hl-cat {
+  position: relative; /* 展开的方法列表以此为定位基准,悬浮在标题行下方 */
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--hl-line);
@@ -67,7 +68,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
+  min-height: 58px;
   border-radius: 8px;
   padding: 10px 10px;
   list-style: none;
@@ -148,9 +149,23 @@
   margin-left: auto;
 }
 
+/* 方法列表 = 悬浮层:盖在下方的大类标题与卡片之外的内容上,不撑长「方法选择」卡片;
+   方法多时(黑盒 7 个)在层内滚动。样式同预设问题菜单(.hl-popover) */
 .hl-cat-body {
-  margin-bottom: 6px;
-  padding: 0 4px 0 22px;
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0; /* 与大类标题行(展开态的绿色框)等宽 */
+  right: 0;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--hl-line);
+  border-radius: 10px;
+  background: var(--lab-foam);
+  box-shadow: 0 14px 34px rgba(20, 42, 36, 0.16);
+  padding: 10px 12px;
 }
 
 /* 小分类标题弱于大类标题:更小一号,颜色退一层 */
@@ -216,6 +231,7 @@
   grid-column: 2;
   grid-row: 2;
   min-height: 170px;
+  overflow-y: auto;
 }
 
 .hl-box-samples {
@@ -292,33 +308,6 @@
 .hl-paper-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-/* ② composer 上方的上下文卡:缓解分组下显示;选 CAD 时高亮提示 */
-.hl-context-card {
-  flex-shrink: 0;
-  display: grid;
-  gap: 5px;
-  border: 1px solid var(--hl-line);
-  border-radius: 8px;
-  background: var(--hl-panel);
-  padding: 10px 12px;
-}
-
-.hl-context-card.needed {
-  border-color: var(--lab-blue);
-  background: var(--lab-wash);
-}
-
-.hl-context-card .hl-label {
-  letter-spacing: 0.04em;
-}
-
-.hl-context-text {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--hl-ink);
 }
 
 /* ---------- ② 模型问答(高度锁定,消息列表内部滚动) ---------- */
@@ -538,6 +527,17 @@
   outline: none;
 }
 
+/* 输入框右侧的场景提示(检测页签:该问题能否用 FActScore) */
+.hl-composer-theme-note {
+  flex: none;
+  max-width: 46%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--hl-soft);
+}
+
 .hl-composer-send {
   flex: none;
   display: grid;
@@ -586,6 +586,10 @@
   padding: 10px;
 }
 
+.hl-cat[open] > summary {
+  background: var(--lab-wash);
+}
+
 .hl-popover.up {
   top: auto;
   bottom: calc(100% + 10px);
@@ -600,8 +604,9 @@
 }
 
 .hl-pop-item {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -620,6 +625,21 @@
 
 .hl-pop-prompt {
   font-size: 14px;
+}
+
+/* 问题框:左侧 = 问题 + 场景名,右侧 = 分组标签 */
+.hl-pop-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.hl-pop-tag {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--hl-muted);
 }
 
 .hl-pop-hint {
@@ -667,6 +687,18 @@
 .hl-option:disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+/* ③ 顶部提示:当前问题在本页签没有可演示的方法 */
+.hl-side-note {
+  margin: 0 0 8px;
+  border-left: 3px solid var(--lab-orange);
+  border-radius: 0 6px 6px 0;
+  background: var(--hl-warn-soft);
+  padding: 8px 12px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--hl-soft);
 }
 
 /* ③ 底部:运行按钮 + 当前检测目标提示(固定在卡片底部) */
@@ -968,11 +1000,14 @@
   letter-spacing: 0.04em;
 }
 
-/* 方法原理：标题行 = 方法名 + 教材链接(靠右)；说明文字单独成框 */
+/* 方法原理：一个框，第一行标题 = 「方法原理」+ 方法名 + 教材链接(靠右)，下面是说明文字 */
 .hl-principle-head {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed var(--hl-line, rgba(0, 0, 0, 0.1));
 }
 
 .hl-principle-head .hl-paper-link {
@@ -987,7 +1022,7 @@
 }
 
 .hl-principle {
-  padding: 12px 16px;
+  padding: 10px 16px 12px;
 }
 
 .hl-principle-text {
@@ -1812,72 +1847,6 @@
   font-weight: 800;
 }
 
-/* score table */
-
-.hl-scores {
-  display: grid;
-  gap: 8px;
-}
-
-.hl-score-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 1fr) repeat(2, minmax(140px, 1.2fr));
-  gap: 8px 16px;
-  align-items: center;
-  border: 1px solid var(--hl-line);
-  border-radius: 8px;
-  background: var(--hl-panel);
-  padding: 10px 14px;
-}
-
-.hl-score-name {
-  display: grid;
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.hl-score-name small {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--hl-soft);
-}
-
-.hl-score-meter {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) 48px;
-  gap: 8px;
-  align-items: center;
-  font-size: 12px;
-  color: var(--hl-soft);
-}
-
-.hl-score-meter i {
-  display: block;
-  height: 8px;
-  border-radius: 999px;
-  background: rgba(36, 91, 67, 0.08);
-  overflow: hidden;
-}
-
-.hl-score-meter b {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-}
-
-.hl-score-meter.risk b {
-  background: linear-gradient(90deg, #f0b27a, #d9694f);
-}
-
-.hl-score-meter.confidence b {
-  background: linear-gradient(90deg, var(--lab-blue), var(--lab-green));
-}
-
-.hl-score-meter output {
-  font-family: var(--hl-mono);
-  text-align: right;
-}
-
 /* notice */
 
 .hl-notice {
@@ -1945,17 +1914,11 @@
     min-height: min(42vh, 380px);
   }
 
-  .hl-cat-body {
-    padding-left: 10px;
-  }
+
 }
 
 @media (max-width: 640px) {
   .hl-out-compare {
-    grid-template-columns: 1fr;
-  }
-
-  .hl-score-row {
     grid-template-columns: 1fr;
   }
 
@@ -1975,6 +1938,12 @@
   .hl-cat > summary {
     transition: none;
   }
+
+@media (max-width: 900px) {
+  .hl-composer-theme-note {
+    display: none;
+  }
+}
 }
 
 /* 模式切换:hidden 工具规则——.tut-shell 的 display:grid 会压过 hidden 属性的 UA 样式,

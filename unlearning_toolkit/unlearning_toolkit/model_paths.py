@@ -7,7 +7,7 @@ Keep the revision directory convention compatible with alignment_toolkit.
 import hashlib
 from pathlib import Path
 import re
-from .model_snapshot import is_complete_model
+from .model_snapshot import find_local_snapshot
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,9 +40,10 @@ def resolve_model_path(name_or_path, revision=None, *, source=None, local_dir=No
     )):
         return str(Path(name_or_path).expanduser())
     destination = Path(local_dir).expanduser().resolve()
-    if is_complete_model(destination):
-        print(f"Using local model {name_or_path} ({revision or 'main'}): {destination}", flush=True)
-        return str(destination)
+    local_snapshot = find_local_snapshot(name_or_path, destination, revision)
+    if local_snapshot is not None:
+        print(f"Using local model {name_or_path} ({revision or 'main'}): {local_snapshot}", flush=True)
+        return str(local_snapshot)
     from huggingface_hub import snapshot_download
 
     print(f"Downloading {name_or_path} ({revision or 'main'}) to {destination}", flush=True)

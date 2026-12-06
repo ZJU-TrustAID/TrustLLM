@@ -11,6 +11,7 @@ import tempfile
 from threading import Lock
 
 from .lifecycle import idle_minutes
+from . import model_paths
 
 ROLE_SECTIONS = {'guard': 'guard', 'target': 'qwen'}
 TITLES = {'guard': 'role.guard', 'target': 'role.target'}
@@ -65,7 +66,12 @@ def validate_entry(entry, role):
         check('check.model_entry', False, tr("msg.provide.a.guard.or.target.role.and.a.model.object"))
     elif entry.get('source') == 'hf':
         repo = entry.get('repo', '')
-        check('check.repo_format', isinstance(repo, str) and bool(re.fullmatch(r'[\w.-]+/[\w.-]+', repo)))
+        valid = isinstance(repo, str) and model_paths.repo_parts(repo) is not None
+        check('check.repo_format', valid)
+        if valid:
+            status = model_paths.snapshot_status(repo)
+            check('check.local_snapshot', True, tr('msg.snapshot.local' if status['local'] else 'msg.snapshot.pending',
+                  path=status.get('path') or status['target']))
     elif entry.get('source') == 'local_path':
         raw = entry.get('path', '')
         path = Path(raw).expanduser() if isinstance(raw, str) and raw.strip() else None
@@ -127,9 +133,9 @@ class EnvironmentSettings:
             entries = [saved['models'][role], current['models'][role]]
             local = next((entry['path'] for entry in entries if entry['source'] == 'local_path'), None)
             if local is None:
-                root = self.root.parent / 'models'
+                root = model_paths.default_models_root(self.root)
                 candidates = [root / repo, root / repo.split('/')[-1]]
-                local = str(next((path for path in candidates if path.is_dir()), candidates[0]).resolve())
+                local = str(next((path for path in candidates if model_paths.is_complete(path)), candidates[0]).resolve())
             remote = next((entry['repo'] for entry in entries if entry['source'] == 'hf'), repo)
             source_defaults[role] = {'local_path': {'source': 'local_path', 'path': local},
                                      'hf': {'source': 'hf', 'repo': remote}}
@@ -209,9 +215,13 @@ class EnvironmentSettings:
         return pending
 
     def local_models(self):
-        roots = [self.root / 'models', self.root.parent / 'models']
-        paths = {str(Path(self.saved[s]['model'])) for s in ROLE_SECTIONS.values() if Path(self.saved[s]['model']).is_absolute()}
-        for root in roots:
-            if root.is_dir():
-                paths.update(str(p.resolve()) for p in root.iterdir() if p.is_dir() and (p / 'config.json').is_file())
-        return [{'name': Path(p).name, 'path': p} for p in sorted(paths)]
+        found = {entry['path']: entry for entry in model_paths.local_models(model_paths.default_models_root(self.root))}
+        # Keep explicitly configured complete directories visible, even outside models/.
+        with self._lock:
+            paths = [self.saved[section]['model'] for section in ROLE_SECTIONS.values()]
+        for value in paths:
+            path = Path(value).expanduser()
+            if path.is_absolute() and model_paths.is_complete(path):
+                absolute = str(path.resolve())
+                found.setdefault(absolute, {'name': path.name, 'path': absolute})
+        return sorted(found.values(), key=lambda item: item['name'])

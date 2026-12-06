@@ -33,15 +33,21 @@ flowchart LR
 
 前端 `.env.local` 设置 `MARKSEC_BACKEND_URL=http://127.0.0.1:8000` 及可选令牌。这两个变量均为服务端变量，不使用 `NEXT_PUBLIC_` 前缀。代理只转发 health、capabilities、status、run、detect 五种操作，并按 HTTP Host 拒绝显式跨来源写请求；反向代理需保留浏览器访问的 Host。部署方仍需控制真实接口的访问范围。
 
-交互服务进程不持有权重。每次真实请求启动一个独立 worker，在同一进程内加载主模型、执行水印生成或检测及 LLMP 改写，完成后退出并释放显存；断连和超时也会终止 worker。同一时刻至多一个 worker，忙碌请求返回 `429` 和 `Retry-After: 5`；单次请求超时为 600 秒。预设、health、capabilities 和 status 不启动 worker。Hub 批量链路本身也是一次性进程。
+交互服务进程不持有权重。空闲释放时长默认是 `0`，服务在写入请求后关闭 worker 的 stdin；worker 完成请求后退出并释放显存。设置为大于 `0` 后，只有成功完成的请求会让 worker 常驻，同一模型、设备、精度和界面语言的后续请求复用该进程；倒计时从 worker 首次保留时开始，后续请求不会延长。请求执行期间倒计时到期时，请求正常结束后再释放。配置变更或界面语言变更会停止不匹配的常驻 worker。手动释放不打断运行中的请求，停止、断连、超时、服务退出和 Hub 停止都会结束 worker 并释放显存。空闲时长通过 `POST /v1/config` 的顶层 `idle_unload_minutes` 设置，不写入 `common`。同一时刻至多一个请求，忙碌请求返回 `429` 和 `Retry-After: 5`；单次请求超时为 600 秒。预设、health、capabilities 和 status 不启动 worker。Hub 批量链路本身也是一次性进程。
+
+HuggingFace 仓库按 `models/<org>/<name>` 复用完整快照，并兼容读取早期的 `models/<name>` 平铺目录；未命中时只在真实模型加载前下载，完成后复查文件完整性。`chapter.yaml` 默认将 `HF_ENDPOINT` 设为 `https://hf-mirror.com`，服务进程已有设置时保留原值。健康检查、模型校验、模型列表、仓库解析和预设回放都不会下载或加载模型。
 
 ## HTTP 契约
 
 | 方法和路径 | 请求 | 返回 |
 | --- | --- | --- |
-| `GET /health` | 无 | `status`、`mode=live`、`service_mode=worker`、`model_loaded=false`；不触发模型下载 |
+| `GET /health`、`GET /api/health` | 无 | `status`、`mode=live`、`service_mode=worker`、`model_loaded`、`started_at`；不触发模型下载 |
 | `GET /v1/capabilities` | 可选 Bearer 认证 | 模型、当前水印列表、当前攻击列表、输出长度上限 |
-| `GET /v1/model/status` | 可选 Bearer 认证 | `service_mode`、`loaded=false`、`active_runs`、`last_used_at` 等 |
+| `GET /v1/model/status` | 可选 Bearer 认证 | `service_mode`、`loaded`、`active_runs`、`idle_unload_minutes`、`unload_at`、`worker_pid` 等 |
+| `POST /v1/config` | 可选 Bearer 认证；模型配置与 `idle_unload_minutes` | 自动同步运行配置；空闲时长接受 0–525600 分钟，可带小数；非法值不会覆盖已有配置 |
+| `POST /v1/model/unload` | 可选 Bearer 认证 | 手动释放常驻 worker；请求运行中返回 `409` |
+| `GET /api/models/local` | 可选 Bearer 认证 | 完整本地快照列表；不触发下载 |
+| `GET /api/models/resolve?repo=org/name` | 可选 Bearer 认证 | 返回本地命中路径或将下载到的目录；只查目录 |
 | `GET /v1/presets` | 无 | KGW / Unigram / UW / SynthID × RW / LLMP 八个固定示例；不调用模型 |
 | `POST /v1/run` | 下方 JSON | `DemoScenario`，含本次实际输出及 `provenance` |
 | `POST /v1/detect` | `{"text":"待检测文本","watermark":"KGW"}` | `variant`，含该文本的真实检测结果和 token 标注 |

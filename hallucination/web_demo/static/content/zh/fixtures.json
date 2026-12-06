@@ -8,7 +8,10 @@
    "动物",
    "刺胞",
    "哺乳",
-   "海洋"
+   "海洋",
+   "蔡伦",
+   "造纸术",
+   "东汉"
   ],
   "contradiction_pairs": [
    [
@@ -16,8 +19,12 @@
     "磷虾"
    ],
    [
-    "热带",
-    "极地"
+    "发明了活字印刷",
+    "毕昇"
+   ],
+   [
+    "西汉",
+    "东汉"
    ]
   ],
   "polarity": [
@@ -62,7 +69,7 @@
   {
    "source": "textbook_toy fact sheet",
    "title": "蓝鲸食性",
-   "snippet": "蓝鲸主要以磷虾等小型甲壳类动物为食。",
+   "snippet": "蓝鲸以磷虾等小型甲壳类动物为主食。",
    "metadata": {
     "language": "zh"
    }
@@ -76,24 +83,24 @@
    }
   },
   {
-   "title": "蓝鲸体型",
-   "snippet": "蓝鲸是地球上体型最大的动物。",
+   "title": "蔡伦生平",
+   "snippet": "蔡伦是东汉时期的人。",
    "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "zh"
    }
   },
   {
-   "title": "蓝鲸分布",
-   "snippet": "蓝鲸主要分布在极地到温带海域，而不是热带海域。",
+   "title": "造纸术",
+   "snippet": "东汉的蔡伦改进了造纸术。",
    "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "zh"
    }
   },
   {
-   "title": "海葵习性",
-   "snippet": "海葵多附着在海洋岩石或海底，与珊瑚、水母同属刺胞动物。",
+   "title": "活字印刷术",
+   "snippet": "活字印刷术是北宋的毕昇发明的。",
    "source": "textbook_toy fact sheet",
    "metadata": {
     "language": "zh"

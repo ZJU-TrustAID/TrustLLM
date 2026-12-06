@@ -371,6 +371,7 @@ body { background: var(--paper); font-family: "Segoe UI", "Microsoft YaHei", san
 .trace-note { margin-top: 4px; color: var(--muted); font-size: 10px; }
 .result-boxes { display: flex; flex-direction: column; gap: 12px; }
 .result-answer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.result-answer-row:has(> #method-answer-box[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .result-box { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: #fbfdfb; }
 .result-box h4 { margin-bottom: 8px; color: #40564a; font-size: 11px; font-weight: 650; }
 .result-box p { color: #314239; font-size: 12.5px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -431,15 +432,25 @@ body { background: var(--paper); font-family: "Segoe UI", "Microsoft YaHei", san
   background: #f8faf7;
   text-align: left;
 }
-.principle-heading { display: flex; align-items: baseline; gap: 9px; margin-bottom: 6px; }
+.principle-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; margin-bottom: 8px; }
+.principle-heading a { margin-inline-start: auto; color: var(--green); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.principle-heading a::after { content: ' ↗'; }
 .principle-heading h3 { color: #40564a; font-size: 12px; font-weight: 650; }
 .principle-heading > span { color: var(--green); font-size: 11px; font-weight: 650; }
-#principle-description { color: #53635a; font-size: 11px; line-height: 1.8; text-align: left; }
+#principle-description { max-inline-size: 62em; color: #40564a; font-size: 13px; line-height: 1.8; text-align: start; }
+#principle-description p + p { margin-top: 5px; }
+:lang(en) > #principle-description { max-inline-size: 82ch; }
+@media (max-width: 600px) {
+  .principle-heading a { flex-basis: 100%; margin-inline-start: 0; }
+}
 .method-principle .method-story { margin-top: 10px; text-align: left; }
 .method-principle .method-story li { align-items: flex-start; text-align: left; }
 .method-principle .method-story li > div { display: block; text-align: left; }
 .method-principle .method-story strong { font-size: 10px; line-height: 1.55; }
 .method-principle .method-story small { margin-top: 2px; font-size: 9px; line-height: 1.6; }
+@media (min-width: 850px) {
+  .method-principle .method-story { grid-template-columns: repeat(3, minmax(0, 1fr)); max-inline-size: 58em; }
+}
 .result-tips { text-align: left; }
 .chat-exchange[data-history-id] { cursor: pointer; border-radius: 6px; }
 .chat-exchange[data-history-id]:hover { background: #f8faf7; }
@@ -523,13 +534,27 @@ body { background: var(--paper); font-family: "Segoe UI", "Microsoft YaHei", san
 .chat-exchange[data-history-id]:hover { background: rgba(36, 91, 67, .045); }
 .chat-exchange[data-history-id].selected { background: rgba(36, 91, 67, .08); box-shadow: inset 2px 0 0 var(--accent-ink, #245b43); }
 
-.mode-tabs #mode-unload { margin-left: 0; flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; border: 1px solid var(--line); background: #fff; color: var(--accent-ink, #245b43); border-radius: 8px; padding: 6px 12px; font-size: 12px; }
-.mode-tabs #mode-unload:disabled { opacity: .45; cursor: default; }
+.mode-tabs #mode-unload { margin-left: 0; flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; border: 1px solid var(--line); background: #fff; color: var(--accent-ink, #245b43); border-radius: 8px; padding: 6px 12px; font-size: 12px; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
+@media (hover: hover) {
+  .mode-tabs #mode-unload:enabled:hover { border-color: var(--green); background-color: var(--green-soft); color: var(--deep-2); }
+}
+.mode-tabs #mode-unload:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.mode-tabs #mode-unload:disabled { opacity: .45; cursor: not-allowed; }
 .ec-field#ec-idle-minutes, #env-card .ec-row .ec-field:last-child { min-width: 240px; }
 .app-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 9999; padding: 9px 16px; border-radius: 8px; background: #1f3a2d; color: #fff; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
 
-/* Match the hallucination chapter's chat panel height on a 13-inch MacBook. */
-.tut-shell, .app-shell .tut-shell { --workbench-height: 474px; }
+/* A shared height keeps the composer and sidebar aligned as methods change. */
+.tut-shell, .app-shell .tut-shell { --workbench-height: clamp(530px, 62vh, 650px); }
+@media (max-width: 899px) {
+  .rd-panel-chat { height: clamp(385px, 56vh, 545px); }
+}
+.rd-panel-chat .rd-empty { display: grid; justify-items: center; gap: 10px; margin: auto; text-align: center; }
+.rd-panel-chat .rd-empty-title { margin: 0; font-size: 20px; line-height: 1.5; font-weight: 700; letter-spacing: normal; }
+.rd-panel-chat .rd-empty-sub { margin: 0; font-size: 13.5px; line-height: 1.8; }
+#run-log-panel[hidden] { display: none; }
+@media (min-width: 900px) {
+  .app-shell .tut-shell:has(> #run-log-panel[hidden]) { grid-template-areas: "input sidebar" "result result"; }
+}
 
 /* Hallucination-style target picker: latest = teal ring, picked = filled green */
 .chat-exchange .rd-msg-row { display: flex; align-items: flex-start; gap: 9px; width: 100%; }
@@ -546,3 +571,62 @@ body { background: var(--paper); font-family: "Segoe UI", "Microsoft YaHei", san
 
 /* No method selected: Parameter Setting fills the remaining sidebar height. */
 .workbench-sidebar:has(#settings-body[hidden]) > .rd-panel-settings { flex: 1 1 auto; min-height: 0; }
+
+/* Strict alignment: uniform control heights and a 1px-safe sidebar bottom edge. */
+#env-card .ec-row select, #env-card .ec-row input { height: 37px; }
+.workbench-sidebar { gap: 13px; }
+
+/* Strict alignment: model-source radio labels stay on one line. */
+#env-card .ec-radio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+#env-card .ec-radio label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+
+/* Checklist polish */
+.rd-empty-greeting { max-width: 560px; margin: 0 auto 14px; color: var(--muted); font-size: 14px; line-height: 1.8; text-align: center; }
+.rd-empty-disclaimer { font-size: 13px; }
+#chat-messages { overflow-x: hidden; }
+.rd-msg, .rd-msg p, .actual-message p { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.rd-msg pre, .rd-msg code { white-space: pre-wrap; overflow-wrap: anywhere; }
+body { overflow-x: hidden; }
+.mode-tabs-label .tab-no { font-weight: 650; }
+@media (min-width: 951px) { .wrap { width: min(1150px, calc(100% - 88px)); } }
+@media (max-width: 720px) { .rd-empty-greeting { font-size: 13px; } }
+
+/* Align 01 mode heading with the 02+ section headings. */
+.mode-tabs { padding-left: 168px; }
+.mode-tabs-label { font-size: 17px; line-height: 1.4; }
+.mode-tabs-label .tab-no { font-weight: 400; }
+@media (max-width: 950px) { .mode-tabs { padding-left: 150px; } .mode-tabs-label { font-size: 15px; } }
+@media (max-width: 720px) { .mode-tabs { padding-left: 8px; padding-top: 36px; } .mode-tabs-label { top: 10px; left: 14px; font-size: 14px; } }
+
+/* One heading size for 01–07 */
+.rd-panel-title, .panel-heading h2.rd-panel-title { font-size: 16px; }
+.mode-tabs-label { font-size: 16px; }
+@media (max-width: 950px) { .rd-panel-title, .panel-heading h2.rd-panel-title, .mode-tabs-label { font-size: 15px; } }
+
+.log-note { margin-left: 8px; color: var(--muted); font-size: 10px; font-weight: 400; }
+
+.run-log-panel > summary > span:nth-child(2) { margin-left: 0; color: #40584a; font-size: 12px; font-weight: 650; }
+.run-log-panel > summary #log-note { margin-left: 8px; color: var(--muted); font-size: 10px; font-weight: 400; }
+.run-log-panel > summary #log-status { margin-left: auto; }
+.run-log-panel > summary #log-clock { margin-left: 8px; }
+
+/* The numbered Run Log title sits immediately after its number. */
+.run-log-panel > summary > span:first-child { margin-right: 0; }
+.run-log-panel > summary > .tab-no { margin-right: 7px; }
+
+/* Final type scale: 14px section headings, readable run log. */
+.rd-panel-title, .panel-heading h2.rd-panel-title, .mode-tabs-label { font-size: 14px; }
+.run-log-list { font-size: 12px; }
+.log-time { font-size: 11px; flex-basis: 56px; }
+.log-chip { font-size: 10px; line-height: 18px; }
+.log-msg { font-size: 12px; }
+.run-log-panel > summary { font-size: 13px; }
+.run-log-panel > summary > span:nth-child(2) { font-size: 13px; }
+.run-log-panel > summary #log-note { font-size: 11px; }
+@media (max-width: 950px) { .rd-panel-title, .panel-heading h2.rd-panel-title, .mode-tabs-label { font-size: 14px; } }
+
+/* Run Log heading matches the other section headings exactly. */
+.run-log-panel > summary { font-size: 14px; color: var(--deep-2); column-gap: 7px; }
+.run-log-panel > summary > span.tab-no:first-child { margin-inline-end: 0; }
+.run-log-panel > summary > span:nth-child(2) { font-size: 14px; color: var(--deep-2); font-weight: 650; }

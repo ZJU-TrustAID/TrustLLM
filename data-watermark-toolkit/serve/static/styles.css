@@ -49,15 +49,12 @@ select:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px 
 .mode-tabs {
   position: relative;
   display: flex; gap: 9px; align-items: center;
-  margin-bottom: 14px; padding: 10px 14px 10px 112px;
+  margin-bottom: 14px; padding: 10px 14px 10px 16px;
   border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
 }
-.mode-tabs-label { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--deep-2); font-weight: 650; font-size: 14px; }
+.mode-tabs-label { flex: 0 0 auto; color: var(--deep-2); font-weight: 650; font-size: 14px; white-space: nowrap; }
 .mode-tabs #lang-toggle { margin-left: auto; flex-shrink: 0; }
 .mode-tabs #lang-toggle:empty { display: none; }
-@media (min-width: 721px) {
-  html[lang="en"] .mode-tabs { padding-left: 142px; }
-}
 .mode-tab { display: flex; align-items: center; gap: 6px; padding: 8px 15px; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; font-size: 13px; line-height: 1.3; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
 .mode-tab:hover { border-color: var(--green); }
 .mode-tab.active { color: #fff; background: var(--green); border-color: var(--green); font-weight: 650; }
@@ -102,8 +99,19 @@ h1, h2, h3, p { margin-top: 0; }
 .method-section-heading { color: var(--soft); font-size: 12.5px; font-weight: 600; margin: 10px 0 8px; }
 .workspace-intro { margin: 0 0 18px; font-size: 13.5px; line-height: 1.7; color: var(--soft); }
 .experiment-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(13px, 3vw, 30px); list-style: none; padding: 0; margin: 15px 0 0; }
-.experiment-flow li { position: relative; display: grid; place-items: center; min-height: 42px; padding: 6px 3px; border: 1px solid var(--green); border-radius: 6px; background: var(--green-soft); color: var(--deep-2); text-align: center; font-size: clamp(10px, 1.25vw, 13px); overflow-wrap: anywhere; }
-.experiment-flow li:first-child, .experiment-flow li:last-child { border-style: dashed; background: var(--panel); }
+.experiment-flow li { position: relative; display: grid; place-items: center; min-height: 42px; padding: 6px 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); text-align: center; font-size: clamp(10px, 1.25vw, 13px); overflow-wrap: anywhere; }
+.experiment-flow li:first-child, .experiment-flow li:last-child { border-style: dashed; }
+.experiment-flow li[data-state="done"] { border-color: var(--green); background: var(--green-soft); color: var(--deep-2); }
+.experiment-flow li[data-state="active"] { border-color: var(--green); background: var(--green); color: #fff; font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) {
+  .experiment-flow li[data-state="active"] { animation: experiment-flow-pulse 1.6s ease-in-out infinite alternate; }
+}
+@keyframes experiment-flow-pulse {
+  from { background-color: var(--green); }
+  to { background-color: #387d5f; }
+}
+.experiment-flow li[data-state="failed"] { border-color: var(--red); color: var(--red); font-weight: 650; }
+.experiment-flow li[data-state="stopped"] { border-color: var(--amber); color: var(--amber); font-weight: 650; }
 .experiment-flow li + li::before { position: absolute; right: 100%; top: 50%; width: clamp(13px, 3vw, 30px); transform: translateY(-50%); color: var(--green); content: '→' / ''; }
 h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; }
 .dataset-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
@@ -226,7 +234,7 @@ pre.log-pane { min-height: 160px; overflow-anchor: none; overscroll-behavior: co
 @media (max-width: 860px) { .app-shell { padding: 20px 18px; } }
 @media (max-width: 720px) {
   .mode-tabs { flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
-  .mode-tabs-label { position: static; transform: none; padding: 0 4px; font-size: 12.5px; }
+  .mode-tabs-label { padding: 0 4px; font-size: 12.5px; }
   .mode-tab { padding: 7px 10px; font-size: 12px; }
 }
 @media (max-width: 640px) {
@@ -299,12 +307,6 @@ pre.log-pane { min-height: 160px; overflow-anchor: none; overscroll-behavior: co
 .panel-output .report-details { margin-top: 12px; }
 .panel-output .log-pane { min-height: 6rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.semantic-article + .semantic-article { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
-.semantic-article-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.semantic-article-head h3 { margin: 0; }
-.semantic-material-field > span { color: var(--muted); font-size: 12px; }
-.semantic-material-field { margin-top: 8px; }
-.semantic-material-field p, .semantic-article-text { margin: 4px 0 0; font-size: 13.5px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fact-entity-controls { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 13px; }
 .fact-entity-controls select { min-width: 0; max-width: 100%; }
 @media (max-width: 760px) {

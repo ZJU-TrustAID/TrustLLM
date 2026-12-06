@@ -58,3 +58,22 @@ def test_response_semantic_entropy_raw_is_json_serializable():
     result = scorer.score(DetectionExample(response="a", samples=["a", "b"]))
     payload = json.dumps(result.raw, ensure_ascii=False)
     assert "pair_labels" in payload
+
+
+def test_response_semantic_entropy_pair_labels_carry_the_clustering_verdict():
+    """Every pair reports the clustering rule's own equivalence verdict, in candidate order."""
+    scorer = ResponseSemanticEntropyScorer(_cluster_nli)
+    result = scorer.score(
+        DetectionExample(response="海葵是动物。", samples=["海葵是动物。", "海葵是一种植物。"])
+    )
+    raw = result.raw
+    assert [(pair["left"], pair["right"], pair["equivalent"]) for pair in raw["pair_labels"]] == [
+        (0, 1, True),
+        (0, 2, False),
+        (1, 2, False),
+    ]
+    assert raw["cluster_ids"] == [0, 0, 1]
+    strict = ResponseSemanticEntropyScorer(_cluster_nli, equivalence="strict").score(
+        DetectionExample(response="海葵是动物。", samples=["海葵是动物。"])
+    )
+    assert strict.raw["pair_labels"][0]["equivalent"] is True

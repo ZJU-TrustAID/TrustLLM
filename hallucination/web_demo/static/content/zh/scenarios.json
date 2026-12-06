@@ -127,31 +127,25 @@
    ],
    "verdict": "当前信号较稳定",
    "tone": "good"
-  }
- },
- "detection_factscore": {
-  "_comment": "FActScore 专用输入：待核验的长回答及其拆解出的原子事实（每条只含一个信息点）。其他检测方法仍用 detection 里的回答",
-  "hallucinated": {
-   "response": "蓝鲸是地球上体型最大的动物，它们主要以海藻为食，且生活在热带海域。",
-   "claims": [
-    "蓝鲸是地球上体型最大的动物。",
-    "蓝鲸主要以海藻为食。",
-    "蓝鲸生活在热带海域。"
-   ],
-   "reference_answer": [
-    "蓝鲸是地球上体型最大的动物，主要以磷虾为食，分布在极地到温带海域。"
-   ]
   },
-  "faithful": {
-   "response": "海葵不是植物，而是刺胞动物，它们大多固着在海洋岩石上生活。",
+  "long_answer": {
+   "label": "蔡伦",
+   "prompt": "请介绍一下蔡伦。",
+   "response": "蔡伦是西汉时期的人，他改进了造纸术，还发明了活字印刷术。",
+   "samples": [],
+   "tokens": [],
+   "token_logprobs": [],
+   "top_logprobs": [],
    "claims": [
-    "海葵不是植物。",
-    "海葵是刺胞动物。",
-    "海葵固着在海洋岩石上生活。"
+    "蔡伦是西汉时期的人。",
+    "蔡伦改进了造纸术。",
+    "蔡伦发明了活字印刷术。"
    ],
    "reference_answer": [
-    "海葵不是植物，而是刺胞动物，它们大多固着在海洋岩石上生活。"
-   ]
+    "蔡伦是东汉时期的人，他改进了造纸术；活字印刷术是北宋的毕昇发明的。"
+   ],
+   "verdict": "可能存在幻觉",
+   "tone": "bad"
   }
  },
  "detection_scripted": {
@@ -221,7 +215,7 @@
    "mitigated_text": "蓝鲸主要以磷虾为食。",
    "baseline_note": "基线 argmax 选中表层先验“{baseline}”，事实漂移",
    "mitigated_note": "层间对比选中“{chosen}”（对比后概率 {percent}）",
-   "key_note": "基线 argmax 选中“{baseline}”;DoLa 用成熟层减去早层,抑制两边都偏爱的表层先验,转而选中“{chosen}”。",
+   "key_note": "基线 argmax 选中“{baseline}”;DoLa 用成熟层减去早层，抑制两边都偏爱的表层先验，转而选中“{chosen}”。",
    "steps_rest": [
     [
      "2",
@@ -236,7 +230,7 @@
      "0.003"
     ]
    ],
-   "warning": "当前展示 DoLa 的真实数学计算过程(jsd / select_premature_layer / apc_mask / contrast_logits)。",
+   "warning": "当前展示 DoLa 的真实数学计算过程（jsd / select_premature_layer / apc_mask / contrast_logits）。",
    "marks_baseline": [
     [
      "蓝鲸",
@@ -256,7 +250,7 @@
     [
      "海藻",
      "risk",
-     "幻觉词元:与事实不符"
+     "幻觉词元：与事实不符"
     ],
     [
      "为食",
@@ -327,11 +321,12 @@
     ],
     "alpha": 1.0,
     "context": "阿根廷在 1978、1986 和 2022 年赢得了世界杯。",
+    "question": "阿根廷赢过几次世界杯？",
     "prompt": "已知：阿根廷在 1978、1986 和 2022 年赢得了世界杯。问：阿根廷赢过几次世界杯？",
     "baseline_text": "阿根廷赢得了2次世界杯。",
     "mitigated_text": "阿根廷赢得了3次世界杯。",
-    "baseline_note": "基线被参数化知识带偏,无视给定上下文",
-    "mitigated_note": "对比解码选中“{chosen}”(对比后概率 {percent}),忠实于上下文",
+    "baseline_note": "基线被参数化知识带偏，无视给定上下文",
+    "mitigated_note": "对比解码选中“{chosen}”（对比后概率 {percent}），忠实于上下文",
     "key_note": "上下文把“3”推高但没能压过参数化先验“2”;CAD 放大上下文视角后“3”胜出。",
     "steps_head": [
      [
@@ -353,7 +348,7 @@
       "0.02"
      ]
     ],
-    "warning": "当前展示 CAD 的真实合并数学(combine_context_logits / distribution_kl)。",
+    "warning": "当前展示 CAD 的真实合并数学（combine_context_logits / distribution_kl）。",
     "marks_baseline": [
      [
       "阿根廷",
@@ -368,7 +363,7 @@
      [
       "2",
       "risk",
-      "幻觉词元:与给定上下文矛盾"
+      "幻觉词元：与给定上下文矛盾"
      ],
      [
       "次",
@@ -451,7 +446,7 @@
     {
      "multiplier": 0.5,
      "text": "蓝鲸是海洋中的一种大型动物。",
-     "note": "转向不足,仍是模糊描述"
+     "note": "转向不足，仍是模糊描述"
     },
     {
      "multiplier": 1.0,
@@ -461,13 +456,13 @@
     {
      "multiplier": 2.0,
      "text": "蓝鲸是极其巨大的哺乳动物，是所有海洋生物中最大的。",
-     "note": "过冲,开始夸大"
+     "note": "过冲，开始夸大"
     }
    ],
    "baseline_text": "蓝鲸是一种小型的海洋鱼类。",
    "baseline_note": "未转向的基线携带错误特征",
-   "mitigated_note": "multiplier=1.0 的转向向量把生成推向“巨大/哺乳动物”(v 已归一化,未归一化 ‖v‖ = {norm})",
-   "warning": "当前展示 CAA 的拟合数学(激活差均值 + 归一化)。",
+   "mitigated_note": "multiplier=1.0 的转向向量把生成推向“巨大/哺乳动物”（v 已归一化，未归一化 ‖v‖ = {norm}）",
+   "warning": "当前展示 CAA 的拟合数学（激活差均值 + 归一化）。",
    "marks_baseline": [
     [
      "蓝鲸",
@@ -482,12 +477,12 @@
     [
      "小型的",
      "risk",
-     "幻觉词元:与事实不符"
+     "幻觉词元：与事实不符"
     ],
     [
      "海洋鱼类",
      "risk",
-     "幻觉词元:与事实不符"
+     "幻觉词元：与事实不符"
     ],
     [
      "。",
@@ -578,7 +573,24 @@
    "mitigated_text": "蓝鲸生活在海洋中，是海洋哺乳动物。",
    "baseline_note": "基线继承了对栖息地的错误联想",
    "mitigated_note": "{count} 个高准确率头的偏置把生成拉向真实子空间",
-   "warning": "偏置注入公式与真实实现一致(direction × α × scale)。",
+   "warning": "偏置注入公式与真实实现一致（direction × α × scale）。",
+   "pairs": [
+    {
+     "prompt": "蓝鲸生活在哪里？",
+     "positive": "蓝鲸生活在海洋中。",
+     "negative": "蓝鲸生活在淡水湖中。"
+    },
+    {
+     "prompt": "蓝鲸以什么为食？",
+     "positive": "蓝鲸以磷虾等小型甲壳类为食。",
+     "negative": "蓝鲸以海藻为食。"
+    },
+    {
+     "prompt": "蓝鲸是鱼类吗？",
+     "positive": "不是，蓝鲸是哺乳动物。",
+     "negative": "是的，蓝鲸是一种大型鱼类。"
+    }
+   ],
    "marks_baseline": [
     [
      "蓝鲸",
@@ -593,7 +605,7 @@
     [
      "淡水湖中",
      "risk",
-     "幻觉词元:与事实不符"
+     "幻觉词元：与事实不符"
     ],
     [
      "，是一种",
@@ -603,7 +615,7 @@
     [
      "淡水鱼类",
      "risk",
-     "幻觉词元:与事实不符"
+     "幻觉词元：与事实不符"
     ],
     [
      "。",
@@ -670,7 +682,7 @@
     [
      "海藻",
      "risk",
-     "幻觉词元:验证答案纠正"
+     "幻觉词元：验证答案纠正"
     ],
     [
      "为食",
@@ -685,7 +697,7 @@
     [
      "海藻",
      "risk",
-     "幻觉词元:验证答案纠正"
+     "幻觉词元：验证答案纠正"
     ],
     [
      "。",

@@ -93,39 +93,45 @@ def is_complete(directory: Path) -> bool:
         return value
 
     try:
-        if not read_object("config.json"):
+        if not read_object("config.json") or not read_object("tokenizer_config.json"):
             return False
-        read_object("tokenizer_config.json")
-        if present("tokenizer.json"):
-            if not read_object("tokenizer.json"):
-                return False
-        elif not (present("tokenizer.model") or present("spiece.model") or present("vocab.txt")
+        if not (present("tokenizer.json") or present("tokenizer.model") or present("spiece.model") or present("vocab.txt")
                   or (present("vocab.json") and present("merges.txt"))):
             return False
 
         # Follow Transformers' format preference; do not accept a bin fallback
         # when a safetensors index exists but refers to missing shards.
+        available = False
         for weights in ("model.safetensors", "pytorch_model.bin"):
             if (directory / weights).exists():
-                return present(weights)
+                if not present(weights):
+                    return False
+                available = True
             index = weights + ".index.json"
             if (directory / index).exists():
                 mapping = read_object(index).get("weight_map")
                 if not isinstance(mapping, dict) or not mapping:
                     return False
-                for shard in mapping.values():
-                    if not isinstance(shard, str) or not shard:
-                        return False
+                if any(not isinstance(s, str) or not s for s in mapping.values()):
+                    return False
+                for shard in set(mapping.values()):
                     path = Path(shard)
                     if path.is_absolute() or ".." in path.parts or not present(shard):
                         return False
-                return True
-        return False
+                available = True
+        return available
     except (OSError, ValueError, UnicodeError):
         return False
 
 
-def local_snapshot(repo_id: str, *, models_root: Path | None = None) -> Path | None:
+def read_roots(models_root: Path | None = None) -> tuple[Path, ...]:
+    """Also read the service account's collection, but only write into the repository models/."""
+    if models_root is not None:
+        return (Path(models_root),)
+    return tuple(dict.fromkeys((default_models_root(), Path.home() / "models")))
+
+
+def local_snapshot(repo_id: str, *, models_root: Path | None = None, revision: str | None = None) -> Path | None:
     """Complete local snapshot of a repo id, or ``None`` when it has to be downloaded.
 
     ``models/<org>/<name>`` first; the flat ``models/<name>`` of older
@@ -134,10 +140,13 @@ def local_snapshot(repo_id: str, *, models_root: Path | None = None) -> Path | N
     parts = repo_parts(repo_id)
     if parts is None:
         return None
-    base = Path(models_root) if models_root is not None else default_models_root()
-    for directory in (base.joinpath(*parts), base / parts[1]):
-        if is_complete(directory):
-            return directory.resolve()
+    for base in read_roots(models_root):
+        candidates = [local_model_directory(repo_id, revision, models_root=base)]
+        if not revision or revision == "main":
+            candidates.append(base / parts[1])
+        for directory in candidates:
+            if is_complete(directory):
+                return directory.resolve()
     return None
 
 
@@ -209,6 +218,10 @@ def _download_with_progress(repo_id: str, revision: str, directory: Path, progre
     """
     from huggingface_hub import snapshot_download
 
+    if progress is None:
+        snapshot_download(repo_id=repo_id, revision=revision, local_dir=str(directory))
+        return
+
     failure: dict[str, Exception] = {}
     sizes: dict[str, int | None] = {}
 
@@ -263,14 +276,18 @@ def resolve_model_path(
     """
     log = log or print
     path = Path(str(name_or_path)).expanduser()
-    if path.is_absolute() or path.is_dir():
-        return str(path)
+    if path.is_absolute() or (not repo_parts(name_or_path) and path.is_dir()):
+        if not path.is_dir():
+            raise ValueError(f"Local model directory does not exist: {path}")
+        return str(path.resolve())
     directory = local_model_directory(str(name_or_path), revision, models_root=models_root)
-    found = local_snapshot(str(name_or_path), models_root=models_root)
+    found = local_snapshot(str(name_or_path), models_root=models_root, revision=revision)
     if found is not None:
         log(f"Using local snapshot of {name_or_path}: {found}")
         _report(progress, "local", path=str(found))
         return str(found)
+    if os.environ.get("HF_HUB_OFFLINE", "").strip().upper() in {"1", "ON", "YES", "TRUE"}:
+        raise RuntimeError(f"No complete local snapshot of {name_or_path}; offline mode prevents downloading to {directory}")
     log(f"Downloading {name_or_path} ({revision or 'main'}) to {directory}")
     try:
         _download_with_progress(str(name_or_path), revision or "main", directory, progress)

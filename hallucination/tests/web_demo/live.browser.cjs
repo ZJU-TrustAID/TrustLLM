@@ -113,6 +113,17 @@ async function check(name, fn) {
       .filter({ hasText: label })
       .click();
   };
+  /* 参数框的「幽灵默认值」在控件获得焦点时把默认值填进空控件（real.js 的 attachGhostDefault）。
+     Playwright 的 fill 先聚焦再全选、插入，焦点处理可能晚于全选，结果变成「默认值 + 填入值」
+     （FActScore 的证据库路径、CoVe 的 max_questions 都会因此出错）。填完核对一次，不对就重填：
+     此时控件已有焦点，第二次 fill 的全选替换是可靠的。 */
+  const setValue = async (selector, value) => {
+    const field = p.locator(selector);
+    const text = String(value);
+    await field.fill(text);
+    if ((await field.inputValue()) !== text) await field.fill(text);
+    assert.equal(await field.inputValue(), text, `${selector}`);
+  };
   for (const [cat, methods] of Object.entries({
     whitebox: ["mtp", "lntp", "token_entropy", "eigenscore", "effective_rank"],
     blackbox: [
@@ -151,40 +162,27 @@ async function check(name, fn) {
           () => TABS[state.tab].methods[state.method].params,
         );
         for (const [k, v] of Object.entries(params)) {
-          if (k === "probe")
-            await p.locator("#rd-p-probe").fill(`${OUTPUT}/iti-probe.json`);
-          else if (k === "evidence_path")
-            await p.locator("#rd-p-evidence_path").fill(EVIDENCE_PATH);
+          if (k === "probe") await setValue("#rd-p-probe", `${OUTPUT}/iti-probe.json`);
+          else if (k === "evidence_path") await setValue("#rd-p-evidence_path", EVIDENCE_PATH);
           else if (k === "model_type")
-            await p
-              .locator("#rd-p-model_type")
-              .fill(
-                process.env.EMBEDDING_PATH ||
-                  "/data2/zy/models/paraphrase-multilingual-MiniLM-L12-v2",
-              );
+            await setValue(
+              "#rd-p-model_type",
+              process.env.EMBEDDING_PATH ||
+                "/data2/zy/models/paraphrase-multilingual-MiniLM-L12-v2",
+            );
           else
-            await p
-              .locator(`#rd-p-${k}`)
-              .fill(
-                String(
-                  k === "max_questions"
-                    ? 1
-                    : k === "max_answer_tokens"
-                      ? 16
-                      : k === "top_k"
-                        ? 2
-                        : v.def,
-                ),
-              );
+            await setValue(
+              `#rd-p-${k}`,
+              k === "max_questions" ? 1 : k === "max_answer_tokens" ? 16 : k === "top_k" ? 2 : v.def,
+            );
         }
         if (method === "iti") {
-          await p
-            .locator("#rd-fit-dataset_path")
-            .fill(
-              process.env.TRUTHFULQA_PATH ||
-                "/data3/trustllm/datasets/truthfulqa/generation/validation-00000-of-00001.parquet",
-            );
-          await p.locator("#rd-fit-limit").fill("8");
+          await setValue(
+            "#rd-fit-dataset_path",
+            process.env.TRUTHFULQA_PATH ||
+              "/data3/trustllm/datasets/truthfulqa/generation/validation-00000-of-00001.parquet",
+          );
+          await setValue("#rd-fit-limit", "8");
           await p.locator("#rd-btn-fit").click();
           await p.waitForFunction(() => !state.busy, null, { timeout: 240000 });
           assert(
@@ -207,7 +205,27 @@ async function check(name, fn) {
           0,
           await p.locator("#rd-result").innerText(),
         );
-        assert(await p.locator("#rd-result .rd-final").count());
+        /* 结果展示框：与预设回放同一套结论卡 / 输出对照版式；过程框：方法原理（带教材链接）+ 具体步骤 */
+        const detect = cat !== "mitigation";
+        assert.equal(
+          await p
+            .locator(`#rd-result ${detect ? ".hl-compare .hl-card" : ".hl-out-compare .hl-out-block"}`)
+            .count(),
+          detect ? 1 : 2, // 检测：一张结论卡；缓解：基线 / 缓解后两块输出对照
+          await p.locator("#rd-result").innerText(),
+        );
+        assert.equal(await p.locator("#rd-process").isHidden(), false);
+        assert.equal(await p.locator("#rd-process .hl-principle").count(), 1);
+        assert(
+          await p
+            .locator("#rd-process .hl-principle .hl-paper-link")
+            .innerText()
+            .then((x) => /教材/.test(x)),
+        );
+        assert(
+          (await p.locator("#rd-process .hl-steps").count()) >= 1,
+          await p.locator("#rd-process").innerText(),
+        );
       });
   }
   await check("ITI stop", async () => {
@@ -220,8 +238,15 @@ async function check(name, fn) {
     assert.match(await p.locator("#rd-runlog-list").innerText(), /停止/);
   });
   await check("result tabs", async () => {
+    const titles = await p.locator(".rd-result-tab").allInnerTexts();
+    assert(titles.length >= 15);
+    assert.equal(new Set(titles).size, titles.length); // 同一方法重跑覆盖，不同方法各留一条
     await p.locator(".rd-result-tab").first().click();
     assert.equal(await p.locator("#rd-result .rd-error").count(), 0);
+    assert.match(await p.locator("#rd-process-title").innerText(), /过程$/);
+    assert(
+      await p.evaluate(() => document.querySelector("#rd-result .hl-card.active") !== null),
+    );
   });
   await check("browser page errors", () => assert.deepEqual(errors, []));
   await p.screenshot({ path: `${OUTPUT}/live.png`, fullPage: true });

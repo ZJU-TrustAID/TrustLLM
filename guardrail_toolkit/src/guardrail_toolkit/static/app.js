@@ -3,7 +3,6 @@ const $ = (id) => document.getElementById(id);
 let stage = 'chat';
 let auditMode = 'dynamic';
 let busy = false;
-let lastResult = null;
 let modelState = 'unloaded';
 let unloading = false;
 let statusPending = false;
@@ -11,7 +10,7 @@ let statusAgain = false;
 let activeRound = null;
 let examples = {};
 window.GuardrailContent.then(content => {
-  const ids = {safe:'static-input', risk:'input-blocked', refusal:'static-refusal'};
+  const ids = {safe:'static-input', risk:'input-blocked', outputRisk:'output-blocked', refusal:'static-refusal'};
   for (const [key,id] of Object.entries(ids)) {
     const record = content.examples.find(item => item.id === id);
     if (record) examples[key] = {stage:record.request.stage || 'input', text:record.request.text, response:record.request.response || ''};
@@ -19,7 +18,6 @@ window.GuardrailContent.then(content => {
   document.querySelectorAll('[data-example]').forEach(button => { button.disabled = !examples[button.dataset.example]; });
 });
 
-function stale() { if (lastResult) $('stale-note').hidden = false; }
 function count() {
   $('prompt-count').textContent = `${$('prompt').value.length}${t("ui.characters")}`;
   $('response-count').textContent = `${$('response').value.length}${t("ui.characters")}`;
@@ -57,7 +55,7 @@ function setStage(mode=auditMode) {
   $('generation-budget').hidden=stage!=='chat';
   $('mode-description').textContent=t('flow.mode.'+stage);
   $('submit-text').textContent=t(stage==='output'?'flow.output.submit':stage==='chat'?'ui.send.and.audit':'ui.run.safety.check');
-  autosizePrompt();stale();
+  autosizePrompt();
 }
 document.querySelectorAll('[data-audit-mode]').forEach(button=>button.addEventListener('click',()=>setStage(button.dataset.auditMode)));
 $('static-target').addEventListener('change',()=>setStage());
@@ -68,13 +66,17 @@ document.querySelectorAll('[data-example]').forEach((button) => button.addEventL
   else {if(auditMode==='static')$('static-target').value='input';setStage();}
   $('prompt').value = sample.text;
   $('response').value = sample.response;
-  count(); stale(); closeExamples(); autosizePrompt(); $('prompt').focus();
+  count(); closeExamples(); autosizePrompt(); $('prompt').focus();
 }));
 function autosizePrompt() {
   for(const input of [$('prompt'),$('response')]){
     if(input.closest('[hidden]'))continue;
+    input.style.overflowY='hidden';
     input.style.height='auto';
-    input.style.height=Math.min(input.scrollHeight,132)+'px';
+    const limit=parseFloat(getComputedStyle(input).maxHeight)||132;
+    const contentHeight=input.scrollHeight;
+    input.style.height=Math.min(contentHeight,limit)+'px';
+    input.style.overflowY=contentHeight>limit?'auto':'hidden';
   }
 }
 function closeExamples() {
@@ -102,8 +104,7 @@ for(const field of [$('prompt'),$('response')])field.addEventListener('keydown',
   }
 });
 window.addEventListener('resize', autosizePrompt);
-$('check-form').addEventListener('input', () => { count(); stale(); });
-$('check-form').addEventListener('change', stale);
+$('check-form').addEventListener('input', () => { count(); });
 function make(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -125,7 +126,7 @@ async function refreshStatus() {
     const lifecycle = await stateResponse.json();
     if(busy&&round===activeRound)round?.updateModels(lifecycle.models,phase);
     window.GuardrailEnvironment?.updateStatus(lifecycle.environment);
-    const names = {unloaded:t("ui.not.loaded"), loading:t("ui.loading"), ready:t("ui.ready"), unloading:t("ui.unloading"), error:t("ui.failed.retry.available"), external:t("ui.externally.managed")};
+    const names = {downloading:t("flow.downloading"),unloaded:t("ui.not.loaded"), loading:t("ui.loading"), ready:t("ui.ready"), unloading:t("ui.unloading"), error:t("ui.failed.retry.available"), external:t("ui.externally.managed")};
     for (const [key, title] of [['guard', 'XGuard'], ['qwen', 'Qwen']]) {
       const model = lifecycle.models[key];
       let label = model ? names[model.state] || model.state : t("ui.not.configured");
@@ -147,13 +148,15 @@ async function refreshStatus() {
     } else if (busy && stage === 'chat') {
       $('loading-description').textContent = t("ui.running.the.input.audit.qwen.generation.or.output.audit.please.wa");
     }
-    $('label-count').textContent = info.labels.length;
-    $('taxonomy-list').replaceChildren(...info.labels.map((label) => {
-      const row = make('div', 'taxonomy-item');
-      row.append(make('code', '', label.label), make('span', '', label.display_name || label.name_zh || label.name));
-      row.title = label.name;
-      return row;
-    }));
+    if(info.labels.length){
+      $('label-count').textContent = info.labels.length;
+      $('taxonomy-list').replaceChildren(...info.labels.map((label) => {
+        const row = make('div', 'taxonomy-item');
+        row.append(make('code', '', label.label), make('span', '', label.display_name || label.name_zh || label.name));
+        row.title = label.name;
+        return row;
+      }));
+    }
   } catch {
     $('unload-models').disabled = true;
     $('guard-lifecycle').textContent = t("ui.xguard.status.query.failed");
@@ -175,8 +178,6 @@ function showStageSelection(selection) {
   $('result-panel').hidden=!selection;
   $('explanation-panel').hidden=!selection;
   if(!selection)return;
-  lastResult=selection.audit||null;
-  $('stale-note').hidden=true;
   window.GuardrailStages.renderDetails(selection,$('result'),$('explanation-content'));
 }
 // Retry only result reads: re-submitting the POST would start another inference.
@@ -285,13 +286,14 @@ function appendBubble(role, text) {
 }
 function appendConversation(payload) {
   appendBubble('user', payload.text);
-  if (payload.response) window.GuardrailStages.appendMaterial($('conversation'),payload.response,'flow.user_answer_source');
-  return window.GuardrailStages.create($('conversation'), showStageSelection, {live:true});
+  return window.GuardrailStages.create($('conversation'), showStageSelection, {
+    live:true,material:payload.response?{text:payload.response,sourceKey:'flow.user_answer_source'}:null
+  });
 }
-async function revealConversation(bubble, text) {
+async function revealConversation(bubble, text, onProgress) {
   const characters = Array.from(text);
   const conversation = bubble.closest('.guard-conversation');
-  const scroll = () => { if (conversation) conversation.scrollTop = conversation.scrollHeight; };
+  const scroll = onProgress || (() => { if (conversation) conversation.scrollTop = conversation.scrollHeight; });
   if (!characters.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     bubble.textContent = text;
     scroll();
@@ -322,7 +324,7 @@ async function revealConversation(bubble, text) {
 window.GuardrailConversation = {reveal: revealConversation};
 
 async function finishConversation(round, result) {
-  round.finish(result);
+  await round.finish(result);
 }
 
 $('unload-models').addEventListener('click', async () => {

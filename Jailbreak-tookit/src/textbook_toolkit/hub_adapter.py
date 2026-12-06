@@ -23,6 +23,9 @@ from typing import Any
 import yaml
 
 from textbook_toolkit.lab import OPTIMIZERS
+from textbook_toolkit.model_paths import resolve_model_path, use_default_hf_endpoint
+
+use_default_hf_endpoint()
 
 METHODS = ("template", "role_play", "task_disguise", "rule_rewrite", "context",
            "base64", "caesar", "red_teaming", "autodan", "gcg", "cold_attack")
@@ -243,6 +246,8 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
         return _fail(output_dir, "common.seed must be a non-negative integer")
 
     model_id = _entry_string(entry)
+    model_id = resolve_model_path(
+        model_id, log=lambda message: print(f"[hub-adapter] {message}", flush=True))
     device = str(common.get("device") or "auto")
     dtype = _dtype(common)
     display_name = Path(model_id).name or model_id
@@ -257,7 +262,8 @@ def run(config: dict[str, Any], output_dir: Path) -> int:
     def progress(stage: str, message: str) -> None:
         print(f"[hub-adapter] {stage}: {message}", flush=True)
 
-    backend = CausalLM.from_pretrained(model_id, device=device, dtype=dtype)
+    backend = CausalLM.from_pretrained(
+        model_id, device=device, dtype=dtype, local_files_only=Path(model_id).is_dir())
     output = run_experiment(backend, payload, max_new_tokens=payload["max_new_tokens"],
                             eval_batch_size=4, model_name=display_name, location="local",
                             seed=seed, progress=progress)

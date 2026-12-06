@@ -1,4 +1,7 @@
 {
+  "check.local_snapshot": "本地副本",
+  "msg.snapshot.local": "本地已有完整副本：{path}，运行时直接使用。",
+  "msg.snapshot.pending": "本地尚无完整副本，首次运行时下载到：{path}",
   "msg.missing.scripts.one.click.update.py": "缺少 scripts/one_click_update.py",
   "msg.update.timed.out.check.the.network.and.retry": "一键更新超时，请检查网络后重试",
   "msg.could.not.launch.the.updater": "无法启动更新脚本: {p0}",
@@ -191,5 +194,8 @@
   "update.WRONG_REMOTE": "仅支持从官方仓库更新",
   "update.NOT_A_GIT_CHECKOUT": "当前目录不是 Git 仓库",
   "update.NOT_FAST_FORWARD": "无法快进更新，请先处理分支分歧",
-  "update.UPDATE_FAILED": "更新失败，请查看服务日志"
+  "update.UPDATE_FAILED": "更新失败，请查看服务日志",
+  "msg.guard.worker.timeout": "护栏模型运行超时，已停止本次推理，请重试。",
+  "msg.guard.worker.exited": "护栏模型进程意外退出，请检查显存和服务日志后重试。",
+  "msg.guard.worker.protocol": "护栏模型进程返回了无效数据，请重试并检查服务日志。"
 }

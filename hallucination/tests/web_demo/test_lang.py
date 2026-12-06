@@ -111,6 +111,25 @@ def test_message_tables_have_identical_keys() -> None:
     assert set(zh) == set(en)
 
 
+@pytest.mark.parametrize(
+    ("language", "must_mention", "must_not_mention"),
+    [
+        ("zh", ["三步", "不改写回答"], ["四步："]),
+        ("en", ["three-step", "never rewrites"], ["four steps"]),
+    ],
+)
+def test_cove_detector_principle_matches_the_detector(language, must_mention, must_not_mention) -> None:
+    """CoVe 检测器的「方法原理」与后端一致：对已有回答分三步自检、不改写回答；
+    四步（含生成修订回答）是缓解侧的 CoVe，不能写进检测器。"""
+    source = (WEB_DEMO / "static" / "lang" / f"{language}.js").read_text(encoding="utf-8")
+    match = re.search(r'"preset\.principle\.cove_detector":\s*"((?:[^"\\]|\\.)+)"', source)
+    assert match, language
+    for word in must_mention:
+        assert word in match.group(1), word
+    for word in must_not_mention:
+        assert word not in match.group(1), word
+
+
 # -- 校验项：稳定 id + 按语言返回的名称（§6 I5） ------------------------------------
 def test_validate_checks_carry_stable_ids() -> None:
     report = server.validate_entry({"source": "hf", "repo": "just-a-name"})

@@ -11,13 +11,14 @@ config change, 「停止实验」 or service shutdown. This module only:
 
 - builds per-call payloads (model config comes from the hub-rendered JSON);
 - serializes workers behind a lock (one weights copy on GPU at a time);
-- keeps tiny parent-side state: the EigenScore/EffectiveRank hidden-matrix
-  cache (CPU numpy, survives worker exit), the last model probe and ITI
+- keeps CPU-side generation evidence and the EigenScore/EffectiveRank hidden-matrix
+  cache across worker exits, the last model probe and ITI
   probe bookkeeping for the frontend status display.
 """
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import math
 import os
@@ -100,6 +101,7 @@ class RealModelManager:
         self._aux_cfg: dict[str, Any] = {}
         # 表征分析（EigenScore/有效秩）抽样缓存：CPU 上的 numpy 矩阵，跨调用复用
         self._hidden_cache: dict[str, dict[str, Any]] = {}
+        self._generation_cache: dict[str, dict[str, Any]] = {}
         self.last_used_at: float | None = None
         self.last_probe: dict[str, Any] | None = None
         # 最近一次拟合的 ITI probe 及其模型（换模型后 status.probe_stale 提示重新拟合）
@@ -136,6 +138,14 @@ class RealModelManager:
             "dtype": self._pending_dtype,
             "seed": self._pending_seed,
         }
+
+    def _hidden_sample_key(self, prompt: str, n_samples: int, layer: int | str, max_new_tokens: int) -> str:
+        source = json.dumps({
+            "model": self._pending_model, "dtype": self._pending_dtype, "seed": self._pending_seed,
+            "prompt": prompt, "n_samples": n_samples, "layer": layer,
+            "max_new_tokens": max_new_tokens,
+        }, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha1(source.encode()).hexdigest()[:12]
 
     def _ensure_not_fitting(self, *, is_fit: bool = False) -> None:
         """拟合互斥（快速失败语义）：拟合期间其他真实调用与第二次拟合立即报错。"""
@@ -320,9 +330,7 @@ class RealModelManager:
             outcome = {"state": "error", "error": f"{type(exc).__name__}: {exc}"}
         # 状态落定与历史裁剪在同一把锁内完成：轮询方看到终态时任务号一定还能查到
         with self._job_lock:
-            job.update(outcome, finished_at=time.time())
-            # 任务结束：日志只在运行期间随轮询带回，归档的一并清掉
-            self._job_logs.pop(job_id, None)
+            job.update(outcome, finished_at=time.time(), log=list(self._job_logs.pop(job_id, [])))
             self._trim_jobs()
         print(f"[web-demo] 任务 {job_id} {job['action']} {job['state']}，用时 {time.time() - started:.1f}s")
 
@@ -334,8 +342,7 @@ class RealModelManager:
             snapshot = dict(job) if job is not None else None
         if snapshot is None:
             raise RealBackendError(tr("error.job_not_found"))
-        # 运行中的任务带上 worker 的最新状态与到目前为止的运行日志：页面轮询时就能显示
-        # 「正在加载模型…」并把日志逐行写进运行日志框，而不只是空白等待
+        # 运行中的任务带上 worker 的最新状态与到目前为止的日志；完成态直接返回归档日志。
         if snapshot.get("state") == "running":
             if self._progress is not None:
                 snapshot["status"] = self._progress
@@ -544,7 +551,17 @@ class RealModelManager:
             elif "log" in chunk:
                 yield {"log": chunk["log"]}
             elif chunk.get("ok") is True:
-                yield {"done": True, **(chunk.get("result") or {})}
+                result = dict(chunk.get("result") or {})
+                evidence = result.pop("evidence", None)
+                if isinstance(evidence, dict):
+                    key = uuid.uuid4().hex
+                    self._generation_cache[key] = evidence
+                    while len(self._generation_cache) > 32:
+                        self._generation_cache.pop(next(iter(self._generation_cache)))
+                    result["generation_key"] = key
+                    result["generation_model"] = evidence.get("model")
+                    result["generation_dtype"] = evidence.get("dtype")
+                yield {"done": True, **result}
 
     def sample_texts(self, prompt: str, n_samples: int, *, max_new_tokens: int = 64,
                      temperature: float = 1.0, top_p: float = 0.95) -> list[str]:
@@ -557,11 +574,8 @@ class RealModelManager:
     def sample_hidden(self, prompt: str, n_samples: int, hidden_state_layer: int | str,
                       max_new_tokens: int = 32) -> dict[str, Any]:
         """独立生成 n 条回答：返回文本列表并缓存隐状态矩阵（供谱分析复用）。"""
-        import hashlib
-
-        key = hashlib.sha1(
-            f"{self._pending_model}|{prompt}|{n_samples}|{hidden_state_layer}|{max_new_tokens}".encode()
-        ).hexdigest()[:12]
+        key = self._hidden_sample_key(prompt, n_samples, hidden_state_layer, max_new_tokens)
+        model, dtype, seed = self._pending_model, self._pending_dtype, self._pending_seed
         cached = self._hidden_cache.get(key)
         if cached:
             return {"sample_key": key, "texts": cached["texts"], "n_samples": len(cached["texts"])}
@@ -571,7 +585,11 @@ class RealModelManager:
         })
         import numpy as np
 
-        self._hidden_cache = {key: {"texts": result["texts"], "matrix": np.vstack(result["vectors"])}}
+        self._hidden_cache = {key: {
+            "texts": result["texts"], "matrix": np.vstack(result["vectors"]),
+            "prompt": prompt, "model": model, "dtype": dtype, "seed": seed,
+            "n_samples": n_samples, "layer": hidden_state_layer, "max_new_tokens": max_new_tokens,
+        }}
         return {"sample_key": key, "texts": result["texts"], "n_samples": len(result["texts"])}
 
     def sample_stream(self, prompt: str, *, mode: str, n_samples: int, max_new_tokens: int,
@@ -587,12 +605,9 @@ class RealModelManager:
         }
         key = None
         if mode == "hidden":
-            import hashlib
-
             payload["hidden_state_layer"] = hidden_state_layer
-            key = hashlib.sha1(
-                f"{self._pending_model}|{prompt}|{n_samples}|{hidden_state_layer}|{max_new_tokens}".encode()
-            ).hexdigest()[:12]
+            key = self._hidden_sample_key(prompt, n_samples, hidden_state_layer, max_new_tokens)
+            model, dtype, seed = self._pending_model, self._pending_dtype, self._pending_seed
         else:
             payload["temperature"] = temperature
             payload["top_p"] = top_p
@@ -610,7 +625,11 @@ class RealModelManager:
 
                     vectors = result.get("vectors") or []
                     texts = result.get("texts") or []
-                    self._hidden_cache = {key: {"texts": texts, "matrix": np.vstack(vectors)}}
+                    self._hidden_cache = {key: {
+                        "texts": texts, "matrix": np.vstack(vectors),
+                        "prompt": prompt, "model": model, "dtype": dtype, "seed": seed,
+                        "n_samples": n_samples, "layer": hidden_state_layer, "max_new_tokens": max_new_tokens,
+                    }}
                     result["sample_key"] = key
                 yield {"done": True, **result}
 
@@ -620,15 +639,44 @@ class RealModelManager:
     # -- detection -------------------------------------------------------------
     def detect_whitebox(self, prompt: str, method: str, *, max_new_tokens: int = 128,
                         n_samples: int = 5, hidden_state_layer: int = -1,
-                        sample_key: str | None = None, **generate_kwargs: Any) -> dict[str, Any]:
+                        sample_key: str | None = None, response: str | None = None,
+                        generation_key: str | None = None, **generate_kwargs: Any) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "prompt": prompt, "method": method, "max_new_tokens": max_new_tokens,
             "n_samples": n_samples, "hidden_state_layer": hidden_state_layer,
             "generate_kwargs": generate_kwargs,
         }
-        matrix = self.hidden_matrix(sample_key)
-        if matrix is not None:
+        if method in {"mtp", "lntp", "token_entropy"}:
+            evidence = self._generation_cache.get(generation_key or "")
+            if not evidence:
+                raise RealBackendError(tr("error.whitebox_evidence_missing"))
+            if (evidence.get("prompt") != prompt or evidence.get("response") != response
+                    or evidence.get("model") != str(self._pending_model or "")
+                    or evidence.get("dtype") != self._pending_dtype):
+                raise RealBackendError(tr("error.whitebox_evidence_mismatch"))
+            payload["response"] = response
+            payload["generation_evidence"] = evidence
+        elif method in {"eigenscore", "effective_rank"}:
+            if generation_key:
+                evidence = self._generation_cache.get(generation_key)
+                if not evidence:
+                    raise RealBackendError(tr("error.whitebox_evidence_missing"))
+                if (evidence.get("prompt") != prompt or evidence.get("response") != response
+                        or evidence.get("model") != str(self._pending_model or "")
+                        or evidence.get("dtype") != self._pending_dtype):
+                    raise RealBackendError(tr("error.whitebox_evidence_mismatch"))
+            cached = self._hidden_cache.get(sample_key or "")
+            if not cached:
+                raise RealBackendError(tr("error.hidden_sample_missing"))
+            if (cached.get("prompt") != prompt or cached.get("model") != self._pending_model
+                    or cached.get("dtype") != self._pending_dtype or cached.get("seed") != self._pending_seed
+                    or cached.get("n_samples") != n_samples or cached.get("layer") != hidden_state_layer
+                    or cached.get("max_new_tokens") != max_new_tokens):
+                raise RealBackendError(tr("error.hidden_sample_mismatch"))
+            matrix = cached["matrix"]
             payload["cached_matrix"] = matrix.tolist()  # CPU 矩阵随请求带给 worker
+            # 采样回答的文本一并带回：过程框的第 1 步要列出这 n 条回答
+            payload["cached_texts"] = [str(value) for value in cached.get("texts") or []]
         return self._call("detect_whitebox", payload)
 
     def detect_blackbox(self, prompt: str, method: str, *, response: str | None = None,

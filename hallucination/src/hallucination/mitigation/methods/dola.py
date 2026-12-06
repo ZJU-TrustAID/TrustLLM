@@ -38,6 +38,11 @@ def default_candidate_layers(num_layers: int) -> list[int]:
     return list(range(max(1, num_layers // 2), num_layers, 1))
 
 
+_TRACE_TOP_TOKENS = 5  # contrast-distribution candidates kept per decoding step
+_TRACE_PRUNED_TOKENS = 3  # APC-pruned tokens kept per decoding step (highest mature probability)
+_TRACE_PRUNE_POOL = 32  # mature-probability pool searched for the pruned tokens (argpartition, O(V))
+
+
 def jsd(mature: np.ndarray, premature: np.ndarray) -> float:
     p = softmax(mature)
     q = softmax(premature)
@@ -85,6 +90,27 @@ def contrast_logits(
     if post_softmax:
         values = log_softmax(values)
     return values
+
+
+def _trace_candidate(
+    index: int,
+    engine: Any,
+    *,
+    mature_logits: np.ndarray,
+    premature_logits: np.ndarray,
+    mature_probabilities: np.ndarray,
+    probabilities: np.ndarray,
+) -> dict[str, Any]:
+    """One vocabulary token as the per-step trace lists it: its text, the raw mature / premature logits
+    behind the contrast, and its probability under each distribution."""
+    return {
+        "token": int(index),
+        "text": engine.decode([int(index)]),
+        "mature_logit": float(mature_logits[int(index)]),
+        "premature_logit": float(premature_logits[int(index)]),
+        "mature_probability": float(mature_probabilities[int(index)]),
+        "contrast_probability": float(probabilities[int(index)]),
+    }
 
 
 class DoLaMethod:
@@ -144,6 +170,11 @@ class DoLaMethod:
         )
 
         for step in range(request.max_new_tokens):
+            # Per-step contrast distribution (viz only): the tokens the method
+            # chose between, and what plain mature-layer decoding would pick.
+            probabilities = softmax(logits)
+            mature_probabilities = softmax(mature_logits)
+            ranked = np.argsort(probabilities)[::-1][:_TRACE_TOP_TOKENS]
             token = sample_token(
                 logits,
                 do_sample=request.do_sample,
@@ -154,16 +185,97 @@ class DoLaMethod:
                 generated_ids=generated,
                 rng=rng,
             )
-            trace_steps.append(
+            trace_step: dict[str, Any] = {
+                "step": step,
+                "premature_layer": premature_layer,
+                "jsd": scores[premature_layer],
+                "layer_scores": {int(layer): float(value) for layer, value in scores.items()},
+                "chosen_token": token,
+                "chosen_text": engine.decode([int(token)]),
+                "chosen_probability": float(probabilities[int(token)]),
+                "baseline_token": int(np.argmax(mature_logits)),
+                "baseline_text": engine.decode([int(np.argmax(mature_logits))]),
+                "baseline_probability": float(
+                    probabilities[int(np.argmax(mature_logits))]
+                ),
+                "mature_baseline_probability": float(np.max(mature_probabilities)),
+                "top_tokens": [
+                    {
+                        "token": int(index),
+                        "text": engine.decode([int(index)]),
+                        "probability": float(probabilities[int(index)]),
+                    }
+                    for index in ranked
+                ],
+            }
+            # Raw layer logits behind the contrast distribution (viz only; the
+            # sampling above is unchanged): every candidate layer's logits for
+            # the shown tokens at the first step, and per step the mature /
+            # premature logits of those tokens plus the strongest ones APC removed.
+            pruned_mask = np.isneginf(apc_mask(mature_logits, config.relative_top))
+            premature_logits = candidate_logits[premature_layer]
+            # Tokens that survived APC in the contrast ranking, plus the two the step compares
+            # (the mature-layer argmax and the picked token); pruned ones are listed separately.
+            shown = sorted(
                 {
-                    "step": step,
-                    "premature_layer": premature_layer,
-                    "jsd": scores[premature_layer],
-                    "layer_scores": {int(layer): float(value) for layer, value in scores.items()},
-                    "chosen_token": token,
-                    "chosen_text": engine.decode([int(token)]),
-                }
+                    *(int(index) for index in ranked if not pruned_mask[index]),
+                    trace_step["baseline_token"],
+                    int(token),
+                },
+                key=lambda index: -probabilities[index],
             )
+            views = {
+                index: _trace_candidate(
+                    index,
+                    engine,
+                    mature_logits=mature_logits,
+                    premature_logits=premature_logits,
+                    mature_probabilities=mature_probabilities,
+                    probabilities=probabilities,
+                )
+                for index in shown
+            }
+            trace_step["candidates"] = [
+                {**views[index], "pruned": bool(pruned_mask[index])} for index in shown
+            ]
+            pool_size = min(_TRACE_PRUNE_POOL, mature_probabilities.shape[-1] - 1)
+            pool = (
+                np.argpartition(mature_probabilities, -pool_size)[-pool_size:]
+                if pool_size > 0
+                else np.arange(mature_probabilities.shape[-1])
+            )
+            pruned = [int(index) for index in pool if pruned_mask[index]]
+            pruned.sort(key=lambda index: -mature_probabilities[index])
+            trace_step["pruned_tokens"] = [
+                _trace_candidate(
+                    index,
+                    engine,
+                    mature_logits=mature_logits,
+                    premature_logits=premature_logits,
+                    mature_probabilities=mature_probabilities,
+                    probabilities=probabilities,
+                )
+                for index in pruned[:_TRACE_PRUNED_TOKENS]
+            ]
+            if not trace_steps:
+                # First step only: the per-layer logit table the workbench shows.
+                trace_step["layer_table"] = {
+                    "tokens": shown,
+                    "rows": [
+                        {
+                            "layer": int(mature_layer),
+                            "logits": [float(mature_logits[index]) for index in shown],
+                        },
+                        *[
+                            {
+                                "layer": int(layer),
+                                "logits": [float(candidate_logits[layer][index]) for index in shown],
+                            }
+                            for layer in candidates
+                        ],
+                    ],
+                }
+            trace_steps.append(trace_step)
             if engine.eos_token_id is not None and token == engine.eos_token_id:
                 finish_reason = "eos"
                 break

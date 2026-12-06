@@ -14,7 +14,9 @@ def config(tmp_path):
     for name in ('guard', 'target'):
         model = tmp_path / name
         model.mkdir()
-        (model / 'config.json').write_text('{}')
+        (model / 'config.json').write_text('{"model_type":"test"}')
+        (model / 'tokenizer.json').write_text('{"model":{"vocab":{"a":0}}}')
+        (model / 'model.safetensors').write_bytes(b'weights')
         (model / 'tokenizer_config.json').write_text(json.dumps({'id2risk': {'sec': 'Safe'}}))
     return {'guard': {'model': str(tmp_path/'guard'), 'device':'cuda:4','dtype':'bfloat16','command':['python'],'idle_unload_minutes':30},
             'qwen': {'model':str(tmp_path/'target'),'device':'cuda:5','dtype':'bfloat16','command':['vllm'],

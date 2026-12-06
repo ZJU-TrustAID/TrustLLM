@@ -20,7 +20,6 @@ Usage (paths are resolved from this file, so run from anywhere):
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import sys
 from pathlib import Path
@@ -81,20 +80,8 @@ def build(language: str) -> dict[str, Any]:
                 payload = presets_detection.run_detection_method(method_key, scenario_id)
             results[f"{method_key}|{scenario_id}"] = slim_detection_payload(payload)
     catalog = tutorial_catalog.catalog_payload(language)
-    # A method may verify another answer than the theme's own (FActScore checks a longer
-    # one that splits into atomic facts). The page replays that answer in the chat when
-    # the method is selected, so the bubble, the result card and the process show one text.
-    themes = copy.deepcopy(catalog["themes"])
-    for theme in themes:
-        method_responses = {
-            key: response
-            for key in theme["available"]["detection"] + theme["available"]["mitigation"]
-            if (response := presets_detection.method_response(key, theme["id"])) and response != theme["response"]
-        }
-        if method_responses:
-            theme["method_responses"] = method_responses
     return {
-        "themes": themes,
+        "themes": catalog["themes"],
         "detection_whitebox": catalog["detection_whitebox"],
         "detection_blackbox": catalog["detection_blackbox"],
         "detection_blackbox_groups": catalog["detection_blackbox_groups"],

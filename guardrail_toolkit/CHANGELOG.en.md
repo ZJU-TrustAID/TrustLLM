@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Run interactive XGuard in an owned, lazy subprocess; idle/manual release now reclaims CUDA contexts as well as weights. Preserve per-model devices, idle timers, native audit results and streamed explanations; verify crash/timeout cleanup, owner exit, device switching and real GPU release.
+
+- Resolve both guardrail and generator models through shared complete snapshots, including legacy paths; defer downloads until loading and recheck completeness. Add two-level model listings, source hints and download progress. Keep chat height stable when expanding environment settings.
+
+- Match hallucination chat sizing after viewport and environment/settings changes, while preserving initial replay/live heights, equal side panels and internal message scrolling.
+
 - Keep audit messages compact with stage and verdict only; stream explanations exclusively into the lower explanation panel. Match hallucination initial chat heights (474px replay / 424px live) with internal scrolling.
 
 - Simplify the guard title and provide defaults for local paths and Hugging Face repositories; remember edited values separately for each source.

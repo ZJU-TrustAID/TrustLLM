@@ -200,3 +200,29 @@ def test_complete_large_log_keeps_utf8_boundaries_and_exact_resume_offsets(api):
     with urllib.request.urlopen(endpoint + "?offset=" + str(chunks[0]["offset"]), timeout=5) as stream:
         remaining = "".join(payload["text"] for event, payload in events(stream) if event == "log")
     assert remaining == text[len(chunks[0]["text"]):]
+
+
+def test_worker_stage_is_available_in_sse_polling_and_archive(api, monkeypatch):
+    base, _ = api
+
+    def launch(command, **kwargs):
+        progress = command[command.index("--progress-file") + 1]
+        code = (
+            "import sys; from pathlib import Path; "
+            "path=Path(sys.argv[1]); "
+            "tmp=path.with_suffix('.tmp'); "
+            "tmp.write_text('{\"stage\": \"train\"}'); tmp.replace(path); "
+            "sys.exit(7)"
+        )
+        return spawn_worker([sys.executable, "-c", code, progress], **kwargs)
+
+    monkeypatch.setattr(srv, "spawn_worker", launch)
+    _, submitted = request(base, "/api/run", {"method": "canary_memory"})
+    job_id = submitted["id"]
+    with urllib.request.urlopen(base + f"/api/job/{job_id}/events", timeout=5) as stream:
+        done = next(payload for event, payload in events(stream) if event == "done")
+    assert done["stage"] == "train" and done["status"] == "failed"
+    assert request(base, f"/api/job?id={job_id}")[1]["stage"] == "train"
+    srv.JOBS.clear()
+    archived = request(base, f"/api/job?id={job_id}")[1]
+    assert archived["historical"] and archived["stage"] == "train"

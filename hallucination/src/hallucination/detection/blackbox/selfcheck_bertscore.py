@@ -53,7 +53,13 @@ class SelfCheckBERTScoreScorer(BaseSentenceScorer):
                     score=score,
                     risk=1.0 - score,
                     level="sentence",
-                    raw={"source_sentence": source, "matches": matches, "unmatched_samples": sum(item["matched_sentence"] is None for item in matches)},
+                    raw={
+                        "source_sentence": source,
+                        "matches": matches,
+                        "unmatched_samples": sum(item["matched_sentence"] is None for item in matches),
+                        # how each sample was segmented for the matching above
+                        "sample_sentences": sample_sentences,
+                    },
                     assumptions=["Each source sentence uses its best BERTScore match in every independently segmented sampled passage."],
                     warnings=["BERTScore similarity is not a logical-entailment or factual-support guarantee."],
                     provenance={"min_sentence_length": self.min_sentence_length},

@@ -50,42 +50,45 @@ def test_metadata_does_not_load_weights(guard):
     assert guard._model is None
 
 
-def test_hub_model_downloads_labels_then_loads_weights_lazily(tmp_path, monkeypatch):
-    config = tmp_path / "tokenizer_config.json"
-    config.write_text(json.dumps({"id2risk": LABELS}))
-    download = Mock(return_value=str(config))
-    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(hf_hub_download=download))
+def test_remote_model_download_and_weight_load_are_both_lazy(tmp_path, monkeypatch):
+    from guardrail_toolkit import model_paths
+    from test_model_paths import checkpoint
+    monkeypatch.setattr(model_paths, 'default_models_root', lambda root=None: tmp_path / 'models')
+    download = Mock(side_effect=lambda **kw: str(checkpoint(Path(kw['local_dir']))))
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', SimpleNamespace(snapshot_download=download))
     tokenizer = Mock()
     tokenizer.encode.side_effect = [[1], [2]]
     load_tokenizer = Mock(return_value=tokenizer)
-    model = Mock()
-    load_model = Mock(return_value=model)
-    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(float32="float32"))
-    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
+    load_model = Mock(return_value=Mock())
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(float32='float32'))
+    monkeypatch.setitem(sys.modules, 'transformers', SimpleNamespace(
         AutoTokenizer=SimpleNamespace(from_pretrained=load_tokenizer),
-        AutoModelForCausalLM=SimpleNamespace(from_pretrained=load_model),
-    ))
-
+        AutoModelForCausalLM=SimpleNamespace(from_pretrained=load_model)))
     guard = XGuard()
     assert guard.model_path == DEFAULT_MODEL
-    assert guard.metadata()["state"] == "unloaded"
-    download.assert_called_once_with(DEFAULT_MODEL, "tokenizer_config.json")
+    assert guard.metadata()['state'] == 'unloaded' and guard.labels == {}
+    download.assert_not_called()
     load_model.assert_not_called()
     guard._load()
-    load_tokenizer.assert_called_once_with(DEFAULT_MODEL)
-    load_model.assert_called_once_with(
-        DEFAULT_MODEL, torch_dtype="auto", device_map="auto", attn_implementation="sdpa",
-    )
-    assert guard.state == "ready"
+    local = str(tmp_path / 'models' / DEFAULT_MODEL)
+    download.assert_called_once_with(repo_id=DEFAULT_MODEL, revision='main', local_dir=local)
+    load_tokenizer.assert_called_once_with(local)
+    load_model.assert_called_once_with(local, torch_dtype='auto', device_map='auto', attn_implementation='sdpa')
+    assert guard.state == 'ready' and guard.labels == LABELS
     guard._load()
     assert load_model.call_count == 1
 
 
-def test_hub_download_error_is_reported(monkeypatch):
-    download = Mock(side_effect=OSError("Hub unavailable"))
-    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(hf_hub_download=download))
-    with pytest.raises(OSError, match="Hub unavailable"):
-        XGuard()
+def test_remote_download_error_is_deferred_until_loading(tmp_path, monkeypatch):
+    from guardrail_toolkit import model_paths
+    monkeypatch.setattr(model_paths, 'default_models_root', lambda root=None: tmp_path / 'models')
+    download = Mock(side_effect=OSError('Hub unavailable'))
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', SimpleNamespace(snapshot_download=download))
+    guard = XGuard()
+    download.assert_not_called()
+    with pytest.raises(RuntimeError, match='Hub unavailable'):
+        guard._load()
+    assert guard.state == 'error'
 
 
 def test_explicit_missing_local_model_does_not_contact_hub(tmp_path, monkeypatch):

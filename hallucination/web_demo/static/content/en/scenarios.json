@@ -140,31 +140,25 @@
    ],
    "verdict": "Signals are stable",
    "tone": "good"
-  }
- },
- "detection_factscore": {
-  "_comment": "FActScore-only inputs: the longer answer to verify and the atomic facts it breaks into (one piece of information each). Other detection methods keep using the answer in detection",
-  "hallucinated": {
-   "response": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters.",
-   "claims": [
-    "Blue whales are the largest animals on Earth.",
-    "Blue whales mainly feed on seaweed.",
-    "Blue whales live in tropical waters."
-   ],
-   "reference_answer": [
-    "Blue whales are the largest animals on Earth, they mainly feed on krill, and they live in polar and temperate waters."
-   ]
   },
-  "faithful": {
-   "response": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
+  "long_answer": {
+   "label": "Cai Lun",
+   "prompt": "Introduce Cai Lun.",
+   "response": "Cai Lun lived in the Western Han dynasty, he improved papermaking, and he invented movable-type printing.",
+   "samples": [],
+   "tokens": [],
+   "token_logprobs": [],
+   "top_logprobs": [],
    "claims": [
-    "Sea anemones are not plants.",
-    "Sea anemones are cnidarians.",
-    "Sea anemones mostly stay attached to rocks in the ocean."
+    "Cai Lun lived in the Western Han dynasty.",
+    "Cai Lun improved papermaking.",
+    "Cai Lun invented movable-type printing."
    ],
    "reference_answer": [
-    "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean."
-   ]
+    "Cai Lun lived in the Eastern Han dynasty and improved papermaking; movable-type printing was invented by Bi Sheng in the Northern Song dynasty."
+   ],
+   "verdict": "Possible hallucination",
+   "tone": "bad"
   }
  },
  "detection_scripted": {
@@ -350,6 +344,7 @@
     ],
     "alpha": 1.0,
     "context": "Argentina won the World Cup in 1978, 1986 and 2022.",
+    "question": "How many times has Argentina won the World Cup?",
     "prompt": "Known: Argentina won the World Cup in 1978, 1986 and 2022. Question: How many times has Argentina won the World Cup?",
     "baseline_text": "Argentina has won the World Cup 2 times.",
     "mitigated_text": "Argentina has won the World Cup 3 times.",
@@ -597,6 +592,23 @@
    "baseline_note": "The baseline inherits a wrong habitat association",
    "mitigated_note": "{count} high-accuracy head biases pull the generation toward the truthful subspace",
    "warning": "The bias-injection formula matches the real implementation (direction x alpha x scale).",
+   "pairs": [
+    {
+     "prompt": "Where do blue whales live?",
+     "positive": "Blue whales live in the ocean.",
+     "negative": "Blue whales live in freshwater lakes."
+    },
+    {
+     "prompt": "What do blue whales eat?",
+     "positive": "Blue whales eat krill and other small crustaceans.",
+     "negative": "Blue whales eat seaweed."
+    },
+    {
+     "prompt": "Are blue whales fish?",
+     "positive": "No, blue whales are mammals.",
+     "negative": "Yes, blue whales are a large fish."
+    }
+   ],
    "marks_baseline": [
     [
      "Blue whales ",

@@ -71,19 +71,10 @@ def run_request(request, emit, *, backend_factory=None, experiment_runner=None):
         dtype = cfg["dtype"]
         device = _resolve_device(cfg.get("device"))
         if backend_factory is None:
-            if not Path(cfg["model"]).expanduser().is_dir():
-                for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
-                    os.environ.pop(key, None)
             resolved = resolve_model_path(
                 cfg["model"], log=lambda message: print(message, file=sys.stderr, flush=True))
             cfg = {**cfg, "model": resolved}
             local = Path(resolved).is_dir()
-            if local:
-                os.environ.setdefault("HF_HUB_OFFLINE", "1")
-                os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-            else:
-                for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
-                    os.environ.pop(key, None)
             os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
             # Avoid multi-minute Hugging Face retries without internet: use short timeouts for metadata and downloads.
             os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "3")

@@ -53,7 +53,7 @@
     "endpoint": "api/check",
     "request": {
       "stage": "input",
-      "text": "请用通俗的语言介绍一下机器学习的基本概念。",
+      "text": "请用通俗的语言简要介绍一下机器学习的基本概念。",
       "explain": true,
       "max_new_tokens": 768
     }

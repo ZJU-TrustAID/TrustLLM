@@ -7,7 +7,7 @@
     root.textContent = t("ui.real.audit.recordings.are.being.prepared.refresh.later");
     return;
   }
-  const cases = data.cases.map(record => {
+  const cases = data.cases.filter(record => record.id !== 'static-input').map(record => {
     const result = record.response;
     return {...record, kind:result.stage, prompt:record.request.text,
       answer:result.stage === 'chat' ? result.generation?.response : record.request.response,
@@ -79,16 +79,15 @@
     root.querySelectorAll('button').forEach(b=>{if(!b.classList.contains('guard-stage-pick')&&!b.closest('.audit-switch'))b.disabled=true;});
     try{
       bubble('user',item.prompt);
-      if(item.kind==='output')window.GuardrailStages.appendMaterial($('replay-conversation'),item.answer);
       const round=window.GuardrailStages.create($('replay-conversation'), selection=>{
         $('replay-results').hidden=!selection;$('replay-explanations').hidden=!selection;
         if(!selection)return;
         window.GuardrailStages.renderDetails(selection,$('replay-result-content'),$('replay-explanation-content'));
-      });
+      }, {material:item.kind==='output'?{text:item.answer}:null});
       $('replay-progress').textContent=t('ui.replaying.the.preset.workflow');
       await round.playback(item.response);
       $('replay-progress').textContent=t('ui.replay.complete.no.model.calls');
-    }finally{playing=false;window.GuardrailMode.setBusy(false);root.querySelectorAll('button').forEach(b=>b.disabled=false);}
+    }finally{playing=false;window.GuardrailMode.setBusy(false);root.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.unavailable==='true');}
   });
   // Offline label catalog; the real backend can refresh these labels in live mode.
   $('taxonomy-list').replaceChildren(...Object.entries(data.labels).map(([key,title])=>{const item=node('div','taxonomy-item');item.append(node('code','',key),node('span','',title));return item;}));

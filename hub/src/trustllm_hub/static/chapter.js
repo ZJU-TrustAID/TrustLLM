@@ -262,7 +262,7 @@ const Workbench = {
     this.configHash.style.display = snapshot ? "" : "none";
     this.drawerClose.style.display = snapshot ? "" : "none";
     d.panelTitle.textContent = snapshot ? "当前实验快照" : this.defaultPanelTitle;
-    d.btnStop.textContent = snapshot ? "停止服务" : t("chapter.toolbar.stop");
+    d.btnStop.textContent = t("chapter.toolbar.stop");
     if (snapshot) {
       d.panel.setAttribute("role", "dialog");
       d.panel.setAttribute("aria-label", "当前实验快照");
@@ -379,6 +379,16 @@ const Workbench = {
   /* 启动前的环境检查：必填角色没有可用模型（路径 / 仓库 ID 未填）时服务端会以 400 拒绝，
      与其让用户看一句看不懂的「占符缺少对应值」，不如先在页面中间弹窗把原因和去处讲清楚。 */
   missingRoles(st) {
+    // The chapter view may have been initialized before the user filled the shared
+    // model on the overview page. Re-sync the default role from the common store
+    // right before the start check instead of asking the user to fill it again.
+    for (const role of st.roles) {
+      if (role.role !== "default" || entryUsable(role.entry)) continue;
+      const inherited = CommonStore.entry(common);
+      if (entryUsable(inherited) && (st.toolkit !== "marksec" || role.accepts.includes(inherited.source))) {
+        role.entry = inherited;
+      }
+    }
     return st.roles.filter((role) => role.required && !entryUsable(role.entry));
   },
 

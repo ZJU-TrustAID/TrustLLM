@@ -28,7 +28,11 @@ def test_content_pack_index_and_inputs(language):
     inputs = json.loads((pack/'examples.json').read_text())
     assert index['language'] == language and index['missing'] == []
     assert index['cases'] == [case['id'] for case in PACKS[language]['cases']]
-    assert {case['id']:case['request'] for case in inputs} == {case['id']:case['request'] for case in PACKS[language]['cases']}
+    expected = {case['id']:dict(case['request']) for case in PACKS[language]['cases']}
+    # Live examples can be edited without rewriting the original recordings.
+    if language == 'zh':
+        expected['static-input']['text'] = '请用通俗的语言简要介绍一下机器学习的基本概念。'
+    assert {case['id']:case['request'] for case in inputs} == expected
     assert inputs == json.loads((ROOT/f'examples/replay/inputs.{language}.json').read_text())
     if language == 'en':
         for path in pack.glob('*.json'):

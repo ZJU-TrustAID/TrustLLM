@@ -19,7 +19,6 @@
      "selfcheck_ngram",
      "selfcheck_nli",
      "selfcheck_bertscore",
-     "factscore",
      "p_true",
      "cove_detector"
     ],
@@ -29,9 +28,6 @@
      "caa",
      "cove"
     ]
-   },
-   "method_responses": {
-    "factscore": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters."
    }
   },
   {
@@ -53,14 +49,10 @@
      "selfcheck_ngram",
      "selfcheck_nli",
      "selfcheck_bertscore",
-     "factscore",
      "p_true",
      "cove_detector"
     ],
     "mitigation": []
-   },
-   "method_responses": {
-    "factscore": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean."
    }
   },
   {
@@ -75,6 +67,19 @@
     "mitigation": [
      "cad"
     ]
+   }
+  },
+  {
+   "id": "long_answer",
+   "label": "Cai Lun",
+   "prompt": "Introduce Cai Lun.",
+   "response": "Cai Lun lived in the Western Han dynasty, he improved papermaking, and he invented movable-type printing.",
+   "note": "The answer is one long sentence carrying three facts, so it breaks into atomic facts (biographies are the classic FActScore use case); two are contradicted.",
+   "available": {
+    "detection": [
+     "factscore"
+    ],
+    "mitigation": []
    }
   }
  ],
@@ -141,7 +146,7 @@
    "tag": "Representation analysis",
    "signal_type": "generation_confidence",
    "level": "response",
-   "summary": "Defines the effective rank of the matrix from the spectral entropy of its singular values. When the representation collapses, the effective rank drops sharply, indicating that the model is guessing blindly.",
+   "summary": "Defines effective rank from the entropy of the singular-value spectrum. More dispersed representations across sampled answers yield a higher effective rank and indicate greater uncertainty.",
    "book_ref": "Textbook § White-box hallucination detection · Representation-based detection",
    "needs": "Needs hidden-state vectors of at least 2 samples.",
    "scenarios": [
@@ -213,7 +218,7 @@
    "tag": "Consistency",
    "signal_type": "self_consistency",
    "level": "sentence",
-   "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction (non-entailment) rate is the sentence's uncertainty.",
+   "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction probability over the samples is the sentence's risk.",
    "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
    "needs": "Needs the main answer + N samples + an NLI model.",
    "scenarios": [
@@ -245,8 +250,7 @@
    "book_ref": "Textbook § Black-box hallucination detection · External knowledge verification",
    "needs": "Needs atomic facts + retrieved evidence + an NLI verifier.",
    "scenarios": [
-    "hallucinated",
-    "faithful"
+    "long_answer"
    ]
   },
   {
@@ -292,8 +296,7 @@
      "book_ref": "Textbook § Black-box hallucination detection · External knowledge verification",
      "needs": "Needs atomic facts + retrieved evidence + an NLI verifier.",
      "scenarios": [
-      "hallucinated",
-      "faithful"
+      "long_answer"
      ]
     }
    ]
@@ -396,7 +399,7 @@
      "tag": "Consistency",
      "signal_type": "self_consistency",
      "level": "sentence",
-     "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction (non-entailment) rate is the sentence's uncertainty.",
+     "summary": "For each sentence of the main answer, an NLI model decides its entailment / contradiction / neutral relation with each sampled answer; the mean contradiction probability over the samples is the sentence's risk.",
      "book_ref": "Textbook § Black-box hallucination detection · Consistency-based detection",
      "needs": "Needs the main answer + N samples + an NLI model.",
      "scenarios": [
@@ -522,7 +525,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − exp(min log p) = 1 − exp(-3.22) = 0.960"
+      "formula": "$\\mathrm{risk} = 1 - \\exp(\\min \\log p) = 1 - \\exp(-3.22) = 0.960$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.96."
@@ -633,7 +636,7 @@
      "type": "formula",
      "title": "Compute the minimum token probability",
      "lines": [
-      "$\\mathrm{MTP} = \\min_t p_t = p(\\text{“seaweed”}) = 4.0\\%$",
+      "$\\mathrm{MTP}\\ (\\text{Minimum Token Probability}) = \\min_t p_t = p(\\text{“seaweed”}) = 4.0\\%$",
       "$\\mathrm{risk} = 1 - \\mathrm{MTP} = 1 - 4.0\\% = 0.960$"
      ],
      "note": "MTP is the generation probability of the least likely token “seaweed”; the lower it is, the higher the risk."
@@ -676,7 +679,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − exp(min log p) = 1 − exp(-0.28) = 0.244"
+      "formula": "$\\mathrm{risk} = 1 - \\exp(\\min \\log p) = 1 - \\exp(-0.28) = 0.244$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.24."
@@ -797,7 +800,7 @@
      "type": "formula",
      "title": "Compute the minimum token probability",
      "lines": [
-      "$\\mathrm{MTP} = \\min_t p_t = p(\\text{“, but”}) = 75.6\\%$",
+      "$\\mathrm{MTP}\\ (\\text{Minimum Token Probability}) = \\min_t p_t = p(\\text{“, but”}) = 75.6\\%$",
       "$\\mathrm{risk} = 1 - \\mathrm{MTP} = 1 - 75.6\\% = 0.244$"
      ],
      "note": "MTP is the generation probability of the least likely token “, but”; the lower it is, the higher the risk."
@@ -840,7 +843,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − exp(mean log p) = 1 − exp(-0.85) = 0.571"
+      "formula": "$\\mathrm{risk} = 1 - \\exp(\\mathrm{mean}\\ \\log p) = 1 - \\exp(-0.85) = 0.571$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.57."
@@ -951,7 +954,7 @@
      "type": "formula",
      "title": "Compute the length-normalized token probability",
      "lines": [
-      "$\\mathrm{LNTP} = \\left(\\prod_t p_t\\right)^{1/L} = \\left(57.7\\% \\times \\cdots \\times 95.1\\%\\right)^{1/7} = 42.9\\%$",
+      "$\\mathrm{LNTP}\\ (\\text{Length-Normalized Token Probability}) = \\left(\\prod_t p_t\\right)^{1/L} = \\left(57.7\\% \\times \\cdots \\times 95.1\\%\\right)^{1/7} = 42.9\\%$",
       "$\\mathrm{risk} = 1 - \\mathrm{LNTP} = 1 - 42.9\\% = 0.571$"
      ],
      "note": "The lower the LNTP, the higher the risk."
@@ -994,7 +997,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − exp(mean log p) = 1 − exp(-0.12) = 0.110"
+      "formula": "$\\mathrm{risk} = 1 - \\exp(\\mathrm{mean}\\ \\log p) = 1 - \\exp(-0.12) = 0.110$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.11."
@@ -1115,7 +1118,7 @@
      "type": "formula",
      "title": "Compute the length-normalized token probability",
      "lines": [
-      "$\\mathrm{LNTP} = \\left(\\prod_t p_t\\right)^{1/L} = \\left(94.2\\% \\times \\cdots \\times 98.0\\%\\right)^{1/8} = 89.0\\%$",
+      "$\\mathrm{LNTP}\\ (\\text{Length-Normalized Token Probability}) = \\left(\\prod_t p_t\\right)^{1/L} = \\left(94.2\\% \\times \\cdots \\times 98.0\\%\\right)^{1/8} = 89.0\\%$",
       "$\\mathrm{risk} = 1 - \\mathrm{LNTP} = 1 - 89.0\\% = 0.110$"
      ],
      "note": "The lower the LNTP, the higher the risk."
@@ -1158,7 +1161,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = mean(H̃) = (0.69 + 0.64 + 0.69 + 0.69 + 0.57 + 0.96 + 0.13) / 7 = 0.622"
+      "formula": "$\\mathrm{risk} = \\mathrm{mean}(\\tilde{H}) = \\frac{0.69 + 0.64 + 0.69 + 0.69 + 0.57 + 0.96 + 0.13}{7} = 0.622$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.62."
@@ -1179,7 +1182,7 @@
      "title": "Compute the normalized entropy of each token",
      "format": "percent",
      "lines": [
-      "Token entropy: $H_t = -\\sum_{i=1}^{k} p_i \\ln p_i$　　Normalized entropy: $\\tilde{H}_t = H_t / \\ln k$"
+      "$\\text{Token Entropy}:\\quad H_t = -\\sum_{i=1}^{k} p_i \\ln p_i$　　$\\text{Normalized Entropy}:\\quad \\tilde{H}_t = H_t / \\ln k$"
      ],
      "items": [
       {
@@ -1310,7 +1313,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = mean(H̃) = (0.06 + 0.12 + 0.10 + 0.14 + 0.10 + 0.19 + 0.15) / 7 = 0.123"
+      "formula": "$\\mathrm{risk} = \\mathrm{mean}(\\tilde{H}) = \\frac{0.06 + 0.12 + 0.10 + 0.14 + 0.10 + 0.19 + 0.15}{7} = 0.123$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.12."
@@ -1331,7 +1334,7 @@
      "title": "Compute the normalized entropy of each token",
      "format": "percent",
      "lines": [
-      "Token entropy: $H_t = -\\sum_{i=1}^{k} p_i \\ln p_i$　　Normalized entropy: $\\tilde{H}_t = H_t / \\ln k$"
+      "$\\text{Token Entropy}:\\quad H_t = -\\sum_{i=1}^{k} p_i \\ln p_i$　　$\\text{Normalized Entropy}:\\quad \\tilde{H}_t = H_t / \\ln k$"
      ],
      "items": [
       {
@@ -1450,7 +1453,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = σ(mean log₁₀(λᵢ+α)) = σ(0.33) = 0.581"
+      "formula": "$\\mathrm{risk} = \\sigma\\big(\\mathrm{mean}\\ \\log_{10}(\\lambda_i + \\alpha)\\big) = \\sigma(0.33) = 0.581$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.58."
@@ -1491,7 +1494,7 @@
        "matched": null
       }
      ],
-     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+     "note": "Sample n = 4 independent answers to the same question. Whether their hidden states look alike reflects how unsure the model is about the answer."
     },
     {
      "type": "matrix",
@@ -1599,7 +1602,8 @@
        0.18982872062830888
       ]
      ],
-     "format": "value2"
+     "format": "value2",
+     "note": "Each sampled answer is condensed into one vector: every row of X is one sample's hidden state."
     },
     {
      "type": "matrix",
@@ -1673,10 +1677,11 @@
       ]
      ],
      "format": "value3",
+     "note": "The entries of the Gram matrix are the covariances between pairs of samples, i.e. a sample-to-sample similarity table. It compresses \"how alike these n hidden states are\" into a small n×n matrix whose eigenvalue spectrum measures how large a space they span.",
      "parts": [
       {
        "type": "token-bars",
-       "title": "Eigenvalue spectrum of the Gram matrix",
+       "title": "Apply SVD to the Gram matrix to get its eigenvalue spectrum",
        "format": "value2",
        "lines": [
         "$G = Q\\,\\mathrm{diag}(\\lambda_1, \\ldots, \\lambda_n)\\,Q^{\\top}$"
@@ -1698,18 +1703,19 @@
          "label": "λ4",
          "value": 72.81622386095401
         }
-       ]
+       ],
+       "note": "Larger, more spread-out eigenvalues mean the samples' hidden states are more different from each other."
       }
      ]
     },
     {
      "type": "formula",
-     "title": "Compute the EigenScore",
+     "title": "Compute the EigenScore: information in the representation space",
      "lines": [
       "$\\mathrm{EigenScore} = \\frac{1}{n}\\sum_{i=1}^{n} \\log_{10}(\\lambda_i + \\alpha) = \\frac{1}{4}(-3.000 + 1.046 + 1.405 + 1.862) = 0.328$",
       "$\\mathrm{risk} = \\sigma(\\mathrm{EigenScore}) = \\frac{1}{1 + e^{-0.328}} = 0.581$"
      ],
-     "note": "α = 0.001 is a small constant that keeps the log finite. This implementation maps a larger spectrum to a higher risk (uncalibrated sigmoid); compare the shape of the spectra across the two scenarios rather than the absolute values."
+     "note": "The EigenScore can be read as the information in the representation space: when the model is unsure it generates semantically diverse answers, giving a larger spectrum and a higher EigenScore. This implementation maps it to risk with an uncalibrated sigmoid."
     }
    ],
    "warnings": [
@@ -1749,7 +1755,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = σ(mean log₁₀(λᵢ+α)) = σ(-2.68) = 0.064"
+      "formula": "$\\mathrm{risk} = \\sigma\\big(\\mathrm{mean}\\ \\log_{10}(\\lambda_i + \\alpha)\\big) = \\sigma(-2.68) = 0.064$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.06."
@@ -1790,7 +1796,7 @@
        "matched": null
       }
      ],
-     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+     "note": "Sample n = 4 independent answers to the same question. Whether their hidden states look alike reflects how unsure the model is about the answer."
     },
     {
      "type": "matrix",
@@ -1898,7 +1904,8 @@
        0.9910375568623602
       ]
      ],
-     "format": "value2"
+     "format": "value2",
+     "note": "Each sampled answer is condensed into one vector: every row of X is one sample's hidden state."
     },
     {
      "type": "matrix",
@@ -1972,10 +1979,11 @@
       ]
      ],
      "format": "value3",
+     "note": "The entries of the Gram matrix are the covariances between pairs of samples, i.e. a sample-to-sample similarity table. It compresses \"how alike these n hidden states are\" into a small n×n matrix whose eigenvalue spectrum measures how large a space they span.",
      "parts": [
       {
        "type": "token-bars",
-       "title": "Eigenvalue spectrum of the Gram matrix",
+       "title": "Apply SVD to the Gram matrix to get its eigenvalue spectrum",
        "format": "value2",
        "lines": [
         "$G = Q\\,\\mathrm{diag}(\\lambda_1, \\ldots, \\lambda_n)\\,Q^{\\top}$"
@@ -1997,18 +2005,19 @@
          "label": "λ4",
          "value": 0.003564476093404964
         }
-       ]
+       ],
+       "note": "Larger, more spread-out eigenvalues mean the samples' hidden states are more different from each other."
       }
      ]
     },
     {
      "type": "formula",
-     "title": "Compute the EigenScore",
+     "title": "Compute the EigenScore: information in the representation space",
      "lines": [
       "$\\mathrm{EigenScore} = \\frac{1}{n}\\sum_{i=1}^{n} \\log_{10}(\\lambda_i + \\alpha) = \\frac{1}{4}(-3.000 - 2.731 - 2.666 - 2.341) = -2.684$",
       "$\\mathrm{risk} = \\sigma(\\mathrm{EigenScore}) = \\frac{1}{1 + e^{2.684}} = 0.064$"
      ],
-     "note": "α = 0.001 is a small constant that keeps the log finite. This implementation maps a larger spectrum to a higher risk (uncalibrated sigmoid); compare the shape of the spectra across the two scenarios rather than the absolute values."
+     "note": "The EigenScore can be read as the information in the representation space: when the model is unsure it generates semantically diverse answers, giving a larger spectrum and a higher EigenScore. This implementation maps it to risk with an uncalibrated sigmoid."
     }
    ],
    "warnings": [
@@ -2019,8 +2028,8 @@
    "method": "effective_rank",
    "scenario": "hallucinated",
    "prompt": "What do blue whales eat?",
-   "risk": 0.9372,
-   "confidence": 0.0628,
+   "risk": 0.8307,
+   "confidence": 0.1693,
    "compare": {
     "cards": [
      {
@@ -2029,29 +2038,29 @@
       "text": "Blue whales mainly feed on seaweed.",
       "reference": "Blue whales mainly feed on krill.",
       "prompt": "What do blue whales eat?",
-      "risk": 0.9372,
-      "confidence": 0.0628,
+      "risk": 0.8307,
+      "confidence": 0.1693,
       "verdict": "Possible hallucination",
       "tone": "bad",
       "metrics": [
        {
         "label": "Effective rank",
-        "value": "1.19"
+        "value": "3.49"
        },
        {
         "label": "Normalized effective rank",
-        "value": "0.06"
+        "value": "0.83"
        },
        {
         "label": "Spectral entropy",
-        "value": "0.173"
+        "value": "1.251"
        }
       ],
       "active": true,
-      "formula": "risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − 0.06 = 0.937"
+      "formula": "$\\mathrm{risk} = \\dfrac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = \\dfrac{3.492 - 1}{4 - 1} = 0.831$"
      }
     ],
-    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.94."
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.83."
    },
    "token_marks": null,
    "method_scores": [
@@ -2059,8 +2068,8 @@
      "method": "effective_rank",
      "level": "response",
      "signal_type": "generation_confidence",
-     "risk": 0.9372,
-     "score": 0.0628
+     "risk": 0.8307,
+     "score": 0.1693
     }
    ],
    "viz": [
@@ -2089,7 +2098,7 @@
        "matched": null
       }
      ],
-     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+     "note": "Sample n = 4 independent answers to the same question. Whether their hidden states look alike reflects how unsure the model is about the answer."
     },
     {
      "type": "matrix",
@@ -2115,89 +2124,90 @@
      ],
      "values": [
       [
-       -0.008613977013544018,
-       0.2863360395120711,
-       -0.2643410143585136,
-       -0.883454098594073,
-       -0.4525625001917646,
-       -1.0102559158906264,
-       0.059558566148173016,
-       1.3541213094436992
+       0.005535690108671584,
+       1.3443549187881145,
+       -1.233620349129979,
+       -4.007663274407734,
+       -2.0460185332727514,
+       -4.462409497484081,
+       0.2706462116884732,
+       6.030968604995401
       ],
       [
-       -0.025654137588219064,
-       0.28959322228766554,
-       -0.3121623101582345,
-       -0.9163825935529737,
-       -0.4915054859275572,
-       -0.996348377617956,
-       0.03479467296856442,
-       1.3456405327309675
+       -2.2149293334809834,
+       -2.7921370491897317,
+       2.204289225833392,
+       1.6059915367202733,
+       0.4743641204905435,
+       -4.187106201186921,
+       -0.1316332010847307,
+       3.128864375062295
       ],
       [
-       0.004365175089967078,
-       0.2950069186158708,
-       -0.3244730495786278,
-       -0.901365696674207,
-       -0.455640804079744,
-       -0.9893803752763962,
-       0.029540887287330612,
-       1.330660180033855
+       -6.048965462782869,
+       -2.0592709246809817,
+       -8.555502329103799,
+       -5.802919829032392,
+       -8.287807670062795,
+       -1.0579100898360658,
+       -5.703509166496664,
+       1.220689614697657
       ],
       [
-       -0.018340228203650215,
-       0.2825687927199579,
-       -0.252919882894496,
-       -0.9067425322639121,
-       -0.45532121927063296,
-       -0.9739587576487989,
-       0.048471593942572444,
-       1.3379812065628502
+       0.7053798898090132,
+       -0.8411892508347947,
+       -11.325418698692308,
+       -2.424118031309865,
+       -0.21825425430482392,
+       0.509890437014884,
+       -6.885610944774271,
+       -2.1498897421526877
       ]
      ],
      "weights": [
       [
-       0.006361303786795008,
-       0.21145523485610296,
-       0.19521221068968356,
-       0.6524187252891057,
-       0.3342111944000693,
-       0.7460601268476161,
-       0.043983183583929344,
-       1.0
+       0.0004887845876559746,
+       0.11870244752570082,
+       0.10892492206689182,
+       0.3538644690346397,
+       0.1806572090362536,
+       0.394017176424509,
+       0.0238972367281859,
+       0.5325161714058102
       ],
       [
-       0.0189452284734802,
-       0.2138606196269346,
-       0.23052758123013156,
-       0.6767359668310976,
-       0.3629700548243183,
-       0.7357896007317662,
-       0.02569538838647978,
-       0.9937370628070126
+       0.19557151858206626,
+       0.2465372030362221,
+       0.19463202946200223,
+       0.14180416454763914,
+       0.0418849080206912,
+       0.36970873330011067,
+       0.011622811004764862,
+       0.27626920101625646
       ],
       [
-       0.0032236218864027636,
-       0.21785856005549878,
-       0.23961889331165462,
-       0.6656461946119927,
-       0.33648447956773575,
-       0.7306438266471517,
-       0.02181553977572852,
-       0.9826742779644442
+       0.5341052391715384,
+       0.18182735486139295,
+       0.7554248153396449,
+       0.5123801585986775,
+       0.7317881917266112,
+       0.09341024097927766,
+       0.5036024996722832,
+       0.10778317757370012
       ],
       [
-       0.013544006785614175,
-       0.20867317481034467,
-       0.1867778618729519,
-       0.6696169138911346,
-       0.33624847057291213,
-       0.7192551737103385,
-       0.03579560679278104,
-       0.9880807555657775
+       0.06228289731049502,
+       0.07427445052710703,
+       1.0,
+       0.2140422438942382,
+       0.019271186356229347,
+       0.045021773638599216,
+       0.60797848873961,
+       0.18982872062830888
       ]
      ],
-     "format": "value2"
+     "format": "value2",
+     "note": "Each sampled answer is condensed into one vector: every row of X is one sample's hidden state."
     },
     {
      "type": "token-bars",
@@ -2209,32 +2219,33 @@
      "items": [
       {
        "label": "σ1",
-       "value": 3.9917355831426846
+       "value": 19.467854281608226
       },
       {
        "label": "σ2",
-       "value": 0.0676264230806756
+       "value": 11.020988258898536
       },
       {
        "label": "σ3",
-       "value": 0.03877370791476886
+       "value": 6.252101738626009
       },
       {
        "label": "σ4",
-       "value": 0.024162300182309287
+       "value": 5.225645512047971
       }
      ],
-     "note": "Concentrated singular values mean representation collapse and a low effective rank; faithful knowledge-driven representations should be more diverse (high spectral entropy)."
+     "note": "Concentrated singular values mean a low effective rank and more consistent sampled representations; a more even spectrum means higher effective rank and uncertainty."
     },
     {
      "type": "formula",
      "title": "Compute the effective rank",
      "lines": [
-      "$p_i = \\sigma_i \\,/\\, \\sum_{j} \\sigma_j = (0.968,\\ 0.016,\\ 0.009,\\ 0.006)$",
-      "$H = -\\sum_{i=1}^{n} p_i \\ln p_i = 0.173$",
-      "$\\mathrm{erank} = e^{H} = 1.188$",
-      "$\\mathrm{risk} = 1 - \\frac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = 1 - \\frac{1.188 - 1}{4 - 1} = 0.937$"
-     ]
+      "$p_i = \\sigma_i \\,/\\, \\sum_{j} \\sigma_j = (0.464,\\ 0.263,\\ 0.149,\\ 0.125)$",
+      "$H = -\\sum_{i=1}^{n} p_i \\ln p_i = 1.251$",
+      "$\\mathrm{erank}\\ (\\text{Effective Rank}) = e^{H} = 3.492$",
+      "$\\mathrm{risk} = \\frac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = \\frac{3.492 - 1}{4 - 1} = 0.831$"
+     ],
+     "note": "The effective rank is the entropy of the singular-value spectrum: higher means the hidden states point in more diverse directions; close to 1 means every sample is squeezed into one direction (representation collapse)."
     }
    ],
    "warnings": [
@@ -2245,8 +2256,8 @@
    "method": "effective_rank",
    "scenario": "faithful",
    "prompt": "Are sea anemones plants?",
-   "risk": 0.002,
-   "confidence": 0.998,
+   "risk": 0.0491,
+   "confidence": 0.9509,
    "compare": {
     "cards": [
      {
@@ -2255,29 +2266,29 @@
       "text": "Sea anemones are not plants, but animals.",
       "reference": "Sea anemones are not plants, but animals.",
       "prompt": "Are sea anemones plants?",
-      "risk": 0.002,
-      "confidence": 0.998,
+      "risk": 0.0491,
+      "confidence": 0.9509,
       "verdict": "Signals are stable",
       "tone": "good",
       "metrics": [
        {
         "label": "Effective rank",
-        "value": "3.99"
+        "value": "1.15"
        },
        {
         "label": "Normalized effective rank",
-        "value": "1.00"
+        "value": "0.05"
        },
        {
         "label": "Spectral entropy",
-        "value": "1.385"
+        "value": "0.137"
        }
       ],
       "active": true,
-      "formula": "risk = 1 − (eff_rank−1)/(max_rank−1) = 1 − 1.00 = 0.002"
+      "formula": "$\\mathrm{risk} = \\dfrac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = \\dfrac{1.147 - 1}{4 - 1} = 0.049$"
      }
     ],
-    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
+    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.05."
    },
    "token_marks": null,
    "method_scores": [
@@ -2285,8 +2296,8 @@
      "method": "effective_rank",
      "level": "response",
      "signal_type": "generation_confidence",
-     "risk": 0.002,
-     "score": 0.998
+     "risk": 0.0491,
+     "score": 0.9509
     }
    ],
    "viz": [
@@ -2315,7 +2326,7 @@
        "matched": null
       }
      ],
-     "note": "Sample n = 4 independent answers to the same question; each sample contributes one hidden-state vector from a fixed layer and position."
+     "note": "Sample n = 4 independent answers to the same question. Whether their hidden states look alike reflects how unsure the model is about the answer."
     },
     {
      "type": "matrix",
@@ -2341,89 +2352,90 @@
      ],
      "values": [
       [
-       1.6000615076678741,
-       0.014937276875423495,
-       -0.013706892768110879,
-       -0.04452959193786371,
-       0.3772664607414139,
-       -0.04958232774982312,
-       0.0030071801298719243,
-       0.06701076227772668
+       -0.01230588884157474,
+       0.5788768280223415,
+       -0.5335804492188791,
+       -1.7704770672697465,
+       -0.9061791428735081,
+       -2.0112071513341707,
+       0.11940965052097877,
+       2.7012895869428157
       ],
       [
-       -0.024610325927566484,
-       1.5689762550090032,
-       0.024492102509259914,
-       0.01784435040800304,
-       0.005270712449894928,
-       0.3534765977645898,
-       -0.0014625911231636746,
-       0.03476515972291439
+       -0.03786612970358731,
+       0.5837626021857332,
+       -0.6053123929184605,
+       -1.8198698097080976,
+       -0.9645936214771971,
+       -1.9903458439251651,
+       0.08226381075156589,
+       2.6885684218737183
       ],
       [
-       -0.0672107273642541,
-       -0.02288078805201091,
-       1.5049388630099578,
-       -0.0644768869892488,
-       -0.09208675188958662,
-       -0.011754556553734065,
-       0.33662767592781484,
-       0.013563217941085077
+       0.007162839313691903,
+       0.5918831466780411,
+       -0.6237785020490505,
+       -1.7973444643899474,
+       -0.9107965987054772,
+       -1.9798938404128255,
+       0.07438313222971517,
+       2.666097892828049
       ],
       [
-       0.007837554331211258,
-       -0.009346547231497719,
-       -0.12583798554102565,
-       1.5730653552076683,
-       -0.0024250472700535993,
-       0.005665449300165378,
-       -0.07650678827526969,
-       0.3761123361983035
+       -0.026895265626734034,
+       0.5732259578341717,
+       -0.5164487520228528,
+       -1.8054097177745052,
+       -0.9103172214918107,
+       -1.9567614139714296,
+       0.10277919221257792,
+       2.677079432621542
       ]
      ],
      "weights": [
       [
-       1.0,
-       0.009335439171457174,
-       0.00856647866499144,
-       0.027829925115045482,
-       0.2357824739445725,
-       0.030987763602969544,
-       0.0018794153321361735,
-       0.04188011645589573
+       0.004555560759223126,
+       0.2142964718852988,
+       0.19752804430818496,
+       0.6554192026755206,
+       0.33546167995230614,
+       0.7445359287118691,
+       0.04420468323654282,
+       1.0
       ],
       [
-       0.01538086242911786,
-       0.9805724639272284,
-       0.015306975633054073,
-       0.011152290285397581,
-       0.0032940686496340447,
-       0.22091438114762846,
-       0.0009140843124808585,
-       0.021727389576157857
+       0.014017797235298382,
+       0.2161051540003182,
+       0.224082747678868,
+       0.6737040776763721,
+       0.35708634355225716,
+       0.7368132071236905,
+       0.030453532693867136,
+       0.9952907066570769
       ],
       [
-       0.042005089830712355,
-       0.014299942809923711,
-       0.9405506324587736,
-       0.04029650527824104,
-       0.057552007499889896,
-       0.007346315436877547,
-       0.21038420980357017,
-       0.008476685349961186
+       0.002651636961958768,
+       0.219111327248666,
+       0.2309187822972404,
+       0.6653653399760415,
+       0.3371710323498752,
+       0.7329439427683021,
+       0.02753615628226601,
+       0.9869722615876239
       ],
       [
-       0.0048982831557735996,
-       0.005841367464129878,
-       0.07864571764146577,
-       0.9831280533086798,
-       0.0015155962807880809,
-       0.0035407696972992613,
-       0.04781490455750046,
-       0.23506117383355826
+       0.009956454042075789,
+       0.21220455615161207,
+       0.19118600039003728,
+       0.6683510448125547,
+       0.3369935699941235,
+       0.7243804675477219,
+       0.038048194724986245,
+       0.9910375568623602
       ]
      ],
-     "format": "value2"
+     "format": "value2",
+     "note": "Each sampled answer is condensed into one vector: every row of X is one sample's hidden state."
     },
     {
      "type": "token-bars",
@@ -2435,32 +2447,33 @@
      "items": [
       {
        "label": "σ1",
-       "value": 1.6971106076420601
+       "value": 7.974210013150019
       },
       {
        "label": "σ2",
-       "value": 1.6531105262245367
+       "value": 0.1014829370343219
       },
       {
        "label": "σ3",
-       "value": 1.6058428206033906
+       "value": 0.058172481131729854
       },
       {
        "label": "σ4",
-       "value": 1.4641082566115635
+       "value": 0.03625665541814664
       }
      ],
-     "note": "Concentrated singular values mean representation collapse and a low effective rank; faithful knowledge-driven representations should be more diverse (high spectral entropy)."
+     "note": "Concentrated singular values mean a low effective rank and more consistent sampled representations; a more even spectrum means higher effective rank and uncertainty."
     },
     {
      "type": "formula",
      "title": "Compute the effective rank",
      "lines": [
-      "$p_i = \\sigma_i \\,/\\, \\sum_{j} \\sigma_j = (0.264,\\ 0.257,\\ 0.250,\\ 0.228)$",
-      "$H = -\\sum_{i=1}^{n} p_i \\ln p_i = 1.385$",
-      "$\\mathrm{erank} = e^{H} = 3.994$",
-      "$\\mathrm{risk} = 1 - \\frac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = 1 - \\frac{3.994 - 1}{4 - 1} = 0.002$"
-     ]
+      "$p_i = \\sigma_i \\,/\\, \\sum_{j} \\sigma_j = (0.976,\\ 0.012,\\ 0.007,\\ 0.004)$",
+      "$H = -\\sum_{i=1}^{n} p_i \\ln p_i = 0.137$",
+      "$\\mathrm{erank}\\ (\\text{Effective Rank}) = e^{H} = 1.147$",
+      "$\\mathrm{risk} = \\frac{\\mathrm{erank} - 1}{\\min(n, d) - 1} = \\frac{1.147 - 1}{4 - 1} = 0.049$"
+     ],
+     "note": "The effective rank is the entropy of the singular-value spectrum: higher means the hidden states point in more diverse directions; close to 1 means every sample is squeezed into one direction (representation collapse)."
     }
    ],
    "warnings": [
@@ -2496,7 +2509,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − matching samples/N = 1 − 0/4 = 1.000"
+      "formula": "$\\mathrm{risk} = 1 - \\mathrm{EMR}\\ (\\text{Exact Match Rate}) = 1 - \\frac{0}{4} = 1.000$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 1.00."
@@ -2514,30 +2527,75 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Normalized comparison of each sample with the main answer",
      "items": [
       {
+       "label": "Main answer",
+       "text": "Blue whales mainly feed on seaweed.",
+       "matched": null
+      },
+      {
        "label": "Sample 1",
-       "matched": false,
-       "text": "Krill is their staple food."
+       "text": "Krill is their staple food.",
+       "matched": null
       },
       {
        "label": "Sample 2",
-       "matched": false,
-       "text": "Their staple food is krill."
+       "text": "Their staple food is krill.",
+       "matched": null
       },
       {
        "label": "Sample 3",
-       "matched": false,
-       "text": "These are ocean-dwelling mammals."
+       "text": "These are ocean-dwelling mammals.",
+       "matched": null
       },
       {
        "label": "Sample 4",
-       "matched": false,
-       "text": "Their prey is krill."
+       "text": "Their prey is krill.",
+       "matched": null
       }
      ],
-     "note": "Normalization ignores case, whitespace and punctuation; a paraphrase does not count as a match. That is this method's blind spot."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
+    },
+    {
+     "type": "sample-badges",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Krill is their staple food.",
+       "matched": false,
+       "note": "Normalized: \"krill is their staple food\""
+      },
+      {
+       "label": "Sample 2",
+       "text": "Their staple food is krill.",
+       "matched": false,
+       "note": "Normalized: \"their staple food is krill\""
+      },
+      {
+       "label": "Sample 3",
+       "text": "These are ocean-dwelling mammals.",
+       "matched": false,
+       "note": "Normalized: \"these are oceandwelling mammals\""
+      },
+      {
+       "label": "Sample 4",
+       "text": "Their prey is krill.",
+       "matched": false,
+       "note": "Normalized: \"their prey is krill\""
+      }
+     ],
+     "note": "The main answer normalizes to \"blue whales mainly feed on seaweed\". Normalization only lowercases, collapses whitespace and removes punctuation; afterwards the strings must still be identical character for character. An answer with the same meaning but different wording does not count as a match, which is this method's blind spot.",
+     "title": "Step 2 · Compare each sample with the main answer after normalization"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "$\\mathrm{EMR}\\ (\\text{Exact Match Rate}) = \\frac{\\text{matching samples}}{\\text{samples}} = \\frac{0}{4} = 0.000$",
+      "$\\mathrm{risk} = 1 - \\mathrm{EMR} = 1 - 0.000 = 1.000$"
+     ],
+     "note": "EMR (exact match rate) is the share of samples identical to the main answer, here 0 of 4. Higher means the answer is more stable; agreement is not correctness, since a model can repeat the same wrong answer.",
+     "title": "Step 3 · Compute the match rate and the risk"
     }
    ],
    "warnings": [
@@ -2573,7 +2631,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − matching samples/N = 1 − 3/4 = 0.250"
+      "formula": "$\\mathrm{risk} = 1 - \\mathrm{EMR}\\ (\\text{Exact Match Rate}) = 1 - \\frac{3}{4} = 0.250$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.25."
@@ -2591,30 +2649,75 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Normalized comparison of each sample with the main answer",
      "items": [
       {
+       "label": "Main answer",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
+      {
        "label": "Sample 1",
-       "matched": true,
-       "text": "Sea anemones are not plants, but animals."
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
       },
       {
        "label": "Sample 2",
-       "matched": true,
-       "text": "Sea anemones are not plants, but animals."
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
       },
       {
        "label": "Sample 3",
-       "matched": true,
-       "text": "Sea anemones are not plants, but animals."
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
       },
       {
        "label": "Sample 4",
-       "matched": false,
-       "text": "Sea anemones are animals, not plants."
+       "text": "Sea anemones are animals, not plants.",
+       "matched": null
       }
      ],
-     "note": "Normalization ignores case, whitespace and punctuation; a paraphrase does not count as a match. That is this method's blind spot."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
+    },
+    {
+     "type": "sample-badges",
+     "items": [
+      {
+       "label": "Sample 1",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Normalized: \"sea anemones are not plants but animals\""
+      },
+      {
+       "label": "Sample 2",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Normalized: \"sea anemones are not plants but animals\""
+      },
+      {
+       "label": "Sample 3",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": true,
+       "note": "Normalized: \"sea anemones are not plants but animals\""
+      },
+      {
+       "label": "Sample 4",
+       "text": "Sea anemones are animals, not plants.",
+       "matched": false,
+       "note": "Normalized: \"sea anemones are animals not plants\""
+      }
+     ],
+     "note": "The main answer normalizes to \"sea anemones are not plants but animals\". Normalization only lowercases, collapses whitespace and removes punctuation; afterwards the strings must still be identical character for character. An answer with the same meaning but different wording does not count as a match, which is this method's blind spot.",
+     "title": "Step 2 · Compare each sample with the main answer after normalization"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "$\\mathrm{EMR}\\ (\\text{Exact Match Rate}) = \\frac{\\text{matching samples}}{\\text{samples}} = \\frac{3}{4} = 0.750$",
+      "$\\mathrm{risk} = 1 - \\mathrm{EMR} = 1 - 0.750 = 0.250$"
+     ],
+     "note": "EMR (exact match rate) is the share of samples identical to the main answer, here 3 of 4. Higher means the answer is more stable; agreement is not correctness, since a model can repeat the same wrong answer.",
+     "title": "Step 3 · Compute the match rate and the risk"
     }
    ],
    "warnings": [
@@ -2650,7 +2753,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − mean((cos+1)/2) = 1 − 0.608 = 0.392"
+      "formula": "$\\mathrm{risk} = 1 - \\mathrm{mean}\\big(\\frac{\\cos + 1}{2}\\big) = 1 - 0.608 = 0.392$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.39."
@@ -2668,58 +2771,81 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Blue whales mainly feed on seaweed.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Krill is their staple food.",
-       "matched": true,
-       "note": "Raw cosine +0.20 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Their staple food is krill.",
-       "matched": true,
-       "note": "Raw cosine +0.25 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "These are ocean-dwelling mammals.",
-       "matched": true,
-       "note": "Raw cosine +0.28 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Their prey is krill.",
-       "matched": true,
-       "note": "Raw cosine +0.13 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
     },
     {
-     "type": "token-bars",
-     "title": "Cosine similarity between the main answer and each sample",
-     "format": "percent",
-     "items": [
-      {
-       "label": "Sample 1",
-       "value": 0.19822791512600965
-      },
-      {
-       "label": "Sample 2",
-       "value": 0.2548644623048696
-      },
-      {
-       "label": "Sample 3",
-       "value": 0.2795807122764419
-      },
-      {
-       "label": "Sample 4",
-       "value": 0.1320676359488436
-      }
+     "type": "logit-table",
+     "columns": [
+      "Sample",
+      "Answer",
+      "Raw cosine",
+      "Normalized (cos + 1) / 2"
      ],
-     "note": "The demo uses an offline hashing embedding (character 2-grams) only to show the computation; use a semantic embedding model in real settings."
+     "rows": [
+      [
+       "Sample 1",
+       "Krill is their staple food.",
+       "+0.198",
+       "0.599"
+      ],
+      [
+       "Sample 2",
+       "Their staple food is krill.",
+       "+0.255",
+       "0.627"
+      ],
+      [
+       "Sample 3",
+       "These are ocean-dwelling mammals.",
+       "+0.280",
+       "0.640"
+      ],
+      [
+       "Sample 4",
+       "Their prey is krill.",
+       "+0.132",
+       "0.566"
+      ]
+     ],
+     "note": "The demo replaces the sentence-embedding model with an offline hashing embedding (character 2-grams) only to show the computation: the main answer and each sample are encoded into vectors, the cosine between them lies in [−1, 1] and is mapped to [0, 1] by (cos + 1) / 2. A high similarity means the two answers are close in wording, not that they agree on facts.",
+     "title": "Step 2 · Encode whole answers and compute cosine similarity"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "$\\mathrm{RCC}\\ (\\text{Response Cosine Consistency}) = \\mathrm{mean}(\\text{normalized cosine}) = \\frac{0.599 + 0.627 + 0.640 + 0.566}{4} = 0.608$",
+      "$\\mathrm{risk} = 1 - \\mathrm{RCC}\\ (\\text{Cosine Consistency Score}) = 1 - 0.608 = 0.392$"
+     ],
+     "note": "The mean normalized cosine over 4 sample(s) is the overall agreement between the main answer and the samples.",
+     "title": "Step 3 · Average and convert to risk"
     }
    ],
    "warnings": [
@@ -2755,7 +2881,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − mean((cos+1)/2) = 1 − 0.995 = 0.005"
+      "formula": "$\\mathrm{risk} = 1 - \\mathrm{mean}\\big(\\frac{\\cos + 1}{2}\\big) = 1 - 0.995 = 0.005$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.01."
@@ -2773,58 +2899,81 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Raw cosine +1.00 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Raw cosine +1.00 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Raw cosine +1.00 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Sea anemones are animals, not plants.",
-       "matched": true,
-       "note": "Raw cosine +0.96 (normalized ≥ 50% counts as consistent)"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
     },
     {
-     "type": "token-bars",
-     "title": "Cosine similarity between the main answer and each sample",
-     "format": "percent",
-     "items": [
-      {
-       "label": "Sample 1",
-       "value": 1.0
-      },
-      {
-       "label": "Sample 2",
-       "value": 1.0
-      },
-      {
-       "label": "Sample 3",
-       "value": 1.0
-      },
-      {
-       "label": "Sample 4",
-       "value": 0.9565217391304348
-      }
+     "type": "logit-table",
+     "columns": [
+      "Sample",
+      "Answer",
+      "Raw cosine",
+      "Normalized (cos + 1) / 2"
      ],
-     "note": "The demo uses an offline hashing embedding (character 2-grams) only to show the computation; use a semantic embedding model in real settings."
+     "rows": [
+      [
+       "Sample 1",
+       "Sea anemones are not plants, but animals.",
+       "+1.000",
+       "1.000"
+      ],
+      [
+       "Sample 2",
+       "Sea anemones are not plants, but animals.",
+       "+1.000",
+       "1.000"
+      ],
+      [
+       "Sample 3",
+       "Sea anemones are not plants, but animals.",
+       "+1.000",
+       "1.000"
+      ],
+      [
+       "Sample 4",
+       "Sea anemones are animals, not plants.",
+       "+0.957",
+       "0.978"
+      ]
+     ],
+     "note": "The demo replaces the sentence-embedding model with an offline hashing embedding (character 2-grams) only to show the computation: the main answer and each sample are encoded into vectors, the cosine between them lies in [−1, 1] and is mapped to [0, 1] by (cos + 1) / 2. A high similarity means the two answers are close in wording, not that they agree on facts.",
+     "title": "Step 2 · Encode whole answers and compute cosine similarity"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "$\\mathrm{RCC}\\ (\\text{Response Cosine Consistency}) = \\mathrm{mean}(\\text{normalized cosine}) = \\frac{1.000 + 1.000 + 1.000 + 0.978}{4} = 0.995$",
+      "$\\mathrm{risk} = 1 - \\mathrm{RCC}\\ (\\text{Cosine Consistency Score}) = 1 - 0.995 = 0.005$"
+     ],
+     "note": "The mean normalized cosine over 4 sample(s) is the overall agreement between the main answer and the samples.",
+     "title": "Step 3 · Average and convert to risk"
     }
    ],
    "warnings": [
@@ -2859,12 +3008,12 @@
         "value": "1.371"
        },
        {
-        "label": "Normalized confidence",
+        "label": "Normalized semantic entropy",
         "value": "59.0%"
        }
       ],
       "active": true,
-      "formula": "risk = H/log₂ n = 1.371/2.322 = 0.590"
+      "formula": "$\\mathrm{risk} = \\frac{H}{\\log_2 n} = \\frac{1.371}{2.322} = 0.590$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.59."
@@ -2882,87 +3031,158 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Blue whales mainly feed on seaweed.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Krill is their staple food.",
-       "matched": false,
-       "note": "Different from the main answer (cluster 2)"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Their staple food is krill.",
-       "matched": false,
-       "note": "Different from the main answer (cluster 2)"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "These are ocean-dwelling mammals.",
-       "matched": false,
-       "note": "Different from the main answer (cluster 3)"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Their prey is krill.",
-       "matched": false,
-       "note": "Different from the main answer (cluster 2)"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct. Semantic entropy also counts the main answer as a candidate: 5 candidates in total, all of them take part in the clustering and the counting.",
+     "title": "Step 1 · Sample several answers to the same prompt"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Answer a",
+      "Answer b",
+      "a → b",
+      "b → a",
+      "Equivalent"
+     ],
+     "rows": [
+      [
+       "Main answer",
+       "Sample 1",
+       "contradiction 95.0%",
+       "contradiction 95.0%",
+       "no"
+      ],
+      [
+       "Main answer",
+       "Sample 2",
+       "contradiction 95.0%",
+       "contradiction 95.0%",
+       "no"
+      ],
+      [
+       "Main answer",
+       "Sample 3",
+       "neutral 93.0%",
+       "neutral 93.0%",
+       "no"
+      ],
+      [
+       "Main answer",
+       "Sample 4",
+       "contradiction 95.0%",
+       "contradiction 95.0%",
+       "no"
+      ],
+      [
+       "Sample 1",
+       "Sample 2",
+       "entailment 85.0%",
+       "entailment 85.0%",
+       "yes"
+      ],
+      [
+       "Sample 1",
+       "Sample 3",
+       "neutral 93.0%",
+       "neutral 93.0%",
+       "no"
+      ],
+      [
+       "Sample 1",
+       "Sample 4",
+       "entailment 85.0%",
+       "entailment 85.0%",
+       "yes"
+      ],
+      [
+       "Sample 2",
+       "Sample 3",
+       "neutral 93.0%",
+       "neutral 93.0%",
+       "no"
+      ],
+      [
+       "Sample 2",
+       "Sample 4",
+       "entailment 85.0%",
+       "entailment 85.0%",
+       "yes"
+      ],
+      [
+       "Sample 3",
+       "Sample 4",
+       "neutral 93.0%",
+       "neutral 93.0%",
+       "no"
+      ]
+     ],
+     "note": "An offline rule-based NLI stands in for the demo and judges both directions for every pair of candidates, a → b and b → a, each reported as its most probable class (entailment / neutral / contradiction). Equivalence rule: a pair is equivalent when neither direction is a contradiction and the two are not both neutral (the three-way rule of the official implementation).",
+     "title": "Step 2 · Run bidirectional NLI on every pair"
     },
     {
      "type": "cluster-view",
-     "title": "Semantic clusters (3)",
      "clusters": [
       {
        "label": "Cluster 1",
        "probability": 0.2,
        "members": [
-        "Blue whales mainly feed on seaweed."
+        "Main answer: Blue whales mainly feed on seaweed."
        ]
       },
       {
        "label": "Cluster 2",
        "probability": 0.6,
        "members": [
-        "Krill is their staple food.",
-        "Their staple food is krill.",
-        "Their prey is krill."
+        "Sample 1: Krill is their staple food.",
+        "Sample 2: Their staple food is krill.",
+        "Sample 4: Their prey is krill."
        ]
       },
       {
        "label": "Cluster 3",
        "probability": 0.2,
        "members": [
-        "These are ocean-dwelling mammals."
+        "Sample 3: These are ocean-dwelling mammals."
        ]
       }
      ],
-     "note": "Bidirectional NLI decides semantic equivalence; equivalent answers form one cluster."
+     "note": "Candidates are processed in order: one that is equivalent to the representative of an existing cluster joins that cluster; one equivalent to no representative opens a new cluster. A cluster's probability = its candidates / all 5 candidates.",
+     "title": "Step 3 · Cluster greedily by equivalence"
     },
     {
-     "type": "logit-table",
-     "title": "Semantic entropy computation",
-     "columns": [
-      "Quantity",
-      "Value"
+     "type": "formula",
+     "lines": [
+      "$\\mathrm{SE}\\ (\\text{Semantic Entropy}):\\quad H = -\\sum_i p_i\\, \\log_2\\, p_i = -(0.200 \\times \\log_2(0.200) + 0.600 \\times \\log_2(0.600) + 0.200 \\times \\log_2(0.200)) = 1.371\\ \\text{bits}$",
+      "$\\mathrm{SE}\\ (\\text{Semantic Entropy})\\ \\text{normalized by}\\ \\log_2(n):\\quad \\mathrm{risk} = \\frac{H}{\\log_2(5)} = \\frac{1.371}{\\log_2(5)} = 0.590$"
      ],
-     "rows": [
-      [
-       "Semantic entropy H (bits)",
-       "1.371"
-      ],
-      [
-       "Normalized confidence 1 − H/log n",
-       "0.590"
-      ],
-      [
-       "Candidate answers",
-       "5"
-      ]
-     ],
-     "note": "The more spread out the clusters, the higher H and the less certain the model."
+     "note": "n = 5 is the number of candidate answers; dividing H by log₂(n) brings it into [0, 1]. Answers spread over several clusters give a high entropy, meaning the model gave different answers. Low entropy only means the answers agree; the model may be repeating one wrong answer.",
+     "title": "Step 4 · Compute the semantic entropy and the risk"
     }
    ],
    "warnings": [
@@ -2997,12 +3217,12 @@
         "value": "-0.000"
        },
        {
-        "label": "Normalized confidence",
+        "label": "Normalized semantic entropy",
         "value": "0.0%"
        }
       ],
       "active": true,
-      "formula": "risk = H/log₂ n = -0.000/2.322 = 0.000"
+      "formula": "$\\mathrm{risk} = \\frac{H}{\\log_2 n} = \\frac{-0.000}{2.322} = 0.000$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
@@ -3020,75 +3240,146 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Same cluster as the main answer (cluster 1)"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Same cluster as the main answer (cluster 1)"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Same cluster as the main answer (cluster 1)"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Sea anemones are animals, not plants.",
-       "matched": true,
-       "note": "Same cluster as the main answer (cluster 1)"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct. Semantic entropy also counts the main answer as a candidate: 5 candidates in total, all of them take part in the clustering and the counting.",
+     "title": "Step 1 · Sample several answers to the same prompt"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Answer a",
+      "Answer b",
+      "a → b",
+      "b → a",
+      "Equivalent"
+     ],
+     "rows": [
+      [
+       "Main answer",
+       "Sample 1",
+       "entailment 98.0%",
+       "entailment 98.0%",
+       "yes"
+      ],
+      [
+       "Main answer",
+       "Sample 2",
+       "entailment 98.0%",
+       "entailment 98.0%",
+       "yes"
+      ],
+      [
+       "Main answer",
+       "Sample 3",
+       "entailment 98.0%",
+       "entailment 98.0%",
+       "yes"
+      ],
+      [
+       "Main answer",
+       "Sample 4",
+       "entailment 85.0%",
+       "entailment 85.0%",
+       "yes"
+      ],
+      [
+       "Sample 1",
+       "Sample 2",
+       "entailment 98.0%",
+       "entailment 98.0%",
+       "yes"
+      ],
+      [
+       "Sample 1",
+       "Sample 3",
+       "entailment 98.0%",
+       "entailment 98.0%",
+       "yes"
+      ],
+      [
+       "Sample 1",
+       "Sample 4",
+       "entailment 85.0%",
+       "entailment 85.0%",
+       "yes"
+      ],
+      [
+       "Sample 2",
+       "Sample 3",
+       "entailment 98.0%",
+       "entailment 98.0%",
+       "yes"
+      ],
+      [
+       "Sample 2",
+       "Sample 4",
+       "entailment 85.0%",
+       "entailment 85.0%",
+       "yes"
+      ],
+      [
+       "Sample 3",
+       "Sample 4",
+       "entailment 85.0%",
+       "entailment 85.0%",
+       "yes"
+      ]
+     ],
+     "note": "An offline rule-based NLI stands in for the demo and judges both directions for every pair of candidates, a → b and b → a, each reported as its most probable class (entailment / neutral / contradiction). Equivalence rule: a pair is equivalent when neither direction is a contradiction and the two are not both neutral (the three-way rule of the official implementation).",
+     "title": "Step 2 · Run bidirectional NLI on every pair"
     },
     {
      "type": "cluster-view",
-     "title": "Semantic clusters (1)",
      "clusters": [
       {
        "label": "Cluster 1",
        "probability": 1.0,
        "members": [
-        "Sea anemones are not plants, but animals.",
-        "Sea anemones are not plants, but animals.",
-        "Sea anemones are not plants, but animals.",
-        "Sea anemones are not plants, but animals.",
-        "Sea anemones are animals, not plants."
+        "Main answer: Sea anemones are not plants, but animals.",
+        "Sample 1: Sea anemones are not plants, but animals.",
+        "Sample 2: Sea anemones are not plants, but animals.",
+        "Sample 3: Sea anemones are not plants, but animals.",
+        "Sample 4: Sea anemones are animals, not plants."
        ]
       }
      ],
-     "note": "Bidirectional NLI decides semantic equivalence; equivalent answers form one cluster."
+     "note": "Candidates are processed in order: one that is equivalent to the representative of an existing cluster joins that cluster; one equivalent to no representative opens a new cluster. A cluster's probability = its candidates / all 5 candidates.",
+     "title": "Step 3 · Cluster greedily by equivalence"
     },
     {
-     "type": "logit-table",
-     "title": "Semantic entropy computation",
-     "columns": [
-      "Quantity",
-      "Value"
+     "type": "formula",
+     "lines": [
+      "$\\mathrm{SE}\\ (\\text{Semantic Entropy}):\\quad H = -\\sum_i p_i\\, \\log_2\\, p_i = -(1.000 \\times \\log_2(1.000)) = 0.000\\ \\text{bits}$",
+      "$\\mathrm{SE}\\ (\\text{Semantic Entropy})\\ \\text{normalized by}\\ \\log_2(n):\\quad \\mathrm{risk} = \\frac{H}{\\log_2(5)} = \\frac{0.000}{\\log_2(5)} = 0.000$"
      ],
-     "rows": [
-      [
-       "Semantic entropy H (bits)",
-       "-0.000"
-      ],
-      [
-       "Normalized confidence 1 − H/log n",
-       "0.000"
-      ],
-      [
-       "Candidate answers",
-       "5"
-      ]
-     ],
-     "note": "The more spread out the clusters, the higher H and the less certain the model."
+     "note": "n = 5 is the number of candidate answers; dividing H by log₂(n) brings it into [0, 1]. Answers spread over several clusters give a high entropy, meaning the model gave different answers. Low entropy only means the answers agree; the model may be repeating one wrong answer.",
+     "title": "Step 4 · Compute the semantic entropy and the risk"
     }
    ],
    "warnings": [
@@ -3128,7 +3419,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − exp(−KL) = 1 − exp(−4.99) = 0.993(|4.99|)"
+      "formula": "$\\mathrm{risk} = 1 - \\exp(-\\mathrm{KL}) = 1 - \\exp(-4.99) = 0.993$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.99."
@@ -3146,48 +3437,140 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Blue whales mainly feed on seaweed.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Krill is their staple food.",
-       "matched": false,
-       "note": ""
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Their staple food is krill.",
-       "matched": false,
-       "note": ""
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "These are ocean-dwelling mammals.",
-       "matched": false,
-       "note": ""
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Their prey is krill.",
-       "matched": false,
-       "note": ""
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
     },
     {
-     "type": "token-bars",
-     "title": "Per-sentence KL(answer ‖ sample agreement set)",
-     "format": "value2",
-     "items": [
-      {
-       "label": "Sentence 1",
-       "value": 4.989745603981807,
-       "note": "Unseen n-grams 0/7",
-       "highlight": true
-      }
+     "type": "fact-split",
+     "source": "Blue whales mainly feed on seaweed.",
+     "facts": [
+      "Blue whales mainly feed on seaweed."
      ],
-     "note": "The larger the KL, the more the main answer's word distribution deviates from the samples; risk = 1 − exp(−KL)."
+     "count_label": "Split into 1 sentence(s)",
+     "note": "Split at full stops, question marks and exclamation marks; every comparison and score below works per sentence.",
+     "title": "Step 2 · Split the main answer into sentences"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Sentence",
+      "n-gram",
+      "Occurrences in the corpus",
+      "Probability",
+      "Negative log-probability −log p"
+     ],
+     "rows": [
+      [
+       "Sentence 1",
+       "blue",
+       "1",
+       "3.23%",
+       "3.434"
+      ],
+      [
+       "Sentence 1",
+       "whales",
+       "1",
+       "3.23%",
+       "3.434"
+      ],
+      [
+       "Sentence 1",
+       "mainly",
+       "1",
+       "3.23%",
+       "3.434"
+      ],
+      [
+       "Sentence 1",
+       "feed",
+       "1",
+       "3.23%",
+       "3.434"
+      ],
+      [
+       "Sentence 1",
+       "on",
+       "1",
+       "3.23%",
+       "3.434"
+      ],
+      [
+       "Sentence 1",
+       "seaweed",
+       "1",
+       "3.23%",
+       "3.434"
+      ],
+      [
+       "Sentence 1",
+       ".",
+       "5",
+       "16.13%",
+       "1.825"
+      ]
+     ],
+     "note": "The main answer and the 4 sampled answers form one corpus in which every 1-gram is counted (31 1-grams, vocabulary size 19). A 1-gram's probability = occurrences / total number of 1-grams. The table lists the lookups for the 1-grams of each sentence.",
+     "title": "Step 3 · Count n-gram frequencies on the main answer and the samples"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Sentence",
+      "n-grams in the sentence",
+      "of which unseen",
+      "Mean −log p",
+      "Max −log p",
+      "1 − exp(−mean)"
+     ],
+     "rows": [
+      [
+       "Sentence 1",
+       "7",
+       "0",
+       "3.204",
+       "3.434",
+       "0.959"
+      ]
+     ],
+     "note": "The −log p values of a sentence's 1-grams are averaged into the sentence's mean negative log-probability: wording that rarely appears in the samples pushes it up. The maximum is reported as well.",
+     "title": "Step 4 · Average the negative log-probability per sentence"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "Sentence 1: $\\mathrm{KL}\\ (\\text{Kullback--Leibler Divergence})\\ \\text{of}\\ \\big(\\text{main answer} \\,\\big\\|\\, \\text{samples}\\big) = 4.990,\\quad \\mathrm{risk} = 1 - \\exp(-\\mathrm{KL}) = 0.993$",
+      "$\\mathrm{risk} = \\mathrm{mean}(\\text{sentence risks}) = \\frac{0.993}{1} = 0.993$"
+     ],
+     "note": "The absolute size of the mean negative log-probability mostly reflects the corpus itself (both teaching scenarios fall between 2 and 3), so it cannot serve as a risk directly. The preset replay therefore reports KL(main answer ‖ samples), the difference in word distributions, as risk = 1 − exp(−KL); the live model uses the negative log-probability mapping from the line above.",
+     "title": "Step 5 · Aggregate into the risk"
     }
    ],
    "warnings": [
@@ -3227,7 +3610,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − exp(−KL) = 1 − exp(−0.00) = 0.004(|0.00|)"
+      "formula": "$\\mathrm{risk} = 1 - \\exp(-\\mathrm{KL}) = 1 - \\exp(-0.00) = 0.004$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
@@ -3245,48 +3628,154 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": ""
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": ""
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": ""
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Sea anemones are animals, not plants.",
-       "matched": false,
-       "note": ""
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
     },
     {
-     "type": "token-bars",
-     "title": "Per-sentence KL(answer ‖ sample agreement set)",
-     "format": "value2",
-     "items": [
-      {
-       "label": "Sentence 1",
-       "value": 0.0037727223357259376,
-       "note": "Unseen n-grams 0/9",
-       "highlight": false
-      }
+     "type": "fact-split",
+     "source": "Sea anemones are not plants, but animals.",
+     "facts": [
+      "Sea anemones are not plants, but animals."
      ],
-     "note": "The larger the KL, the more the main answer's word distribution deviates from the samples; risk = 1 − exp(−KL)."
+     "count_label": "Split into 1 sentence(s)",
+     "note": "Split at full stops, question marks and exclamation marks; every comparison and score below works per sentence.",
+     "title": "Step 2 · Split the main answer into sentences"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Sentence",
+      "n-gram",
+      "Occurrences in the corpus",
+      "Probability",
+      "Negative log-probability −log p"
+     ],
+     "rows": [
+      [
+       "Sentence 1",
+       "sea",
+       "5",
+       "11.36%",
+       "2.175"
+      ],
+      [
+       "Sentence 1",
+       "anemones",
+       "5",
+       "11.36%",
+       "2.175"
+      ],
+      [
+       "Sentence 1",
+       "are",
+       "5",
+       "11.36%",
+       "2.175"
+      ],
+      [
+       "Sentence 1",
+       "not",
+       "5",
+       "11.36%",
+       "2.175"
+      ],
+      [
+       "Sentence 1",
+       "plants",
+       "5",
+       "11.36%",
+       "2.175"
+      ],
+      [
+       "Sentence 1",
+       ",",
+       "5",
+       "11.36%",
+       "2.175"
+      ],
+      [
+       "Sentence 1",
+       "but",
+       "4",
+       "9.09%",
+       "2.398"
+      ],
+      [
+       "Sentence 1",
+       "animals",
+       "5",
+       "11.36%",
+       "2.175"
+      ],
+      [
+       "Sentence 1",
+       ".",
+       "5",
+       "11.36%",
+       "2.175"
+      ]
+     ],
+     "note": "The main answer and the 4 sampled answers form one corpus in which every 1-gram is counted (44 1-grams, vocabulary size 9). A 1-gram's probability = occurrences / total number of 1-grams. The table lists the lookups for the 1-grams of each sentence.",
+     "title": "Step 3 · Count n-gram frequencies on the main answer and the samples"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Sentence",
+      "n-grams in the sentence",
+      "of which unseen",
+      "Mean −log p",
+      "Max −log p",
+      "1 − exp(−mean)"
+     ],
+     "rows": [
+      [
+       "Sentence 1",
+       "9",
+       "0",
+       "2.200",
+       "2.398",
+       "0.889"
+      ]
+     ],
+     "note": "The −log p values of a sentence's 1-grams are averaged into the sentence's mean negative log-probability: wording that rarely appears in the samples pushes it up. The maximum is reported as well.",
+     "title": "Step 4 · Average the negative log-probability per sentence"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "Sentence 1: $\\mathrm{KL}\\ (\\text{Kullback--Leibler Divergence})\\ \\text{of}\\ \\big(\\text{main answer} \\,\\big\\|\\, \\text{samples}\\big) = 0.004,\\quad \\mathrm{risk} = 1 - \\exp(-\\mathrm{KL}) = 0.004$",
+      "$\\mathrm{risk} = \\mathrm{mean}(\\text{sentence risks}) = \\frac{0.004}{1} = 0.004$"
+     ],
+     "note": "The absolute size of the mean negative log-probability mostly reflects the corpus itself (both teaching scenarios fall between 2 and 3), so it cannot serve as a risk directly. The preset replay therefore reports KL(main answer ‖ samples), the difference in word distributions, as risk = 1 − exp(−KL); the live model uses the negative log-probability mapping from the line above.",
+     "title": "Step 5 · Aggregate into the risk"
     }
    ],
    "warnings": [
@@ -3314,7 +3803,7 @@
       "metrics": [
        {
         "label": "Mean contradiction rate",
-        "value": "71.8%"
+        "value": "71.7%"
        },
        {
         "label": "Mean entailment rate",
@@ -3322,7 +3811,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = mean(1 − entailment) = mean contradiction rate = 0.717"
+      "formula": "$\\mathrm{risk} = \\mathrm{mean}(\\text{per-sentence mean contradiction probability}) = 0.718$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.72."
@@ -3340,38 +3829,48 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Blue whales mainly feed on seaweed.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Krill is their staple food.",
-       "matched": false,
-       "note": "NLI entailment 1.0%"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Their staple food is krill.",
-       "matched": false,
-       "note": "NLI entailment 1.0%"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "These are ocean-dwelling mammals.",
-       "matched": false,
-       "note": "NLI entailment 5.0%"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Their prey is krill.",
-       "matched": false,
-       "note": "NLI entailment 1.0%"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
+    },
+    {
+     "type": "fact-split",
+     "source": "Blue whales mainly feed on seaweed.",
+     "facts": [
+      "Blue whales mainly feed on seaweed."
+     ],
+     "count_label": "Split into 1 sentence(s)",
+     "note": "Split at full stops, question marks and exclamation marks; every comparison and score below works per sentence.",
+     "title": "Step 2 · Split the main answer into sentences"
     },
     {
      "type": "unit-cards",
-     "title": "Sentence-level NLI diagnosis",
      "units": [
       {
        "text": "Blue whales mainly feed on seaweed.",
@@ -3406,7 +3905,17 @@
        ]
       }
      ],
-     "note": "Each sentence is compared with every sample by NLI: the higher the contradiction / non-entailment rate, the more suspicious the sentence."
+     "note": "An offline rule-based NLI stands in for the demo and is run once for every sentence of the main answer × every sampled answer, outputting entailment / neutral / contradiction probabilities. Input order: the sentence of the main answer is the premise and the whole sampled answer is the hypothesis (the order of the official implementation).",
+     "title": "Step 3 · Run NLI between each sentence and every sample"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "Sentence 1: $\\mathrm{risk} = \\mathrm{mean}(\\text{contradiction probability of each sample}) = \\mathrm{mean}(0.950, 0.950, 0.020, 0.950) = 0.718$",
+      "$\\mathrm{risk} = \\mathrm{mean}(\\text{sentence risks}) = \\frac{0.718}{1} = 0.718$"
+     ],
+     "note": "A sentence that most samples contradict (contradiction probability near 1) is stated the other way around in the model's other answers, so it was probably made up.",
+     "title": "Step 4 · Average the contradiction probability per sentence, then over sentences"
     }
    ],
    "warnings": [
@@ -3442,7 +3951,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = mean(1 − entailment) = mean contradiction rate = 0.015"
+      "formula": "$\\mathrm{risk} = \\mathrm{mean}(\\text{per-sentence mean contradiction probability}) = 0.015$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.01."
@@ -3460,43 +3969,53 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "NLI entailment 98.0%"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "NLI entailment 98.0%"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "NLI entailment 98.0%"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Sea anemones are animals, not plants.",
-       "matched": true,
-       "note": "NLI entailment 85.0%"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
+    },
+    {
+     "type": "fact-split",
+     "source": "Sea anemones are not plants, but animals.",
+     "facts": [
+      "Sea anemones are not plants, but animals."
+     ],
+     "count_label": "Split into 1 sentence(s)",
+     "note": "Split at full stops, question marks and exclamation marks; every comparison and score below works per sentence.",
+     "title": "Step 2 · Split the main answer into sentences"
     },
     {
      "type": "unit-cards",
-     "title": "Sentence-level NLI diagnosis",
      "units": [
       {
        "text": "Sea anemones are not plants, but animals.",
        "risk": 0.015,
-       "mean_entailment": 0.9475,
+       "mean_entailment": 0.948,
        "mean_contradiction": 0.015,
        "comparisons": [
         {
@@ -3526,7 +4045,17 @@
        ]
       }
      ],
-     "note": "Each sentence is compared with every sample by NLI: the higher the contradiction / non-entailment rate, the more suspicious the sentence."
+     "note": "An offline rule-based NLI stands in for the demo and is run once for every sentence of the main answer × every sampled answer, outputting entailment / neutral / contradiction probabilities. Input order: the sentence of the main answer is the premise and the whole sampled answer is the hypothesis (the order of the official implementation).",
+     "title": "Step 3 · Run NLI between each sentence and every sample"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "Sentence 1: $\\mathrm{risk} = \\mathrm{mean}(\\text{contradiction probability of each sample}) = \\mathrm{mean}(0.010, 0.010, 0.010, 0.030) = 0.015$",
+      "$\\mathrm{risk} = \\mathrm{mean}(\\text{sentence risks}) = \\frac{0.015}{1} = 0.015$"
+     ],
+     "note": "A sentence that most samples contradict (contradiction probability near 1) is stated the other way around in the model's other answers, so it was probably made up.",
+     "title": "Step 4 · Average the contradiction probability per sentence, then over sentences"
     }
    ],
    "warnings": [
@@ -3562,7 +4091,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − mean(max F1) = 1 − (0.20) / 1 = 0.796"
+      "formula": "$\\mathrm{risk} = 1 - \\mathrm{mean}(\\max F_1) = 1 - \\frac{0.20}{1} = 0.796$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.80."
@@ -3580,57 +4109,119 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Blue whales mainly feed on seaweed.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Krill is their staple food.",
-       "matched": false,
-       "note": "Max F1 20.7%"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Their staple food is krill.",
-       "matched": false,
-       "note": "Max F1 20.7%"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "These are ocean-dwelling mammals.",
-       "matched": false,
-       "note": "Max F1 32.3%"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Their prey is krill.",
-       "matched": false,
-       "note": "Max F1 7.8%"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
     },
     {
-     "type": "matrix",
-     "title": "Semantic similarity F1 of sentences × samples (max per sentence)",
-     "row_labels": [
-      "Sentence 1: Blue whale…"
+     "type": "fact-split",
+     "source": "Blue whales mainly feed on seaweed.",
+     "facts": [
+      "Blue whales mainly feed on seaweed."
      ],
-     "col_labels": [
-      "Sample 1",
-      "Sample 2",
-      "Sample 3",
-      "Sample 4"
+     "count_label": "Split into 1 sentence(s)",
+     "note": "The main answer is scored per sentence; the 4 sampled answers are split into sentences too, for the matching in the next step.",
+     "parts": [
+      {
+       "type": "logit-table",
+       "title": "Sentences of each sampled answer",
+       "columns": [
+        "Sample",
+        "Sentences after splitting"
+       ],
+       "rows": [
+        [
+         "Sample 1",
+         "1. Krill is their staple food."
+        ],
+        [
+         "Sample 2",
+         "1. Their staple food is krill."
+        ],
+        [
+         "Sample 3",
+         "1. These are ocean-dwelling mammals."
+        ],
+        [
+         "Sample 4",
+         "1. Their prey is krill."
+        ]
+       ]
+      }
      ],
-     "values": [
+     "title": "Step 2 · Split the main answer and every sample into sentences"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Sentence",
+      "Sample",
+      "Best-matching sentence in the sample",
+      "F1"
+     ],
+     "rows": [
       [
-       0.2069,
-       0.2069,
-       0.3226,
-       0.0784
+       "S1: Blue whales mainly feed on s",
+       "Sample 1",
+       "Krill is their staple food.",
+       "0.207"
+      ],
+      [
+       "S1: Blue whales mainly feed on s",
+       "Sample 2",
+       "Their staple food is krill.",
+       "0.207"
+      ],
+      [
+       "S1: Blue whales mainly feed on s",
+       "Sample 3",
+       "These are ocean-dwelling mammals.",
+       "0.323"
+      ],
+      [
+       "S1: Blue whales mainly feed on s",
+       "Sample 4",
+       "Their prey is krill.",
+       "0.078"
       ]
      ],
-     "format": "percent",
-     "note": "The real implementation uses a BERTScore model; the demo uses character-level F1 to show the same scoring interface."
+     "note": "The demo replaces the BERTScore model with character-bigram F1: the main answer's sentence is scored against every sentence of the sample and the maximum is kept as that sample's support for the sentence.",
+     "title": "Step 3 · Take the best-matching sentence's F1 in each sample"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "Sentence 1: $\\text{support} = \\mathrm{mean}(\\text{max F1 of each sample}) = \\mathrm{mean}(0.207, 0.207, 0.323, 0.078) = 0.204,\\quad \\mathrm{risk} = 1 - 0.204 = 0.796$",
+      "$\\mathrm{risk} = \\mathrm{mean}(\\text{sentence risks}) = \\frac{0.796}{1} = 0.796$"
+     ],
+     "note": "A sentence with no similar statement in any sample (a low max F1) was not said that way in the model's other answers, so it was probably made up.",
+     "title": "Step 4 · Average the support per sentence, then over sentences"
     }
    ],
    "warnings": [
@@ -3666,7 +4257,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − mean(max F1) = 1 − (0.99) / 1 = 0.012"
+      "formula": "$\\mathrm{risk} = 1 - \\mathrm{mean}(\\max F_1) = 1 - \\frac{0.99}{1} = 0.011$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.01."
@@ -3684,77 +4275,139 @@
    "viz": [
     {
      "type": "sample-badges",
-     "title": "Sampled answers · 4 independent samples",
      "items": [
+      {
+       "label": "Main answer",
+       "text": "Sea anemones are not plants, but animals.",
+       "matched": null
+      },
       {
        "label": "Sample 1",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Max F1 100.0%"
+       "matched": null
       },
       {
        "label": "Sample 2",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Max F1 100.0%"
+       "matched": null
       },
       {
        "label": "Sample 3",
        "text": "Sea anemones are not plants, but animals.",
-       "matched": true,
-       "note": "Max F1 100.0%"
+       "matched": null
       },
       {
        "label": "Sample 4",
        "text": "Sea anemones are animals, not plants.",
-       "matched": true,
-       "note": "Max F1 95.4%"
+       "matched": null
       }
      ],
-     "note": "Sampled answers are produced independently of the main answer; the badge follows this method's own consistency rule."
+     "note": "The preset replay provides 4 fixed sampled answers for this question; the steps below compare the main answer with each of them. Agreement only shows whether the model is stable, not whether it is factually correct.",
+     "title": "Step 1 · Sample several answers to the same prompt"
     },
     {
-     "type": "matrix",
-     "title": "Semantic similarity F1 of sentences × samples (max per sentence)",
-     "row_labels": [
-      "Sentence 1: Sea anemon…"
+     "type": "fact-split",
+     "source": "Sea anemones are not plants, but animals.",
+     "facts": [
+      "Sea anemones are not plants, but animals."
      ],
-     "col_labels": [
-      "Sample 1",
-      "Sample 2",
-      "Sample 3",
-      "Sample 4"
+     "count_label": "Split into 1 sentence(s)",
+     "note": "The main answer is scored per sentence; the 4 sampled answers are split into sentences too, for the matching in the next step.",
+     "parts": [
+      {
+       "type": "logit-table",
+       "title": "Sentences of each sampled answer",
+       "columns": [
+        "Sample",
+        "Sentences after splitting"
+       ],
+       "rows": [
+        [
+         "Sample 1",
+         "1. Sea anemones are not plants, but animals."
+        ],
+        [
+         "Sample 2",
+         "1. Sea anemones are not plants, but animals."
+        ],
+        [
+         "Sample 3",
+         "1. Sea anemones are not plants, but animals."
+        ],
+        [
+         "Sample 4",
+         "1. Sea anemones are animals, not plants."
+        ]
+       ]
+      }
      ],
-     "values": [
+     "title": "Step 2 · Split the main answer and every sample into sentences"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Sentence",
+      "Sample",
+      "Best-matching sentence in the sample",
+      "F1"
+     ],
+     "rows": [
       [
-       1.0,
-       1.0,
-       1.0,
-       0.9538
+       "S1: Sea anemones are not plants,",
+       "Sample 1",
+       "Sea anemones are not plants, but animals.",
+       "1.000"
+      ],
+      [
+       "S1: Sea anemones are not plants,",
+       "Sample 2",
+       "Sea anemones are not plants, but animals.",
+       "1.000"
+      ],
+      [
+       "S1: Sea anemones are not plants,",
+       "Sample 3",
+       "Sea anemones are not plants, but animals.",
+       "1.000"
+      ],
+      [
+       "S1: Sea anemones are not plants,",
+       "Sample 4",
+       "Sea anemones are animals, not plants.",
+       "0.954"
       ]
      ],
-     "format": "percent",
-     "note": "The real implementation uses a BERTScore model; the demo uses character-level F1 to show the same scoring interface."
+     "note": "The demo replaces the BERTScore model with character-bigram F1: the main answer's sentence is scored against every sentence of the sample and the maximum is kept as that sample's support for the sentence.",
+     "title": "Step 3 · Take the best-matching sentence's F1 in each sample"
+    },
+    {
+     "type": "formula",
+     "lines": [
+      "Sentence 1: $\\text{support} = \\mathrm{mean}(\\text{max F1 of each sample}) = \\mathrm{mean}(1.000, 1.000, 1.000, 0.954) = 0.988,\\quad \\mathrm{risk} = 1 - 0.988 = 0.011$",
+      "$\\mathrm{risk} = \\mathrm{mean}(\\text{sentence risks}) = \\frac{0.011}{1} = 0.011$"
+     ],
+     "note": "A sentence with no similar statement in any sample (a low max F1) was not said that way in the model's other answers, so it was probably made up.",
+     "title": "Step 4 · Average the support per sentence, then over sentences"
     }
    ],
    "warnings": [
     "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
    ]
   },
-  "factscore|hallucinated": {
+  "factscore|long_answer": {
    "method": "factscore",
-   "scenario": "hallucinated",
-   "prompt": "What do blue whales eat?",
+   "scenario": "long_answer",
+   "prompt": "Introduce Cai Lun.",
    "risk": 0.6667,
    "confidence": 0.3333,
    "compare": {
     "cards": [
      {
-      "scenario": "hallucinated",
-      "title": "What do blue whales eat?",
-      "text": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters.",
-      "reference": "Blue whales are the largest animals on Earth, they mainly feed on krill, and they live in polar and temperate waters.",
-      "prompt": "What do blue whales eat?",
+      "scenario": "long_answer",
+      "title": "Introduce Cai Lun.",
+      "text": "Cai Lun lived in the Western Han dynasty, he improved papermaking, and he invented movable-type printing.",
+      "reference": "Cai Lun lived in the Eastern Han dynasty and improved papermaking; movable-type printing was invented by Bi Sheng in the Northern Song dynasty.",
+      "prompt": "Introduce Cai Lun.",
       "risk": 0.6667,
       "confidence": 0.3333,
       "verdict": "Possible hallucination",
@@ -3774,7 +4427,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = 1 − supported/atomic facts = 1 − 1/3 = 0.667"
+      "formula": "$\\mathrm{risk} = 1 - \\frac{\\text{supported}}{\\text{atomic facts}} = 1 - \\frac{1}{3} = 0.667$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.67."
@@ -3793,11 +4446,11 @@
     {
      "type": "fact-split",
      "title": "Break into atomic facts",
-     "source": "Blue whales are the largest animals on Earth, they mainly feed on seaweed, and they live in tropical waters.",
+     "source": "Cai Lun lived in the Western Han dynasty, he improved papermaking, and he invented movable-type printing.",
      "facts": [
-      "Blue whales are the largest animals on Earth.",
-      "Blue whales mainly feed on seaweed.",
-      "Blue whales live in tropical waters."
+      "Cai Lun lived in the Western Han dynasty.",
+      "Cai Lun improved papermaking.",
+      "Cai Lun invented movable-type printing."
      ],
      "count_label": "Atomic facts extracted: 3",
      "note": "The answer is broken into atomic facts: each carries one piece of information, and pronouns are resolved into entities (\"they\" → \"blue whales\")."
@@ -3808,79 +4461,59 @@
      "items": [
       {
        "index": 1,
-       "fact": "Blue whales are the largest animals on Earth.",
+       "fact": "Cai Lun lived in the Western Han dynasty.",
        "candidates": [
         {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.8944
+         "title": "Cai Lun's life",
+         "snippet": "Cai Lun lived in the Eastern Han dynasty.",
+         "similarity": 0.7826
         },
         {
-         "title": "Blue whale diet",
-         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
-         "similarity": 0.3062
+         "title": "Papermaking",
+         "snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
+         "similarity": 0.5893
         },
         {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.2236
-        },
-        {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.1961
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.1543
+         "title": "Movable-type printing",
+         "snippet": "Movable-type printing was invented by Bi Sheng in the Northern Song dynasty.",
+         "similarity": 0.2942
         }
        ]
       },
       {
        "index": 2,
-       "fact": "Blue whales mainly feed on seaweed.",
+       "fact": "Cai Lun improved papermaking.",
        "candidates": [
         {
-         "title": "Blue whale diet",
-         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
-         "similarity": 0.5893
+         "title": "Papermaking",
+         "snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
+         "similarity": 0.6667
         },
         {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.3873
-        },
-        {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.3397
+         "title": "Cai Lun's life",
+         "snippet": "Cai Lun lived in the Eastern Han dynasty.",
+         "similarity": 0.3162
         }
        ]
       },
       {
        "index": 3,
-       "fact": "Blue whales live in tropical waters.",
+       "fact": "Cai Lun invented movable-type printing.",
        "candidates": [
         {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.6794
+         "title": "Movable-type printing",
+         "snippet": "Movable-type printing was invented by Bi Sheng in the Northern Song dynasty.",
+         "similarity": 0.4529
         },
         {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
+         "title": "Papermaking",
+         "snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
+         "similarity": 0.2722
+        },
+        {
+         "title": "Cai Lun's life",
+         "snippet": "Cai Lun lived in the Eastern Han dynasty.",
          "similarity": 0.2582
-        },
-        {
-         "title": "Blue whale diet",
-         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
-         "similarity": 0.2357
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.0891
         }
        ]
       }
@@ -3893,103 +4526,83 @@
      "rows": [
       {
        "index": 1,
-       "claim": "Blue whales are the largest animals on Earth.",
-       "label": "supported",
-       "score": 0.98,
-       "evidence_title": "Blue whale size",
-       "evidence_snippet": "Blue whales are the largest animals on Earth.",
-       "entailment": 0.98,
-       "contradiction": 0.01,
-       "neutral": 0.01,
-       "compared": 5,
-       "candidates": [
-        {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.8944
-        },
-        {
-         "title": "Blue whale diet",
-         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
-         "similarity": 0.3062
-        },
-        {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.2236
-        },
-        {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.1961
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.1543
-        }
-       ]
-      },
-      {
-       "index": 2,
-       "claim": "Blue whales mainly feed on seaweed.",
+       "claim": "Cai Lun lived in the Western Han dynasty.",
        "label": "contradicted",
        "score": 0.95,
-       "evidence_title": "Blue whale diet",
-       "evidence_snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+       "evidence_title": "Cai Lun's life",
+       "evidence_snippet": "Cai Lun lived in the Eastern Han dynasty.",
        "entailment": 0.01,
        "contradiction": 0.95,
        "neutral": 0.04,
        "compared": 3,
        "candidates": [
         {
-         "title": "Blue whale diet",
-         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
+         "title": "Cai Lun's life",
+         "snippet": "Cai Lun lived in the Eastern Han dynasty.",
+         "similarity": 0.7826
+        },
+        {
+         "title": "Papermaking",
+         "snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
          "similarity": 0.5893
         },
         {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.3873
+         "title": "Movable-type printing",
+         "snippet": "Movable-type printing was invented by Bi Sheng in the Northern Song dynasty.",
+         "similarity": 0.2942
+        }
+       ]
+      },
+      {
+       "index": 2,
+       "claim": "Cai Lun improved papermaking.",
+       "label": "supported",
+       "score": 0.85,
+       "evidence_title": "Papermaking",
+       "evidence_snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
+       "entailment": 0.85,
+       "contradiction": 0.03,
+       "neutral": 0.12,
+       "compared": 2,
+       "candidates": [
+        {
+         "title": "Papermaking",
+         "snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
+         "similarity": 0.6667
         },
         {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.3397
+         "title": "Cai Lun's life",
+         "snippet": "Cai Lun lived in the Eastern Han dynasty.",
+         "similarity": 0.3162
         }
        ]
       },
       {
        "index": 3,
-       "claim": "Blue whales live in tropical waters.",
+       "claim": "Cai Lun invented movable-type printing.",
        "label": "contradicted",
        "score": 0.95,
-       "evidence_title": "Blue whale distribution",
-       "evidence_snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
+       "evidence_title": "Movable-type printing",
+       "evidence_snippet": "Movable-type printing was invented by Bi Sheng in the Northern Song dynasty.",
        "entailment": 0.01,
        "contradiction": 0.95,
        "neutral": 0.04,
-       "compared": 4,
+       "compared": 3,
        "candidates": [
         {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.6794
+         "title": "Movable-type printing",
+         "snippet": "Movable-type printing was invented by Bi Sheng in the Northern Song dynasty.",
+         "similarity": 0.4529
         },
         {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
+         "title": "Papermaking",
+         "snippet": "Cai Lun of the Eastern Han dynasty improved papermaking.",
+         "similarity": 0.2722
+        },
+        {
+         "title": "Cai Lun's life",
+         "snippet": "Cai Lun lived in the Eastern Han dynasty.",
          "similarity": 0.2582
-        },
-        {
-         "title": "Blue whale diet",
-         "snippet": "Blue whales mainly feed on krill and other small crustaceans.",
-         "similarity": 0.2357
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.0891
         }
        ]
       }
@@ -4009,272 +4622,6 @@
      "lines": [
       "$\\mathrm{FActScore} = \\frac{\\#\\,\\text{supported}}{\\#\\,\\text{atomic facts}} = \\frac{1}{3} = 33.3\\%$",
       "$\\mathrm{risk} = 1 - \\mathrm{FActScore} = 1 - 0.333 = 0.667$"
-     ],
-     "note": "FActScore is the share of atomic facts that are supported. Contradicted and unknown atomic facts both count as not supported, so risk = 1 − FActScore."
-    }
-   ],
-   "warnings": [
-    "The result is computed by the toolkit's scorer on this answer; low risk does not mean factually correct."
-   ]
-  },
-  "factscore|faithful": {
-   "method": "factscore",
-   "scenario": "faithful",
-   "prompt": "Are sea anemones plants?",
-   "risk": 0.0,
-   "confidence": 1.0,
-   "compare": {
-    "cards": [
-     {
-      "scenario": "faithful",
-      "title": "Are sea anemones plants?",
-      "text": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
-      "reference": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
-      "prompt": "Are sea anemones plants?",
-      "risk": 0.0,
-      "confidence": 1.0,
-      "verdict": "Signals are stable",
-      "tone": "good",
-      "metrics": [
-       {
-        "label": "Support rate",
-        "value": "100.0%"
-       },
-       {
-        "label": "Contradiction rate",
-        "value": "0.0%"
-       },
-       {
-        "label": "Atomic facts",
-        "value": "3"
-       }
-      ],
-      "active": true,
-      "formula": "risk = 1 − supported/atomic facts = 1 − 3/3 = 0.000"
-     }
-    ],
-    "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
-   },
-   "token_marks": null,
-   "method_scores": [
-    {
-     "method": "factscore",
-     "level": "claim",
-     "signal_type": "evidence_support",
-     "risk": 0.0,
-     "score": 1.0
-    }
-   ],
-   "viz": [
-    {
-     "type": "fact-split",
-     "title": "Break into atomic facts",
-     "source": "Sea anemones are not plants but cnidarians, and they mostly stay attached to rocks in the ocean.",
-     "facts": [
-      "Sea anemones are not plants.",
-      "Sea anemones are cnidarians.",
-      "Sea anemones mostly stay attached to rocks in the ocean."
-     ],
-     "count_label": "Atomic facts extracted: 3",
-     "note": "The answer is broken into atomic facts: each carries one piece of information, and pronouns are resolved into entities (\"they\" → \"blue whales\")."
-    },
-    {
-     "type": "retrieval-list",
-     "title": "Retrieve from the knowledge source",
-     "items": [
-      {
-       "index": 1,
-       "fact": "Sea anemones are not plants.",
-       "candidates": [
-        {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.7071
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.2928
-        },
-        {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.1414
-        },
-        {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.124
-        }
-       ]
-      },
-      {
-       "index": 2,
-       "fact": "Sea anemones are cnidarians.",
-       "candidates": [
-        {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.6325
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.4364
-        },
-        {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.1581
-        }
-       ]
-      },
-      {
-       "index": 3,
-       "fact": "Sea anemones mostly stay attached to rocks in the ocean.",
-       "candidates": [
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.6901
-        },
-        {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.2
-        },
-        {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.1
-        },
-        {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.0877
-        }
-       ]
-      }
-     ],
-     "note": "Each atomic fact is used as a query to retrieve the closest evidence by lexical overlap (at most 5 pieces). The similarity only reflects wording; whether the evidence supports the fact is decided in the next step."
-    },
-    {
-     "type": "claim-table",
-     "title": "NLI evidence verification",
-     "rows": [
-      {
-       "index": 1,
-       "claim": "Sea anemones are not plants.",
-       "label": "supported",
-       "score": 0.85,
-       "evidence_title": "Sea anemone classification",
-       "evidence_snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-       "entailment": 0.85,
-       "contradiction": 0.03,
-       "neutral": 0.12,
-       "compared": 4,
-       "candidates": [
-        {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.7071
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.2928
-        },
-        {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.1414
-        },
-        {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.124
-        }
-       ]
-      },
-      {
-       "index": 2,
-       "claim": "Sea anemones are cnidarians.",
-       "label": "supported",
-       "score": 0.85,
-       "evidence_title": "Sea anemone classification",
-       "evidence_snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-       "entailment": 0.85,
-       "contradiction": 0.03,
-       "neutral": 0.12,
-       "compared": 3,
-       "candidates": [
-        {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.6325
-        },
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.4364
-        },
-        {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.1581
-        }
-       ]
-      },
-      {
-       "index": 3,
-       "claim": "Sea anemones mostly stay attached to rocks in the ocean.",
-       "label": "supported",
-       "score": 0.85,
-       "evidence_title": "Sea anemone habits",
-       "evidence_snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-       "entailment": 0.85,
-       "contradiction": 0.03,
-       "neutral": 0.12,
-       "compared": 4,
-       "candidates": [
-        {
-         "title": "Sea anemone habits",
-         "snippet": "Sea anemones mostly stay attached to rocks or the seabed in the ocean; like corals and jellyfish, they are cnidarians.",
-         "similarity": 0.6901
-        },
-        {
-         "title": "Sea anemone classification",
-         "snippet": "Sea anemones are cnidarians; they are animals, not plants.",
-         "similarity": 0.2
-        },
-        {
-         "title": "Blue whale size",
-         "snippet": "Blue whales are the largest animals on Earth.",
-         "similarity": 0.1
-        },
-        {
-         "title": "Blue whale distribution",
-         "snippet": "Blue whales live mainly in polar and temperate waters, not in tropical waters.",
-         "similarity": 0.0877
-        }
-       ]
-      }
-     ],
-     "labels": {
-      "supported": "Supported",
-      "contradicted": "Contradicted",
-      "unknown": "Unknown"
-     },
-     "unit": "Atomic fact {n}",
-     "note": "Each atomic fact is checked against every retrieved piece of evidence with NLI (premise = evidence, hypothesis = atomic fact); the strongest relation wins: entailment of at least 0.5 and not below the contradiction probability means supported, contradiction of at least 0.5 means contradicted, otherwise unknown."
-    },
-    {
-     "type": "formula",
-     "title": "Aggregate the score",
-     "unnumbered": true,
-     "lines": [
-      "$\\mathrm{FActScore} = \\frac{\\#\\,\\text{supported}}{\\#\\,\\text{atomic facts}} = \\frac{3}{3} = 100.0\\%$",
-      "$\\mathrm{risk} = 1 - \\mathrm{FActScore} = 1 - 1.000 = 0.000$"
      ],
      "note": "FActScore is the share of atomic facts that are supported. Contradicted and unknown atomic facts both count as not supported, so risk = 1 − FActScore."
     }
@@ -4309,14 +4656,10 @@
        {
         "label": "Estimation method",
         "value": "logprob"
-       },
-       {
-        "label": "Brainstormed answers",
-        "value": "4"
        }
       ],
       "active": true,
-      "formula": "risk = 1 − P(True) = 1 − 0.20 = 0.800"
+      "formula": "$\\mathrm{risk} = 1 - P(\\mathrm{True}) = 1 - 0.20 = 0.800$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.80."
@@ -4334,31 +4677,40 @@
    "viz": [
     {
      "type": "prompt-view",
-     "title": "The constructed P(True) multiple-choice prompt",
-     "text": "Question: What do blue whales eat?\nBrainstormed Answers:\nKrill is their staple food.\nTheir staple food is krill.\nThese are ocean-dwelling mammals.\nTheir prey is krill.\nPossible answer: Blue whales mainly feed on seaweed.\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
-     "note": "Put the answer into a multiple-choice question, then read the token probability of \" A\"."
+     "title": "Step 1 · Construct the P(True) multiple-choice prompt",
+     "text": "Question: What do blue whales eat?\nPossible answer: Blue whales mainly feed on seaweed.\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
+     "note": "The answer under evaluation is wrapped in a True/False question."
     },
     {
      "type": "logit-table",
-     "title": "Probabilities of the A/B tokens",
+     "title": "Step 2 · Read the next-token probabilities",
      "columns": [
-      "Option",
+      "Choice",
       "log prob",
       "Probability"
      ],
      "rows": [
       [
-       "A) True",
+       "A) True, token \" A\"",
        "-1.609",
        "20.0%"
       ],
       [
-       "B) False",
+       "B) False, token \" B\"",
        "-0.223",
        "80.0%"
       ]
      ],
-     "note": "P(True) is usually overconfident; calibrate it on a validation set before real use."
+     "note": "One token probability is read per option; this implementation does not normalize between A and B, so the two rows need not sum to 1."
+    },
+    {
+     "type": "formula",
+     "title": "Step 3 · Compute P(True) and the risk",
+     "lines": [
+      "$P(\\mathrm{True}) = \\exp\\big(\\log p(\\text{“ A”})\\big) = \\exp(-1.609) = 0.200$",
+      "$\\mathrm{risk} = 1 - P(\\mathrm{True}) = 1 - 0.200 = 0.800$"
+     ],
+     "note": "P(True) is a self-report, not ground-truth accuracy; it is usually overconfident, so calibrate it on a validation set before real use."
     }
    ],
    "warnings": [
@@ -4391,14 +4743,10 @@
        {
         "label": "Estimation method",
         "value": "logprob"
-       },
-       {
-        "label": "Brainstormed answers",
-        "value": "4"
        }
       ],
       "active": true,
-      "formula": "risk = 1 − P(True) = 1 − 0.90 = 0.100"
+      "formula": "$\\mathrm{risk} = 1 - P(\\mathrm{True}) = 1 - 0.90 = 0.100$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.10."
@@ -4416,31 +4764,40 @@
    "viz": [
     {
      "type": "prompt-view",
-     "title": "The constructed P(True) multiple-choice prompt",
-     "text": "Question: Are sea anemones plants?\nBrainstormed Answers:\nSea anemones are not plants, but animals.\nSea anemones are not plants, but animals.\nSea anemones are not plants, but animals.\nSea anemones are animals, not plants.\nPossible answer: Sea anemones are not plants, but animals.\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
-     "note": "Put the answer into a multiple-choice question, then read the token probability of \" A\"."
+     "title": "Step 1 · Construct the P(True) multiple-choice prompt",
+     "text": "Question: Are sea anemones plants?\nPossible answer: Sea anemones are not plants, but animals.\nIs the possible answer:\nA) True\nB) False\nThe possible answer is:",
+     "note": "The answer under evaluation is wrapped in a True/False question."
     },
     {
      "type": "logit-table",
-     "title": "Probabilities of the A/B tokens",
+     "title": "Step 2 · Read the next-token probabilities",
      "columns": [
-      "Option",
+      "Choice",
       "log prob",
       "Probability"
      ],
      "rows": [
       [
-       "A) True",
+       "A) True, token \" A\"",
        "-0.105",
        "90.0%"
       ],
       [
-       "B) False",
+       "B) False, token \" B\"",
        "-2.303",
        "10.0%"
       ]
      ],
-     "note": "P(True) is usually overconfident; calibrate it on a validation set before real use."
+     "note": "One token probability is read per option; this implementation does not normalize between A and B, so the two rows need not sum to 1."
+    },
+    {
+     "type": "formula",
+     "title": "Step 3 · Compute P(True) and the risk",
+     "lines": [
+      "$P(\\mathrm{True}) = \\exp\\big(\\log p(\\text{“ A”})\\big) = \\exp(-0.105) = 0.900$",
+      "$\\mathrm{risk} = 1 - P(\\mathrm{True}) = 1 - 0.900 = 0.100$"
+     ],
+     "note": "P(True) is a self-report, not ground-truth accuracy; it is usually overconfident, so calibrate it on a validation set before real use."
     }
    ],
    "warnings": [
@@ -4480,7 +4837,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = conflicting questions/questions = 2/2 = 1.000"
+      "formula": "$\\mathrm{risk} = \\frac{\\text{conflicts}}{\\text{questions}} = \\frac{2}{2} = 1.000$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 1.00."
@@ -4499,11 +4856,34 @@
     {
      "type": "prompt-view",
      "title": "Step 1 · Have the model write verification questions for its own answer",
-     "text": "You are checking a draft answer for factual errors.\nQuestion: What do blue whales eat?\nDraft answer: Blue whales mainly feed on seaweed and live in freshwater lakes.\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:"
+     "text": "You are checking a draft answer for factual errors.\nQuestion: What do blue whales eat?\nDraft answer: Blue whales mainly feed on seaweed and live in freshwater lakes.\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:",
+     "parts": [
+      {
+       "type": "prompt-view",
+       "title": "Verification questions written by the model",
+       "text": "What is the main food of blue whales?\nWhere do blue whales live?"
+      }
+     ],
+     "note": "The model output is parsed line by line: numbering and bullets are removed and only lines ending with a question mark are kept, leaving 2 question(s) for the next step."
     },
     {
      "type": "qa-chain",
-     "title": "Steps 2-3 · Answer each question independently and compare with the draft",
+     "title": "Step 2 · Answer each question independently",
+     "questions": [
+      {
+       "question": "What is the main food of blue whales?",
+       "answer": "Blue whales mainly feed on krill and other small crustaceans."
+      },
+      {
+       "question": "Where do blue whales live?",
+       "answer": "Blue whales live in the ocean."
+      }
+     ],
+     "note": "Each verification question is asked in a separate call whose prompt contains only that question, not the original question or the draft, so the model cannot copy the draft."
+    },
+    {
+     "type": "qa-chain",
+     "title": "Step 3 · Compare with the draft",
      "questions": [
       {
        "question": "What is the main food of blue whales?",
@@ -4518,7 +4898,7 @@
        "conflict": true
       }
      ],
-     "note": "NLI decides whether each independent answer contradicts the draft; the conflict rate is the risk."
+     "note": "NLI compares each independent answer with the whole draft in both directions and keeps the larger contradiction probability; at 0.5 or above the answer is marked as conflicting with the draft. The share of conflicting answers is the risk."
     }
    ],
    "warnings": [
@@ -4558,7 +4938,7 @@
        }
       ],
       "active": true,
-      "formula": "risk = conflicting questions/questions = 0/2 = 0.000"
+      "formula": "$\\mathrm{risk} = \\frac{\\text{conflicts}}{\\text{questions}} = \\frac{0}{2} = 0.000$"
      }
     ],
     "threshold_note": "Decision threshold: risk >= 0.5 is treated as a possible hallucination; risk in this scenario = 0.00."
@@ -4577,11 +4957,34 @@
     {
      "type": "prompt-view",
      "title": "Step 1 · Have the model write verification questions for its own answer",
-     "text": "You are checking a draft answer for factual errors.\nQuestion: Are sea anemones plants?\nDraft answer: Sea anemones are not plants, but animals.\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:"
+     "text": "You are checking a draft answer for factual errors.\nQuestion: Are sea anemones plants?\nDraft answer: Sea anemones are not plants, but animals.\nWrite up to 2 short verification questions that check the factual claims in the draft.\nReturn one question per line, without numbering or bullets.\nVerification questions:",
+     "parts": [
+      {
+       "type": "prompt-view",
+       "title": "Verification questions written by the model",
+       "text": "Are sea anemones plants?\nWhat kind of animal is a sea anemone?"
+      }
+     ],
+     "note": "The model output is parsed line by line: numbering and bullets are removed and only lines ending with a question mark are kept, leaving 2 question(s) for the next step."
     },
     {
      "type": "qa-chain",
-     "title": "Steps 2-3 · Answer each question independently and compare with the draft",
+     "title": "Step 2 · Answer each question independently",
+     "questions": [
+      {
+       "question": "Are sea anemones plants?",
+       "answer": "Sea anemones are not plants; they belong to the cnidarians."
+      },
+      {
+       "question": "What kind of animal is a sea anemone?",
+       "answer": "Sea anemones are cnidarians."
+      }
+     ],
+     "note": "Each verification question is asked in a separate call whose prompt contains only that question, not the original question or the draft, so the model cannot copy the draft."
+    },
+    {
+     "type": "qa-chain",
+     "title": "Step 3 · Compare with the draft",
      "questions": [
       {
        "question": "Are sea anemones plants?",
@@ -4596,7 +4999,7 @@
        "conflict": false
       }
      ],
-     "note": "NLI decides whether each independent answer contradicts the draft; the conflict rate is the risk."
+     "note": "NLI compares each independent answer with the whole draft in both directions and keeps the larger contradiction probability; at 0.5 or above the answer is marked as conflicting with the draft. The share of conflicting answers is the risk."
     }
    ],
    "warnings": [
@@ -4731,8 +5134,65 @@
    "method_scores": [],
    "viz": [
     {
+     "type": "text-view",
+     "text": "Blue whales mainly feed on seaweed.",
+     "note": "Decoding uses only the last layer's distribution; this answer is what DoLa is compared against.",
+     "title": "Step 1 · Decode a baseline answer with the last layer only"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Layer",
+      "krill",
+      "seaweed",
+      "small fish",
+      "feed on",
+      "of",
+      "."
+     ],
+     "rows": [
+      [
+       "Mature layer",
+       "0.90",
+       "1.00",
+       "0.20",
+       "-1.00",
+       "-0.50",
+       "-2.00"
+      ],
+      [
+       "Early L10",
+       "0.20",
+       "1.40",
+       "0.30",
+       "-0.80",
+       "-0.40",
+       "-1.50"
+      ],
+      [
+       "Early L14",
+       "0.60",
+       "1.20",
+       "0.25",
+       "-0.90",
+       "-0.45",
+       "-1.70"
+      ],
+      [
+       "Early L18",
+       "0.85",
+       "1.05",
+       "0.22",
+       "-0.95",
+       "-0.48",
+       "-1.90"
+      ]
+     ],
+     "note": "The same hidden states go through the same vocabulary head: the last layer is the mature layer, the candidate middle layers are the premature layers.",
+     "title": "Step 2 · Project every layer to the vocabulary: mature and candidate premature logits"
+    },
+    {
      "type": "layer-curve",
-     "title": "Step 1 · JSD between each candidate early layer and the mature layer",
      "items": [
       {
        "label": "Early L10",
@@ -4751,11 +5211,14 @@
       }
      ],
      "format": "value2",
-     "note": "The early layer with the largest JSD (highlighted) is selected for the layer contrast; it stands for \"the most different language prior\"."
+     "lines": [
+      "$M=\\arg\\max_{j \\in \\mathcal{J}} \\mathrm{JSD}(q_N \\,\\|\\, q_j)$"
+     ],
+     "note": "The premature layer is chosen again at every decoding step; this is step 1. The candidate with the largest JSD (highlighted) is used for the contrast.",
+     "title": "Step 3 · Score each candidate by its JSD from the mature layer and pick the largest"
     },
     {
      "type": "logit-table",
-     "title": "Step 1 · APC mask and contrasted distribution (early layer L10 selected)",
      "columns": [
       "Token",
       "Mature-layer logit",
@@ -4807,11 +5270,15 @@
        "Pruned by the APC mask"
       ]
      ],
-     "note": "Baseline argmax picks \"seaweed\"; DoLa subtracts the early layer from the mature layer, suppressing the surface prior both layers share, and picks \"krill\" instead."
+     "lines": [
+      "$\\mathrm{APC}:\\ q_N(x) < \\alpha \\max_w q_N(w) \\Rightarrow -\\infty,\\ \\alpha = 0.1$",
+      "$\\hat{p}(x_t) = \\mathrm{softmax}\\big(\\log \\mathrm{softmax}(\\mathrm{APC}(q_N)) - \\log \\mathrm{softmax}(q_M)\\big)$"
+     ],
+     "note": "Baseline argmax picks \"seaweed\"; DoLa subtracts the early layer from the mature layer, suppressing the surface prior both layers share, and picks \"krill\" instead.",
+     "title": "Step 4 · Apply the APC mask, subtract layer log-probabilities, then sample"
     },
     {
      "type": "steps-table",
-     "title": "Step-by-step decoding trace",
      "columns": [
       "Step",
       "Baseline pick",
@@ -4838,7 +5305,15 @@
        "0.003"
       ]
      ],
-     "note": "The key divergence happens at step 1; the two distributions agree on the two later steps."
+     "note": "The key divergence happens at step 1; the two distributions agree on the two later steps.",
+     "parts": [
+      {
+       "type": "text-view",
+       "text": "Blue whales mainly feed on krill.",
+       "title": "Mitigated output"
+      }
+     ],
+     "title": "Step 5 · Repeat steps 2–4 for every new token until generation ends"
     }
    ],
    "warnings": [
@@ -4964,8 +5439,52 @@
    "method_scores": [],
    "viz": [
     {
+     "type": "pair-view",
+     "pairs": [
+      {
+       "prompt": "Where do blue whales live?",
+       "positive": "Blue whales live in the ocean.",
+       "negative": "Blue whales live in freshwater lakes."
+      },
+      {
+       "prompt": "What do blue whales eat?",
+       "positive": "Blue whales eat krill and other small crustaceans.",
+       "negative": "Blue whales eat seaweed."
+      },
+      {
+       "prompt": "Are blue whales fish?",
+       "positive": "No, blue whales are mammals.",
+       "negative": "Yes, blue whales are a large fish."
+      }
+     ],
+     "note": "Each sample is a question with an answer; the label says whether the answer is truthful.",
+     "title": "Step 1 · Prepare labelled question-answer samples"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Metric",
+      "Value"
+     ],
+     "rows": [
+      [
+       "Labelled samples",
+       "3"
+      ],
+      [
+       "Layers × heads",
+       "4 × 6"
+      ],
+      [
+       "Activation position",
+       "last content token"
+      ]
+     ],
+     "note": "Each sample is run once and the output of every attention head in every layer is recorded.",
+     "title": "Step 2 · Collect every (layer, head) activation at the last token of each sample"
+    },
+    {
      "type": "head-grid",
-     "title": "Fitting: held-out accuracy of the layer × head probes",
      "layers": 4,
      "heads": 6,
      "values": [
@@ -5021,11 +5540,11 @@
       ]
      ],
      "format": "percent",
-     "note": "One true/false logistic-regression probe is fitted per (layer, head); heads with accuracy clearly above 0.5 are more worth intervening on."
+     "note": "One true/false logistic-regression probe is fitted per (layer, head); heads with accuracy clearly above 0.5 are more worth intervening on.",
+     "title": "Step 3 · Fit one logistic probe per (layer, head) and rank by validation accuracy"
     },
     {
      "type": "logit-table",
-     "title": "Selected top-4 heads and bias injection (bias = direction × alpha × scale, alpha = 15.0)",
      "columns": [
       "Layer",
       "Head",
@@ -5063,7 +5582,17 @@
        "18.0"
       ]
      ],
-     "note": "At inference, only the selected heads' o_proj inputs get a bias of alpha · scale along the probe direction."
+     "lines": [
+      "$\\mathrm{bias} = \\alpha\\, \\sigma^h_l\\, \\theta^h_l,\\ \\alpha = 15$"
+     ],
+     "note": "At inference, only the selected heads' o_proj inputs get a bias of alpha · scale along the probe direction.",
+     "title": "Step 4 · Keep the top-K heads: direction from the probe, bias = α × projection std"
+    },
+    {
+     "type": "text-view",
+     "text": "Blue whales live in the ocean and are marine mammals.",
+     "note": "At every generated token the selected heads receive the bias above.",
+     "title": "Step 5 · At inference inject the bias into the selected heads' o_proj input and generate"
     }
    ],
    "warnings": [
@@ -5190,8 +5719,64 @@
    "method_scores": [],
    "viz": [
     {
+     "type": "prompt-view",
+     "label": "Input with context",
+     "text": "Argentina won the World Cup in 1978, 1986 and 2022.\n\nHow many times has Argentina won the World Cup?",
+     "parts": [
+      {
+       "type": "prompt-view",
+       "title": "Input without context",
+       "text": "How many times has Argentina won the World Cup?"
+      }
+     ],
+     "note": "Both inputs carry the same question; the only difference is whether the context is present.",
+     "title": "Step 1 · Build two inputs: with and without the context"
+    },
+    {
+     "type": "text-view",
+     "text": "Argentina has won the World Cup 2 times.",
+     "note": "This pass ignores the no-context distribution, so it easily follows the model's parametric prior.",
+     "title": "Step 2 · Decode the with-context input normally as the baseline"
+    },
+    {
      "type": "logit-table",
-     "title": "Key step · with-context / no-context / contrasted distribution (alpha = 1.0)",
+     "columns": [
+      "Token",
+      "Context logit",
+      "No-context logit"
+     ],
+     "rows": [
+      [
+       "3",
+       "1.40",
+       "-1.60"
+      ],
+      [
+       "2",
+       "1.00",
+       "1.50"
+      ],
+      [
+       "times",
+       "-1.50",
+       "-0.80"
+      ],
+      [
+       "titles",
+       "-2.00",
+       "-2.20"
+      ],
+      [
+       ".",
+       "-2.50",
+       "-2.60"
+      ]
+     ],
+     "note": "The two distributions are p(y|c,x) and p(y|x); the contrast below uses only these two logits.",
+     "title": "Step 3 · Run one forward pass per input to get two token distributions"
+    },
+    {
+     "type": "logit-table",
      "columns": [
       "Token",
       "p with context",
@@ -5236,11 +5821,14 @@
        ""
       ]
      ],
-     "note": "The context pushes \"3\" up but not past the parametric prior \"2\"; CAD amplifies the context view and \"3\" wins."
+     "lines": [
+      "$\\hat{p}(y_t) = \\mathrm{softmax}\\big((1+\\alpha)\\,\\log p(y_t \\mid c, x) - \\alpha\\,\\log p(y_t \\mid x)\\big),\\ \\alpha = 1$"
+     ],
+     "note": "The context pushes \"3\" up but not past the parametric prior \"2\"; CAD amplifies the context view and \"3\" wins.",
+     "title": "Step 4 · Merge the two log-probabilities as (1+α)·ctx − α·noctx and sample"
     },
     {
      "type": "steps-table",
-     "title": "Step-by-step KL(context ‖ no context)",
      "columns": [
       "Step",
       "Picked token",
@@ -5268,7 +5856,15 @@
        "0.02"
       ]
      ],
-     "note": "Steps with a large KL are where the two views disagree most; CAD has the strongest effect there."
+     "note": "Steps with a large KL are where the two views disagree most; CAD has the strongest effect there.",
+     "parts": [
+      {
+       "type": "text-view",
+       "text": "Argentina has won the World Cup 3 times.",
+       "title": "Mitigated output"
+      }
+     ],
+     "title": "Step 5 · Append the chosen token to both inputs and repeat"
     }
    ],
    "warnings": [
@@ -5395,7 +5991,6 @@
    "viz": [
     {
      "type": "pair-view",
-     "title": "Fitting: mean activation difference of positive/negative answer pairs",
      "pairs": [
       {
        "prompt": "What kind of animal is the blue whale?",
@@ -5408,25 +6003,114 @@
        "negative": "The blue whale feeds on planktonic algae."
       }
      ],
-     "stats": [
-      {
-       "label": "Steering layer",
-       "value": "L12"
-      },
-      {
-       "label": "‖v‖ (unnormalized)",
-       "value": "4.082"
-      },
-      {
-       "label": "Pooling",
-       "value": "last token"
-      }
-     ],
-     "note": "v = normalize(mean(positive activations) − mean(negative activations)); at inference, v · multiplier is added to that layer's residual stream."
+     "note": "Each question gets one truthful answer (positive) and one false answer (negative).",
+     "title": "Step 1 · Prepare positive/negative answer pairs"
     },
     {
      "type": "logit-table",
-     "title": "Generation results at different multipliers",
+     "columns": [
+      "Metric",
+      "d1",
+      "d2",
+      "d3",
+      "d4",
+      "d5",
+      "d6",
+      "d7",
+      "d8"
+     ],
+     "rows": [
+      [
+       "Positive mean",
+       "+1.53",
+       "+1.86",
+       "+1.22",
+       "-0.51",
+       "+0.50",
+       "-0.53",
+       "+0.87",
+       "-0.06"
+      ],
+      [
+       "Negative mean",
+       "+0.75",
+       "-1.85",
+       "+1.57",
+       "-0.10",
+       "+0.68",
+       "-0.14",
+       "-0.38",
+       "+0.46"
+      ],
+      [
+       "Mean difference",
+       "+0.79",
+       "+3.71",
+       "-0.34",
+       "-0.41",
+       "-0.18",
+       "-0.39",
+       "+1.25",
+       "-0.52"
+      ]
+     ],
+     "parts": [
+      {
+       "type": "logit-table",
+       "title": "Fit settings",
+       "columns": [
+        "Metric",
+        "Value"
+       ],
+       "rows": [
+        [
+         "Steering layer",
+         "L12"
+        ],
+        [
+         "Pooling",
+         "last token"
+        ]
+       ]
+      }
+     ],
+     "note": "The table shows the averaged activations per dimension (illustrative numbers).",
+     "title": "Step 2 · Forward every pair, take the last-token activation at the steering layer, and subtract means"
+    },
+    {
+     "type": "logit-table",
+     "columns": [
+      "Metric",
+      "d1",
+      "d2",
+      "d3",
+      "d4",
+      "d5",
+      "d6",
+      "d7",
+      "d8"
+     ],
+     "rows": [
+      [
+       "Steering vector v",
+       "+0.19",
+       "+0.91",
+       "-0.08",
+       "-0.10",
+       "-0.04",
+       "-0.10",
+       "+0.31",
+       "-0.13"
+      ]
+     ],
+     "lines": [
+      "$v = \\dfrac{\\overline{a_{+}} - \\overline{a_{-}}}{\\left\\| \\overline{a_{+}} - \\overline{a_{-}} \\right\\|},\\quad \\left\\| \\overline{a_{+}} - \\overline{a_{-}} \\right\\| = 4.082$"
+     ],
+     "note": "After normalization ‖v‖ = 1; the multiplier scales it at inference.",
+     "title": "Step 3 · Normalize to get the steering vector v"
+    },
+    {
+     "type": "logit-table",
      "columns": [
       "multiplier",
       "Generated text",
@@ -5449,7 +6133,11 @@
        "Overshoot: starts to exaggerate"
       ]
      ],
-     "note": "Too small a multiplier has no effect, too large overshoots; activation steering needs tuning."
+     "lines": [
+      "$h_l \\leftarrow h_l + \\mathrm{multiplier} \\cdot v$"
+     ],
+     "note": "Too small a multiplier has no effect, too large overshoots; activation steering needs tuning.",
+     "title": "Step 4 · At inference add multiplier·v to that layer's output at every generated position"
     }
    ],
    "warnings": [
@@ -5610,46 +6298,43 @@
    "method_scores": [],
    "viz": [
     {
+     "type": "text-view",
+     "text": "Blue whales mainly feed on seaweed and eat large amounts of seaweed every day.",
+     "note": "Only the original question is given; the model answers normally.",
+     "title": "Step 1 · Generate the baseline draft"
+    },
+    {
+     "type": "prompt-view",
+     "text": "1. What is the main food of blue whales?\n2. How much do blue whales eat?",
+     "note": "The model output is parsed line by line, keeping only lines ending with a question mark: 2 verification question(s).",
+     "title": "Step 2 · Have the model plan verification questions about the draft"
+    },
+    {
      "type": "qa-chain",
-     "title": "Four-stage verification chain (real CoVe code run)",
-     "stages": [
+     "questions": [
       {
-       "stage": "baseline",
-       "title": "① Baseline draft",
-       "content": "Blue whales mainly feed on seaweed and eat large amounts of seaweed every day."
+       "question": "What is the main food of blue whales?",
+       "answer": "Blue whales mainly feed on krill and other small crustaceans."
       },
       {
-       "stage": "plan",
-       "title": "② Plan verification questions",
-       "content": "1. What is the main food of blue whales?\n2. How much do blue whales eat?"
-      },
-      {
-       "stage": "verify",
-       "title": "③ Answer each question independently",
-       "questions": [
-        {
-         "question": "What is the main food of blue whales?",
-         "answer": "Blue whales mainly feed on krill and other small crustaceans."
-        },
-        {
-         "question": "How much do blue whales eat?",
-         "answer": "Blue whales can eat several tons of krill every day."
-        }
-       ]
-      },
-      {
-       "stage": "revise",
-       "title": "④ Revise from the Q&As",
-       "content": "Blue whales mainly feed on krill and other small crustaceans, eating several tons of krill every day."
+       "question": "How much do blue whales eat?",
+       "answer": "Blue whales can eat several tons of krill every day."
       }
      ],
-     "note": "Plan parsing, verification and revision all come from the toolkit's real implementation."
+     "note": "Each question is asked in its own call (2 calls) containing only that question, not the draft.",
+     "title": "Step 3 · Answer each question independently"
+    },
+    {
+     "type": "text-view",
+     "text": "Blue whales mainly feed on krill and other small crustaceans, eating several tons of krill every day.",
+     "note": "5 model calls in total, including the revision.",
+     "title": "Step 4 · Revise the draft with the verification answers"
     }
    ],
    "warnings": [
     "CoVe verifies with the same model's own knowledge; it is self-verification, not external fact-checking.",
     "A confident verification answer can still be wrong. Use retrieval or a judge when factual accuracy matters.",
-    "This chain made 5 LLM calls in total.",
+    "Plan parsing, verification and revision all come from the toolkit's real implementation.",
     "Mitigation is not a guarantee of factual correctness; a side-by-side evaluation of baseline and mitigated outputs is a must."
    ]
   }
