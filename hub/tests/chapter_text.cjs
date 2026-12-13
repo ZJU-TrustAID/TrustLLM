@@ -25,10 +25,10 @@ const setLang = (value) => { current = value; run(`currentLang = ${JSON.stringif
 const title = (item) => run(`chapterTitle(${JSON.stringify(item)})`);
 const brief = (item) => run(`chapterBrief(${JSON.stringify(item)})`);
 
-// 章节目录：marksec 没有覆盖层（languages 只有 zh），hallucination 自带英文覆盖层
+// 章节目录：marksec 没有覆盖层（languages 只有 zh），hallullm 自带英文覆盖层
 const chapters = [
   { toolkit: 'marksec', languages: ['zh'], title: '文本水印', brief: '中文简介' },
-  { toolkit: 'hallucination', languages: ['zh', 'en'], title: 'Hallucination Detection & Mitigation', brief: 'From the chapter overlay.' },
+  { toolkit: 'hallullm', languages: ['zh', 'en'], title: 'Hallucination Detection & Mitigation', brief: 'From the chapter overlay.' },
   { toolkit: 'plainkit', languages: ['zh'], title: '无兜底章节', brief: '' },
 ];
 run(`Shell.chapters = ${JSON.stringify(chapters)}`);
@@ -51,7 +51,7 @@ assert.equal(brief(chapters[2]), '');
 
 // 运行详情页：会话状态只有 toolkit 与中文基准标题，按 toolkit 到章节目录里找当前语言的标题
 assert.equal(title({ toolkit: 'marksec', title: '文本水印' }), 'Text Watermarking');
-assert.equal(title({ toolkit: 'hallucination', title: '幻觉检测与缓解' }), 'Hallucination Detection & Mitigation');
+assert.equal(title({ toolkit: 'hallullm', title: '幻觉检测与缓解' }), 'Hallucination Detection & Mitigation');
 // 章节目录没加载出来（会话页首次刷新）：仍能靠兜底表给出英文；兜底表没有时退回基准标题
 run('Shell.chapters = []');
 assert.equal(title({ toolkit: 'marksec', title: '文本水印' }), 'Text Watermarking');
@@ -61,7 +61,7 @@ assert.equal(title({ toolkit: 'plainkit' }), 'plainkit');
 // 兜底表只列出没有覆盖层的章节：有了覆盖层的章节不应再留在表里
 const fallback = JSON.parse(JSON.stringify(sandbox.UI_TEXT.en));
 for (const toolkit of Object.keys(fallback).filter((key) => key.startsWith('chapter.')).map((key) => key.split('.')[1])) {
-  assert.notEqual(toolkit, 'hallucination', 'hallucination 已有 chapter.en.yaml，不应再靠 hub 兜底');
+  assert.notEqual(toolkit, 'hallullm', 'hallullm 已有 chapter.en.yaml，不应再靠 hub 兜底');
 }
 console.log('✓ 章节文案：中文用基准文案；英文优先章节覆盖层，其次 hub 兜底表，最后基准文案');
 console.log('chapter_text 测试全部通过');

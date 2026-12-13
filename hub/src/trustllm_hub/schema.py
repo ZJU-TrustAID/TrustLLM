@@ -94,7 +94,7 @@ def validate_config(config: Any, *, base: Path | None = None) -> dict[str, Any]:
         raise ConfigError("chapter 必须是章号（整数）或章号范围（字符串，如 '4-5'）")
     toolkit = config.get("toolkit")
     if not isinstance(toolkit, str) or not toolkit.strip():
-        raise ConfigError("toolkit 必填（章节工具包标识，如 'hallucination'）")
+        raise ConfigError("toolkit 必填（章节工具包标识，如 'hallullm'）")
 
     common_input = _require_mapping(config.get("common") or {}, "common")
     unknown_common = set(common_input) - _COMMON_KEYS

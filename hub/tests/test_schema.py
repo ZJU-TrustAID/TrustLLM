@@ -12,7 +12,7 @@ def base_config() -> dict:
     return {
         "version": 1,
         "chapter": 6,
-        "toolkit": "hallucination",
+        "toolkit": "hallullm",
         "common": {"device": "cuda:0", "dtype": "bfloat16", "seed": 42},
         "models": {"default": {"source": "local_path", "path": "~/models/Qwen2.5-7B-Instruct"}},
         "chapter_params": {"task": "mitigation", "method": "dola"},

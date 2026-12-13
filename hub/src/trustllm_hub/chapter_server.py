@@ -1,7 +1,7 @@
 """Lifecycle manager for chapter frontend servers.
 
 Each chapter ships its own web frontend (guardrail's FastAPI app, the
-hallucination offline demo, ...). The hub launches that server on the port
+hallullm offline demo, ...). The hub launches that server on the port
 declared by the manifest, waits for its readiness endpoint, and embeds it in
 the chapter workspace page via a direct iframe. Servers already listening on
 the port (for example started manually via the chapter's own README) are
@@ -153,6 +153,8 @@ class ChapterServerManager:
             config_path=config_path,
         )
         env = chapter_env()
+        env["TRUSTLLM_MODELS_ROOT"] = str(self._config.model_roots[0])
+        env["TRUSTLLM_DATASETS_ROOT"] = str(self._config.datasets_root)
         for key, value in (server.get("env") or {}).items():
             env[str(key)] = manifest.fill_command(
                 [str(value)], conda_bin=self._config.conda_bin, python_bin=_python_bin(), port=port, config_path=config_path

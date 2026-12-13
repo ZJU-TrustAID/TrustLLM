@@ -4,8 +4,8 @@ from trustllm_hub.registry import scan_registry
 
 
 def test_unlearning_chapter_follows_alignment_and_precedes_guardrail():
-    root = Path(__file__).resolve().parents[2]
-    registry = scan_registry([root / name for name in ("alignment_toolkit", "unlearning_toolkit", "guardrail_toolkit")])
+    root = Path(__file__).resolve().parents[1] / "catalog"
+    registry = scan_registry([root / name for name in ("alignment", "unlearning", "guardrail")])
     assert [chapter.toolkit for chapter in registry.all()] == ["alignment", "unlearning", "guardrail"]
     chapter = registry.get("unlearning")
     assert chapter.chapter == "5-1"

@@ -476,15 +476,9 @@ function validateEnvModel(box) {
 const UPDATE_TIMEOUT_MS = 5000;
 
 function updateSources(repo, base, localVersion) {
-  const sources = [];
-  if (base) {
-    sources.push(`${base}/api/toolkit/versions/?c=hub&i=${encodeURIComponent(Shell.installId())}` + (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""));
-  }
-  sources.push(
-    `https://raw.githubusercontent.com/${repo}/main/versions.json`,
-    `https://cdn.jsdelivr.net/gh/${repo}@main/versions.json`,
-  );
-  return sources;
+  const site = base || "https://trustllm.trustaid.net";
+  return [`${site}/api/toolkit/versions/?c=hub&i=${encodeURIComponent(Shell.installId())}` +
+    (localVersion ? `&v=${encodeURIComponent(localVersion)}` : "")];
 }
 
 async function fetchWithTimeout(url, timeoutMs) {

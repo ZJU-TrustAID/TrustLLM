@@ -17,6 +17,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import urllib.error
@@ -27,7 +28,7 @@ from typing import Any
 HERE = Path(__file__).resolve()
 DEFAULT_REPORT_URL = "https://trustllm.trustaid.net/api/toolkit/updates/"
 DEFAULT_BRANCH = "main"
-DEFAULT_REMOTE_MARK = "ZJU-TrustAID/trustllm-toolkit"
+DEFAULT_REMOTE_MARK = "ZJU-TrustAID/TrustLLM"
 INSTALL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
 VERSION = re.compile(r"^[a-zA-Z0-9.+_-]{1,16}$")
 
@@ -118,6 +119,32 @@ def report(url: str, install_id: str, changes: list[dict[str, str]]) -> dict[str
         return {"ok": False, "error": str(exc)[:200]}
 
 
+
+def install_dependencies(root: Path, git_dir: Path) -> None:
+    """Install into the running service's Python environment; retain a diagnostic log."""
+    log_path = git_dir / "trustllm-update-dependencies.log"
+    target = str(root / "hub")
+    command = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-e", target]
+    with log_path.open("a", encoding="utf-8") as log:
+        log.write("\n--- Installing updated dependencies ---\n")
+        log.flush()
+        try:
+            process = subprocess.Popen(command, cwd=root, stdout=log,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                code = process.wait(timeout=1800)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+                raise UpdateError("DEPENDENCY_INSTALL_TIMEOUT",
+                                  f"依赖安装超过 30 分钟；未自动重启，请检查 {log_path} 后再次点击更新")
+        except OSError as exc:
+            raise UpdateError("DEPENDENCY_INSTALL_FAILED", f"无法安装依赖: {exc}；日志: {log_path}") from exc
+    if code:
+        raise UpdateError("DEPENDENCY_INSTALL_FAILED",
+                          f"依赖安装失败（退出码 {code}）；代码可能已更新，未自动重启。"
+                          f"请检查 {log_path} 后再次点击更新以重试安装")
+
 def run(component: str, install_id: str, report_url: str) -> dict[str, Any]:
     root_probe = git(HERE.parent.parent, "rev-parse", "--show-toplevel")
     if root_probe.returncode != 0:
@@ -134,7 +161,7 @@ def run(component: str, install_id: str, report_url: str) -> dict[str, Any]:
     remote_probe = git(root, "remote", "get-url", "origin")
     remote = remote_probe.stdout.strip() if remote_probe.returncode == 0 else ""
     if remote_mark and remote_mark not in remote:
-        raise UpdateError("WRONG_REMOTE", "origin 不是官方 trustllm-toolkit 仓库，已拒绝更新")
+        raise UpdateError("WRONG_REMOTE", "origin 不是官方 TrustLLM 仓库，已拒绝更新")
 
     status = git(root, "status", "--porcelain", "--untracked-files=no")
     if status.returncode != 0:
@@ -157,6 +184,11 @@ def run(component: str, install_id: str, report_url: str) -> dict[str, Any]:
 
         before = read_versions(root)
         head_before = git(root, "rev-parse", "HEAD").stdout.strip()
+        installed_head = git_dir / "trustllm-dependencies-head"
+        # Record the current baseline before merging so an interrupted/failed install
+        # is retried even when the next fetch has no new commits.
+        if not installed_head.exists():
+            installed_head.write_text(head_before, encoding="utf-8")
 
         fetch = git(root, "fetch", "--prune", "origin", timeout=120)
         if fetch.returncode != 0:
@@ -170,12 +202,33 @@ def run(component: str, install_id: str, report_url: str) -> dict[str, Any]:
         after = read_versions(root)
         head_after = git(root, "rev-parse", "HEAD").stdout.strip()
         changes = changed_components(before, after)
+        pending_report = git_dir / "trustllm-update-report.json"
+        pending = json.loads(pending_report.read_text(encoding="utf-8")) if pending_report.exists() else []
+        combined = {entry["component"]: entry for entry in pending}
+        for change in changes:
+            previous = combined.get(change["component"])
+            if previous:
+                change["from_version"] = previous["from_version"]
+            combined[change["component"]] = change
+        changes = list(combined.values())
+        if changes:
+            # Keep the version transition across dependency-install/report failures.
+            pending_report.write_text(json.dumps(changes), encoding="utf-8")
         updated = bool(head_before and head_after and head_before != head_after)
+        dependencies_installed = installed_head.read_text(encoding="utf-8").strip() != head_after
+        if dependencies_installed:
+            install_dependencies(root, git_dir)
+            installed_head.write_text(head_after, encoding="utf-8")
+        # A successful retry must also trigger the service restart.
+        updated = updated or dependencies_installed
 
         report_result = report(report_url, install_id, changes)
+        if report_result.get("ok") and pending_report.exists():
+            pending_report.unlink()
         return {
             "ok": True,
             "updated": updated,
+            "dependencies_installed": dependencies_installed,
             "component": component,
             "changed": changes,
             "versions": after,

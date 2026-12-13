@@ -1,80 +1,108 @@
-# 《可信大模型》配套工具包（集成版）
+# TrustLLM：可信大模型教材工具包 Hub
 
-本仓库是《可信大模型》教材的配套工具包集合：**除第一章外，每章一个独立工具包目录**，由 `hub/` 提供统一入口（公共参数 → 章节专业前端 → 一键生成 YAML → 执行真实后端）。
+为了更好地管理《可信大模型》教材不同章节的配套工具包，我们提供了统一的工具包 Hub。读者可以在同一个页面中一键安装并切换使用各章工具包，统一配置模型和运行设备，查看实验过程与结果。各工具包也支持独立安装，命令行和 Python 接口见各自仓库的 README。
 
-| 章节 | 标题 | 工具包目录 | 状态 |
-| --- | --- | --- | --- |
-| 第二章 | 数据版权保护（工具包：数据集水印） | [data-watermark-toolkit/](data-watermark-toolkit/) | ✅ 已接入 hub |
-| 第三章 | 越狱攻击 | [Jailbreak-tookit/](Jailbreak-tookit/) | ✅ 已接入 hub |
-| 第四章 | 安全对齐 | [alignment_toolkit/](alignment_toolkit/) | ✅ 已接入 hub |
-| 5-1 | 机器遗忘 | [unlearning_toolkit/](unlearning_toolkit/) | ✅ 已接入 hub（TOFU / MUSE 遗忘训练） |
-| 5-2 | 安全护栏 | [guardrail_toolkit/](guardrail_toolkit/) | ✅ 已接入 hub |
-| 第六章 | 幻觉检测与缓解 | [hallucination/](hallucination/) | ✅ 已接入 hub |
-| 第七章 | 生成内容溯源（工具包：文本水印） | [MarkSec/](MarkSec/) | ✅ 已接入 hub |
+本仓库提供 Hub 程序、章节接入清单和文档。模型权重和外部数据集不随本仓库提供。
 
-各章工具包也都可以**独立使用**（各自 README 附完整安装、CLI、Python 接口与 Web 前端说明）。
+## 章节工具包
 
-## 快速开始（集成前端）
+| 教材章节 | 工具包 | 主要功能 |
+| --- | --- | --- |
+| 第 2 章：数据集水印 | DataMark（暂未开放自动安装） | 水印嵌入、模型微调与检测 |
+| 第 3 章：越狱攻击 | [JailLLM](https://github.com/ZJU-TrustAID/JailLLM) | 11 种越狱方法，涵盖人工设计、模型生成与优化驱动攻击，对比攻击前后的回答 |
+| 第 4 章：安全对齐 | [AlignLLM](https://github.com/ZJU-TrustAID/AlignLLM) | SFT、DPO 和 SFT → 奖励模型 → PPO 的 RLHF 训练 |
+| 第 5 章：机器遗忘 | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM) | 组合遗忘与保留目标、执行训练，通过 CLI/Python 独立开展 TOFU、MUSE 评估 |
+| 第 5 章：安全护栏 | [GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) | 输入审计、输出审计与动态审计，展示判定、类别分数和解释 |
+| 第 6 章：幻觉检测与缓解 | [HalluLLM](https://github.com/ZJU-TrustAID/HalluLLM) | 白盒、黑盒和证据验证检测，以及 DoLa、CAD、ITI、CoVe 等缓解方法 |
+| 第 7 章：文本水印 | [MarkSec](https://github.com/ZJU-TrustAID/MarkSec) | 文本水印生成、擦除攻击与检测，比较方法效果和可视化结果 |
+
+支持预设回放的章节可以先浏览内置案例，再配置真实模型。AlignLLM 和 UnlearnLLM 提供真实训练工作台，没有预设训练回放。
+
+## 安装与启动
+
+Hub 本身不需要 GPU；真实训练、推理的硬件要求见各章 README。
 
 ```bash
-# 1) hub 环境（仅 fastapi/uvicorn/pyyaml，无 GPU 依赖）
-cd hub && conda create -n hub python=3.11 -y && conda activate hub
-python -m pip install -e '.[dev]' && cd ..
-
-# 2) 各章环境（按需，见各章 README）
-#    conda create -n jailbreak-toolkit python=3.11 && pip install -e 'Jailbreak-tookit[optimization,evolution,dev]'
-#    conda create -n hallucination python=3.11 && pip install -e hallucination
-#    conda create -n guardrail python=3.11 && pip install -e guardrail_toolkit 'vllm==0.26.0' 'transformers==5.5.4'
-#    bash unlearning_toolkit/setup.sh
-
-# 3) 启动
-python hub/start.py            # http://127.0.0.1:8680
-# 远程访问只需转发这一个端口：ssh -L 8680:127.0.0.1:8680 用户名@服务器
+git clone https://github.com/ZJU-TrustAID/TrustLLM.git
+cd TrustLLM
+conda create -n hub python=3.11 -y
+conda activate hub
+python -m pip install -e ./hub
+python hub/start.py
 ```
 
-**内网直接访问**（不走 SSH 转发）：hub 默认只监听 `127.0.0.1`，想让局域网通过服务器 IP（如 `http://10.214.151.19:8680`）访问，在 `hub/` 下新建 `hub.config.local.json` 把 host 改为 `0.0.0.0` 并重启 hub 即可：
+浏览器打开 <http://127.0.0.1:8680>。选择章节并点击“启动”（部分章节进入时自动启动），Hub 会拉取代码、检查并安装该章 Conda 环境，再启动章节前端。首次安装需要网络，可能耗时较长，页面显示状态与安装日志摘要。环境名和安装内容由各章清单管理。
 
-```json
-{ "host": "0.0.0.0", "port": 8680, "conda_bin": "conda", "workspace_dir": "workspace", "chapter_dirs": ["."], "max_concurrent_runs": 1 }
+后续启动复用已有代码和环境。切换工作台不会自动停止其他章节；结束使用后可点击“停止”结束该章服务。各章自身的模型释放策略见对应说明。
+
+## 模型、数据与运行配置
+
+默认使用根目录的 `models/`、`datasets/`，日志和任务结果保存到 `workspace/`。可在启动前指定共享资源位置：
+
+```bash
+conda activate hub
+export TRUSTLLM_MODELS_ROOT="$PWD/models"
+export TRUSTLLM_DATASETS_ROOT="$PWD/datasets"
+mkdir -p "$TRUSTLLM_MODELS_ROOT" "$TRUSTLLM_DATASETS_ROOT"
+python hub/start.py
 ```
 
-注意该文件会**整体覆盖**默认配置（而非逐字段合并），只绑单网卡可把 host 写成具体内网 IP；仅建议在可信内网开放。
+将变量值换成已有资源的绝对目录即可复用。Hub 将这两个变量传给章节进程；各章具体数据格式、额外缓存和模型要求见其 README。按章节支持情况选择本地模型、Hugging Face ID 或 API，API 凭据按章节要求设置为环境变量。
 
-模型可以是**本地绝对路径**（不需要固定目录）、HuggingFace 仓库名（执行时自动下载）或 OpenAI 兼容 API。完整流程、接入新章节、目录结构与设计说明见 [hub/README.md](hub/README.md)。
+临时修改监听地址或端口：
 
-## 本地模型放哪
-
-不需要固定路径。总览页选「本地路径」后填写任意绝对路径即可，例如 `/data2/models/Qwen2.5-7B-Instruct`；hub 会校验模型目录完整性。若希望统一管理，可放 `models/`（已加入忽略列表），但纯属约定而非要求。
-
-## 版本与更新
-
-每个组件有**独立的版本号、独立更新**：hub 显示在页面右上角，各章前端显示在右下角，首发均为 v1.0.0，之后只动发生变化的部分。仓库根的 [`versions.json`](versions.json) 记录各组件当前发布版本；各组件目录内有各自的 `CHANGELOG.md`。
-
-前端页面会静默检查最新版本，优先访问官网版本代理 `https://trustllm.trustaid.net/api/toolkit/versions/?c=<组件>&i=<匿名安装ID>&v=<本地版本>`（官网服务器代拉仓库根 `versions.json`，并按组件与检查时的本地版本统计版本号被拉取的次数，报表可看各组件版本分布与新版发布后的更新转化，可在官网分析面板查看），官网不可达时自动回退 `raw.githubusercontent.com`，再退 jsdelivr 镜像；CHANGELOG 与 Releases 链接始终直连 GitHub。部署机器不需要外网，只要浏览者能上网即可。发现新版本时对应角标高亮提醒：点开可查看该组件的更新日志，点「一键更新」由本地后端在干净、`main`、官方 origin 的源码仓库中执行 `git fetch` + `git merge --ff-only`，成功后自动重启并上报匿名安装 ID；也可跳转 GitHub Releases 或忽略该版本（之后仅当出现更新的版本才会再次提醒）。二进制安装、非源码部署或本地有未提交修改时不会执行更新，会给出明确提示。开发调试时可设置 `TRUSTLLM_UPDATE_NO_RESTART=1` 禁止更新后自动重启；上报地址可用 `TRUSTLLM_UPDATE_REPORT_URL` 覆盖。
-
-**发布新版本（维护者）**——在**一次提交**内完成以下改动，然后打 tag `<组件>-vX.Y.Z`（如 `hallucination-v1.0.1`）：
-
-1. 改该组件的版本常量并保持同步：
-   - hub：`hub/src/trustllm_hub/_version.py` + `hub/pyproject.toml`
-   - hallucination：`hallucination/pyproject.toml` + `hallucination/src/hallucination/_version.py` + `web_demo/server.py` 的 `DEMO_VERSION`
-   - jailbreak（教学前端）：`Jailbreak-tookit/website/server.py` 的 `WEBSITE_VERSION`
-   - alignment：`alignment_toolkit/pyproject.toml` + `src/alignment_toolkit/__init__.py`
-   - unlearning：`unlearning_toolkit/pyproject.toml`
-   - guardrail：`guardrail_toolkit/pyproject.toml` + `src/guardrail_toolkit/__init__.py`
-2. 在该组件目录的 `CHANGELOG.md` 增加版本条目；
-3. 该组件 `chapter.yaml` 的 `version:` 字段与根 `versions.json` 对应键同步为同一版本号。
-
-## 仓库结构
-
-```text
-hub/                     集成前端 + 调度器（本层新增内容都在这里）
-data-watermark-toolkit/  第二章工具包「数据集水印」（DataMark：5 类训练时水印真实嵌入/微调/检测）
-Jailbreak-tookit/        第三章工具包（越狱攻击：11 种方法实验台 + 教学前端）
-alignment_toolkit/       第四章工具包「安全对齐」（SFT/DPO/RLHF 多阶段对齐实验 + 安全评估）
-unlearning_toolkit/      5-1「机器遗忘」（TOFU / MUSE 遗忘训练训练，CLI 支持评估）
-hallucination/           第六章工具包「幻觉检测与缓解」（检测 + 缓解；含 web_demo 教学前端）
-guardrail_toolkit/       5-2「安全护栏」（XGuard 输入/输出护栏 + Qwen 生成）
-MarkSec/                 第七章工具包「文本水印」（KGW/Unigram 水印 + LLMP 攻击 + 检测）
-workspace/               hub 运行产物（YAML / 日志 / 结果，不入库）
-models/                  可选的本地模型存放目录（不入库）
+```bash
+python hub/start.py --host 127.0.0.1 --port 8683
 ```
+
+长期配置写入不入库的 `hub/hub.config.local.json`。下面命令适用于尚未创建该文件的情况；已有配置请编辑原文件并保留其他配置项。
+
+```bash
+cat > hub/hub.config.local.json <<'JSON'
+{
+  "host": "127.0.0.1",
+  "port": 8683,
+  "conda_bin": "conda"
+}
+JSON
+python hub/start.py
+```
+
+`conda_bin` 可改为 Conda 可执行文件的绝对路径。本机配置覆盖同名顶层配置项；覆盖 `chapter_sources` 时需提供完整的章节映射。
+
+远程服务器部署时，在自己的电脑上转发端口，再访问本机 8680：
+
+```bash
+# 替换用户名和服务器地址
+ssh -N -L 8680:127.0.0.1:8680 USER@SERVER
+```
+
+
+## 更新与开发
+
+Hub 和各章是独立 Git 仓库。更新 Hub 不会自动更新各章；章节提供的一键更新入口更新本章代码。手动更新示例：
+
+Hub 和 HalluLLM 的一键更新会在拉取新代码后，使用当前服务的 Python 环境自动补装依赖，成功后才重启。没有代码更新且没有待重试的安装时，不重复安装。安装失败会返回错误并保留日志（仓库 Git 目录中的 `trustllm-update-dependencies.log`）；再次点击更新可重试，即使代码已拉取完成。单次依赖安装最多等待 30 分钟。安装失败不会自动回滚代码或已经变更的依赖。
+
+```bash
+# 在 TrustLLM 根目录执行
+git pull --ff-only origin main
+python -m pip install -e ./hub
+
+# 更新已安装的 HalluLLM，其他章节依其说明安装依赖
+git -C HalluLLM pull --ff-only origin main
+bash HalluLLM/setup.sh
+```
+
+更新后重启相关服务。开发测试：
+
+```bash
+conda activate hub
+python -m pip install -e './hub[dev]'
+NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
+  python -m pytest hub/tests
+```
+
+完整运行说明见 [Hub 文档](hub/README.md)，发布文件范围见 [发布说明](hub/docs/publishing.md)。`hub/catalog/` 仅存章节清单；克隆成功后以章节仓库中的真实清单为准。新增章节应提供有效的 `chapter.yaml`、安装脚本和可独立运行的前端。
+
+下载、版本检查、一键更新及官网统计的完整关系见[流程说明](hub/docs/toolkit-lifecycle.md)。

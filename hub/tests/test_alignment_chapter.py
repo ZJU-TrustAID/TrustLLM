@@ -3,15 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from trustllm_hub.registry import load_manifest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CHAPTER_DIR = REPO_ROOT / "alignment_toolkit"
+CHAPTER_DIR = REPO_ROOT / "hub" / "catalog" / "alignment"
 
 
-@pytest.mark.skipif(not (CHAPTER_DIR / "chapter.yaml").is_file(), reason="alignment_toolkit 不在仓库根")
 def test_alignment_manifest() -> None:
     manifest = load_manifest(CHAPTER_DIR / "chapter.yaml")
     assert manifest.chapter == 4
@@ -28,12 +25,11 @@ def test_alignment_manifest() -> None:
     assert manifest.results["primary"] == "report.md"
 
 
-@pytest.mark.skipif(not (CHAPTER_DIR / "chapter.yaml").is_file(), reason="alignment_toolkit 不在仓库根")
-def test_alignment_discovered_from_repo_root() -> None:
+def test_alignment_discovered_from_catalog() -> None:
     from trustllm_hub.config import HubConfig
     from trustllm_hub.registry import scan_registry
 
-    config = HubConfig(root=REPO_ROOT, hub_dir=REPO_ROOT / "hub", data={})
+    config = HubConfig(root=REPO_ROOT, hub_dir=REPO_ROOT / "hub", data={"chapter_dirs": ["hub/catalog"]})
     registry = scan_registry(config.iter_chapter_dirs())
     toolkits = {manifest.toolkit for manifest in registry.all()}
     assert "alignment" in toolkits

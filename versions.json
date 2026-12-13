@@ -1,10 +1,3 @@
 {
-  "hub": "1.0.2",
-  "hallucination": "1.0.2",
-  "guardrail": "1.0.2",
-  "alignment": "1.0.2",
-  "unlearning": "0.1.0",
-  "jailbreak": "1.0.2",
-  "marksec": "1.0.0",
-  "datamark": "1.0.0"
+  "hub": "1.0.2"
 }

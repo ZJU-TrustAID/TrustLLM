@@ -19,12 +19,13 @@ from fastapi.staticfiles import StaticFiles
 
 from ._version import __version__
 from .chapter_server import ChapterServerError, ChapterServerManager
+from .chapter_source import ChapterSourceError, ChapterSourceManager
 from .config import HubConfig
 from .devices import list_gpus, resolve_auto_device
 from .model_source import local_model_options, snapshot_status
 from .model_source import validate_model_entry as check_model_entry
 from .proxy import ProxyGateway
-from .registry import BASE_LANGUAGE, LANGUAGES, ManifestError, Registry, scan_registry
+from .registry import BASE_LANGUAGE, LANGUAGES, ManifestError, Registry, load_manifest, scan_registry
 from .runner import RunnerBusyError, RunnerError, RunManager
 from .schema import ConfigError, dumps_yaml, validate_config
 from .sessions import SessionPaths, list_sessions
@@ -70,11 +71,21 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
 
     try:
         registry: Registry = scan_registry(hub_config.iter_chapter_dirs())
+        for toolkit in hub_config.chapter_sources:
+            if not registry.has(toolkit):
+                catalog = hub_config.hub_dir / "catalog" / toolkit / "chapter.yaml"
+                if not catalog.is_file():
+                    raise ManifestError(f"{toolkit} 缺少 hub 章节清单: {catalog}")
+                manifest = load_manifest(catalog)
+                if manifest.toolkit != toolkit:
+                    raise ManifestError(f"{catalog} 的 toolkit 与配置不一致")
+                registry.replace(manifest)
     except ManifestError as exc:
         raise RuntimeError(f"章节注册失败: {exc}") from exc
 
     runner = RunManager(hub_config)
     chapter_servers = ChapterServerManager(hub_config)
+    chapter_sources = ChapterSourceManager(hub_config)
     proxy_gateway = ProxyGateway()
 
     @asynccontextmanager
@@ -99,6 +110,12 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         if not manifest.enabled:
             raise HTTPException(status_code=409, detail=f"章节 {manifest.title} 尚未启用")
         return manifest
+
+    def _server_status(manifest):
+        status = chapter_servers.status(manifest)
+        if chapter_sources.is_cloning(manifest.toolkit):
+            status.update(state="installing", log_tail="正在克隆章节源码")
+        return status
 
     def _session_response(session: str) -> dict[str, Any]:
         try:
@@ -125,6 +142,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
             "update_check_base": hub_config.update_check_base,
             # 总览页提示文案用：各章把 HuggingFace 仓库下载到的共享模型目录（model_dirs[0]）
             "models_root": str(hub_config.model_roots[0]),
+            "datasets_root": str(hub_config.datasets_root),
         }
 
     @app.get("/api/chapters")
@@ -133,7 +151,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         language = _request_language(request)
         result = []
         for manifest in registry.all():
-            server = chapter_servers.status(manifest) if manifest.frontend_server else None
+            server = _server_status(manifest) if manifest.frontend_server else None
             view = manifest.public_view(
                 port=server.get("port") if server else None,
                 server_state=server.get("state", "unsupported") if server else "unsupported",
@@ -158,7 +176,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         try:
             proc = subprocess.run(
                 [sys.executable, str(script), "--component", "hub", "--install-id", install_id],
-                cwd=str(hub_config.root), env=env, capture_output=True, text=True, timeout=180,
+                cwd=str(hub_config.root), env=env, capture_output=True, text=True, timeout=2100,
             )
         except subprocess.TimeoutExpired as exc:
             raise HTTPException(status_code=504, detail="一键更新超时，请检查网络后重试") from exc
@@ -286,7 +304,13 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         if missing:
             raise HTTPException(status_code=400, detail=f"缺少模型角色: {sorted(missing)}")
         try:
+            installed = chapter_sources.ensure(manifest.toolkit)
+            if installed is not None:
+                registry.replace(installed)
+                manifest = installed
             session = runner.start(manifest, normalized)
+        except ChapterSourceError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
         except RunnerBusyError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except RunnerError as exc:
@@ -355,7 +379,13 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         manifest = _manifest_or_404(toolkit)
         params = payload if isinstance(payload, dict) else {}
         try:
+            installed = chapter_sources.ensure(toolkit)
+            if installed is not None:
+                registry.replace(installed)
+                manifest = installed
             return chapter_servers.start(manifest, params=params)
+        except ChapterSourceError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
         except ChapterServerError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         except ManifestError as exc:
@@ -372,7 +402,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
     @app.get("/api/chapters/{toolkit}/server")
     def chapter_server_status(toolkit: str) -> dict[str, Any]:
         manifest = _manifest_or_404(toolkit)
-        return chapter_servers.status(manifest)
+        return _server_status(manifest)
 
     # -- same-origin reverse proxy to chapter frontends -----------------------------------
     @app.api_route(

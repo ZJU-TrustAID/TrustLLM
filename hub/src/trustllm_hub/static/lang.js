@@ -8,7 +8,7 @@
  * URL 指定或异步取到的默认语言只在页面自己持有语言时记住；嵌入态从不写 hub 的键。
  *
  * 用法：先加载词典（lang/*.js 挂到 window.UI_TEXT），再加载本文件：
- *   <script src="lang.js" data-toolkit="hallucination" data-health="api/health"></script>
+ *   <script src="lang.js" data-toolkit="hallullm" data-health="api/health"></script>
  * hub 页面不配 toolkit，用 data-hub-info="/api/hub-info"。本文件加载即渲染 data-text 静态文案。 */
 "use strict";
 

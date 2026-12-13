@@ -117,6 +117,8 @@ class RunManager:
             output_dir=str(paths.dir),
         )
         env = chapter_env()
+        env["TRUSTLLM_MODELS_ROOT"] = str(self._config.model_roots[0])
+        env["TRUSTLLM_DATASETS_ROOT"] = str(self._config.datasets_root)
         language = (config.get("common") or {}).get("lang", "zh")
         env["TRUSTLLM_LANG"] = language if language in ("zh", "en") else "zh"
         try:

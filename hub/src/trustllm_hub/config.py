@@ -1,13 +1,13 @@
 """Hub self-configuration: ``hub.config.json`` with a ``hub.config.local.json`` override.
 
 Both files live in the ``hub/`` directory; paths inside are resolved against the
-repository root (the parent of ``hub/``). The two files are never merged
-field-by-field: the local file replaces the default one entirely, mirroring the
-guardrail toolkit's convention.
+repository root (the parent of ``hub/``). Local values override default
+top-level keys; nested mappings such as chapter_sources are replaced in full.
 """
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,8 @@ DEFAULTS: dict[str, Any] = {
     # Directories scanned for chapter.yaml: the directory itself and its direct
     # children. The default scans the repository root's top-level folders.
     "chapter_dirs": ["."],
+    # Only explicitly listed chapters can be cloned by the hub.
+    "chapter_sources": {},
     # Optional per-toolkit overrides for the chapter frontend server port.
     "frontend_ports": {},
     "max_concurrent_runs": 1,
@@ -34,7 +36,7 @@ DEFAULTS: dict[str, Any] = {
     # GitHub <owner>/<repo> whose main-branch versions.json advertises the
     # latest release of each component. The frontend compares it with the
     # running version to offer update reminders; override in a fork.
-    "update_check_repo": "ZJU-TrustAID/trustllm-toolkit",
+    "update_check_repo": "ZJU-TrustAID/TrustLLM",
     # Official-site base whose /api/toolkit/versions proxies versions.json and
     # counts fetches (download statistics); empty disables the proxy hop and
     # the frontend falls back to fetching GitHub directly.
@@ -98,7 +100,18 @@ class HubConfig:
     @property
     def model_roots(self) -> list[Path]:
         """Directories that hold the shared local model snapshots (``model_dirs``)."""
+        if os.environ.get("TRUSTLLM_MODELS_ROOT"):
+            return [Path(os.environ["TRUSTLLM_MODELS_ROOT"]).expanduser().resolve()]
         return [(self.root / str(entry)).resolve() for entry in self.get("model_dirs", ["models"])]
+
+    @property
+    def datasets_root(self) -> Path:
+        override = os.environ.get("TRUSTLLM_DATASETS_ROOT")
+        return Path(override).expanduser().resolve() if override else (self.root / "datasets").resolve()
+
+    @property
+    def chapter_sources(self) -> dict[str, dict[str, str]]:
+        return self.get("chapter_sources") or {}
 
     def frontend_port(self, toolkit: str, default: int) -> int:
         overrides = self.get("frontend_ports") or {}

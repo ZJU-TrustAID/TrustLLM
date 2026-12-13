@@ -3,7 +3,7 @@
 Chapters declare a ``setup`` section in their ``chapter.yaml``::
 
     setup:
-      conda_env: hallucination   # hub 启动章节进程前检查该环境是否存在
+      conda_env: hallullm   # hub 启动章节进程前检查该环境是否存在
       script: setup.sh           # 缺失时 bash 执行（cwd = 章节目录）
       timeout: 7200              # 可选：安装超时秒数
 

@@ -1,10 +1,58 @@
-# hub 运行产物
-workspace/
-models/
-# 本机配置覆盖
-hub/hub.config.local.json
-# Python
+# 独立章节仓库：只忽略根目录，不影响 hub/catalog
+/HalluLLM/
+/JailLLM/
+/AlignLLM/
+/UnlearnLLM/
+/GuardLLM/
+/MarkSec/
+/DataMark/
+# 旧总仓章节目录
+/hallucination/
+/Jailbreak-tookit/
+/alignment_toolkit/
+/unlearning_toolkit/
+/guardrail_toolkit/
+/data-watermark-toolkit/
+# 资源、产物和本地资料
+/models/
+/datasets/
+/workspace/
+/runs/
+/book_practice/
+/.zcode/
+/.codex-backup/
+# 暂不发布的内部接入规范
+/ENV_CARD.md
+/ENGLISH_VERSION.md
+/HUB_CHAPTER_LIFECYCLE.md
+/MODEL_LIFECYCLE.md
+/MODEL_SNAPSHOT.md
+/IDLE_RELEASE.md
+# 旧总仓跨章节检查，保留在本机
+/tests/test_english_version.py
+# 本机配置与凭据
+/hub/hub.config.local.json
+.env
+.env.*
+!.env.example
+.git-credentials
+# Python、构建与工具缓存
 __pycache__/
+*.py[cod]
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+build/
+dist/
+node_modules/
+.coverage
+htmlcov/
+coverage.xml
 .DS_Store
+*.orig
+*.bak
+*.bak-*
+*~

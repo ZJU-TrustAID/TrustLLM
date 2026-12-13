@@ -3,8 +3,44 @@
   "port": 8680,
   "conda_bin": "conda",
   "workspace_dir": "workspace",
-  "chapter_dirs": ["."],
+  "chapter_dirs": [
+    "."
+  ],
+  "chapter_sources": {
+    "hallullm": {
+      "directory": "HalluLLM",
+      "url": "https://github.com/ZJU-TrustAID/HalluLLM.git",
+      "branch": "main"
+    },
+    "jailbreak": {
+      "directory": "JailLLM",
+      "url": "https://github.com/ZJU-TrustAID/JailLLM.git",
+      "branch": "main"
+    },
+    "alignment": {
+      "directory": "AlignLLM",
+      "url": "https://github.com/ZJU-TrustAID/AlignLLM.git",
+      "branch": "main"
+    },
+    "unlearning": {
+      "directory": "UnlearnLLM",
+      "url": "https://github.com/ZJU-TrustAID/UnlearnLLM.git",
+      "branch": "main"
+    },
+    "guardrail": {
+      "directory": "GuardLLM",
+      "url": "https://github.com/ZJU-TrustAID/GuardLLM.git",
+      "branch": "main"
+    },
+    "marksec": {
+      "directory": "MarkSec",
+      "url": "https://github.com/ZJU-TrustAID/MarkSec.git",
+      "branch": "main"
+    }
+  },
   "frontend_ports": {},
   "max_concurrent_runs": 1,
-  "frontend_server_timeout": 3600
+  "frontend_server_timeout": 3600,
+  "update_check_repo": "ZJU-TrustAID/TrustLLM",
+  "update_check_base": "https://trustllm.trustaid.net"
 }

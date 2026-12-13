@@ -1,0 +1,38 @@
+# chapter.en.yaml —— 清单英文覆盖层（ENGLISH_VERSION.md §2.3）。
+# 只写需要翻译的字段；列表项按 role / key 匹配 chapter.yaml，顺序无关。
+# 章节前端自己的界面文案在 web_demo/static/lang/en.js，本文件只供 hub 渲染标题、简介、角色与参数表单。
+lang: en
+title: Hallucination Detection & Mitigation
+brief: Hallucination detection and mitigation. White-box, black-box and evidence-based detection, inference-time mitigation (DoLa / CAD / ITI / CoVe), and a conversational workbench.
+
+models:
+  - {role: default, title: "Main model (the model being detected or mitigated)"}
+  - {role: nli, title: "Auxiliary model · NLI (for semantic entropy / SelfCheck-NLI / FActScore / CoVe)"}
+  - {role: embedding, title: "Auxiliary model · sentence embeddings (for cosine consistency)"}
+
+params:
+  - {key: task, title: Task}
+  - {key: method, title: Mitigation method}
+  # default 仅 text / enum 类型可覆盖；prompt 是示例问题，两种语言各自设计
+  - {key: prompt, title: Prompt, default: "Introduce the diet of blue whales."}
+  - {key: context, title: "Context (for the CAD conflict experiment; may be empty)"}
+  - {key: max_new_tokens, title: Max new tokens}
+  - {key: probe, title: "ITI probe artifact path (produced by the fit-iti task)"}
+  - {key: fit_dataset, title: "Fitting dataset (JSONL)"}
+  - {key: fit_layers, title: "Layers (empty = automatic)"}
+  - {key: fit_top_k, title: Top-k heads per layer}
+  - {key: fit_alpha, title: Alpha}
+  - {key: fit_out, title: Artifact file name}
+  - {key: bench_dataset, title: "Dataset (registered name or JSONL path)"}
+  - {key: bench_detection_method, title: Detection method}
+  - {key: detection_dataset, title: Detection dataset}
+  - {key: detection_dataset_path, title: Local dataset path}
+  - {key: bench_method, title: "Mitigation method (empty = all)"}
+  - {key: bench_model, title: "Model (empty = shared model)"}
+  - {key: bench_n, title: Samples per item}
+  - {key: cal_scores, title: "Score records (JSONL with score + label)"}
+  - {key: cal_method, title: Calibration method}
+  - {key: detection_method, title: Detection method}
+  - {key: detection_prompt, title: Detection prompt, default: "What do blue whales eat?"}
+  - {key: num_samples, title: Black-box samples}
+  - {key: threshold, title: Risk threshold}

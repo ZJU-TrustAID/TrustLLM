@@ -133,7 +133,7 @@ class ChapterManifest:
 
         ```yaml
         setup:
-          conda_env: hallucination   # hub 启动前检查该 conda 环境是否存在
+          conda_env: hallullm   # hub 启动前检查该 conda 环境是否存在
           script: setup.sh           # 缺失时 bash 执行（相对章节目录）
           timeout: 7200              # 可选，安装超时秒数
         ```
@@ -509,6 +509,10 @@ class Registry:
 
     def has(self, toolkit: str) -> bool:
         return toolkit in self._by_toolkit
+
+    def replace(self, manifest: ChapterManifest) -> None:
+        """Use the freshly cloned chapter manifest after installation."""
+        self._by_toolkit[manifest.toolkit] = manifest
 
     def all(self) -> list[ChapterManifest]:
         return sorted(self._by_toolkit.values(), key=lambda item: str(item.chapter))
