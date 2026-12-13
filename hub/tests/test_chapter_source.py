@@ -129,7 +129,7 @@ def test_release_catalog_displays_six_chapters_without_local_sources(tmp_path):
             assert response.status_code == 200
             chapters = response.json()
             assert {c["toolkit"] for c in chapters} == {
-                "hallullm", "jailbreak", "alignment", "unlearning", "guardrail", "marksec",
+                "hallullm", "jailbreak", "alignment", "unlearning", "guardrail", "marksec", "datamark",
             }
             assert all(c["enabled"] and c["frontend"]["url"] for c in chapters)
     assert not any((tmp_path / source["directory"]).exists() for source in data["chapter_sources"].values())

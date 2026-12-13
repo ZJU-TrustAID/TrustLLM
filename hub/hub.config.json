@@ -36,6 +36,11 @@
       "directory": "MarkSec",
       "url": "https://github.com/ZJU-TrustAID/MarkSec.git",
       "branch": "main"
+    },
+    "datamark": {
+      "directory": "DataMark",
+      "url": "https://github.com/ZJU-TrustAID/DataMark.git",
+      "branch": "main"
     }
   },
   "frontend_ports": {},
