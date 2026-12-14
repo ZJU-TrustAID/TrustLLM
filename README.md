@@ -8,7 +8,7 @@
 
 | 教材章节 | 工具包 | 主要功能 |
 | --- | --- | --- |
-| 第 2 章：数据集水印 | DataMark（暂未开放自动安装） | 水印嵌入、模型微调与检测 |
+| 第 2 章：数据集水印 | [DataMark](https://github.com/ZJU-TrustAID/DataMark) | 水印嵌入、模型微调与检测 |
 | 第 3 章：越狱攻击 | [JailLLM](https://github.com/ZJU-TrustAID/JailLLM) | 11 种越狱方法，涵盖人工设计、模型生成与优化驱动攻击，对比攻击前后的回答 |
 | 第 4 章：安全对齐 | [AlignLLM](https://github.com/ZJU-TrustAID/AlignLLM) | SFT、DPO 和 SFT → 奖励模型 → PPO 的 RLHF 训练 |
 | 第 5 章：机器遗忘 | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM) | 组合遗忘与保留目标、执行训练，通过 CLI/Python 独立开展 TOFU、MUSE 评估 |
