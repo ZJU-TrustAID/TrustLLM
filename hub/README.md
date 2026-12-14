@@ -29,7 +29,7 @@ python hub/start.py          # http://127.0.0.1:8680
 
 远程访问只需转发 hub 一个端口：`ssh -L 8680:127.0.0.1:8680 用户名@服务器`。
 
-端口与扫描目录等可在 `hub/hub.config.local.json` 覆盖；关键字段：`port`、`conda_bin`、`workspace_dir`、`frontend_ports`、`max_concurrent_runs`、`chapter_sources`。`chapter_sources` 指定独立仓库地址、分支和克隆目录；hub 的 `catalog/<toolkit>/chapter.yaml` 是首次拉取前显示章节卡片用的元数据。克隆后的真实清单优先于 catalog。私有仓库需先配置运行 Hub 用户的 Git 读取凭据；本地已有章节目录可直接复用。
+端口与扫描目录等可在 `hub/hub.config.local.json` 覆盖；关键字段：`port`、`conda_bin`、`workspace_dir`、`frontend_ports`、`max_concurrent_runs`、`chapter_sources`。`chapter_sources` 指定独立仓库地址、分支和克隆目录；hub 的 `catalog/<toolkit>/chapter.yaml` 是首次拉取前显示章节卡片用的元数据。章节仓库直接克隆到 TrustLLM 根目录，与 hub 同级，每章保留独立 Git 工作区。workspace 仅存放运行时数据，里面的章节副本不会被加载。克隆后的真实清单优先于 catalog。私有仓库需先配置运行 Hub 用户的 Git 读取凭据；本地已有章节目录可直接复用。
 
 模型和数据集目录不入库，默认位于 hub 仓库根目录的 `models/`、`datasets/`。`TRUSTLLM_MODELS_ROOT` 与 `TRUSTLLM_DATASETS_ROOT` 可分别覆盖路径；章节进程继承这两个环境变量。
 

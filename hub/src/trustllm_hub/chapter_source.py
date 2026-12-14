@@ -46,19 +46,10 @@ class ChapterSourceManager:
             raise ChapterSourceError(f"{toolkit} 的目录名无效")
         if not url or not branch or branch.startswith("-"):
             raise ChapterSourceError(f"{toolkit} 的仓库地址或分支未配置")
-        # Managed chapter checkouts live below workspace so the Hub repository
-        # stays independent of the chapter repositories. Existing development
-        # checkouts at the Hub root remain supported as a migration fallback.
-        destination = self.config.workspace / name
+        destination = self.config.root / name
         if not destination.exists():
-            root_named = self.config.root / name
-            if root_named.exists() and not (root_named / "chapter.yaml").is_file():
-                raise ChapterSourceError(f"{root_named} 已存在，但没有 chapter.yaml；请手动处理该目录")
             existing = self.config.find_chapter_dir(toolkit)
-            # A root-level checkout is reusable only when it is its own Git
-            # worktree. A chapter directory tracked by the Hub repository is
-            # catalog content and cannot be updated from the chapter remote.
-            if existing is not None and self._is_independent_checkout(existing):
+            if existing is not None and existing.parent == self.config.root:
                 destination = existing
         if destination.exists():
             manifest_path = destination / "chapter.yaml"
@@ -74,8 +65,8 @@ class ChapterSourceManager:
                 raise ChapterSourceError(f"{destination} 的 toolkit 与 {toolkit} 不一致")
             return manifest
 
-        self.config.workspace.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=f".{name}-clone-", dir=self.config.workspace))
+        self.config.root.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{name}-clone-", dir=self.config.root))
         with self._locks_guard:
             self._cloning.add(toolkit)
         try:

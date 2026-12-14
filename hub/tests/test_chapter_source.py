@@ -78,7 +78,7 @@ def test_hub_clones_installs_and_starts_only_on_first_start(tmp_path):
     (catalog / "chapter.yaml").write_text(manifest_text, encoding="utf-8")
     fake_conda = root / "fake-conda"
     fake_conda.write_text(
-        f"#!/bin/sh\nif [ -f '{root / 'workspace' / 'HalluLLM' / 'env-ready'}' ]; then "
+        f"#!/bin/sh\nif [ -f '{root / 'HalluLLM' / 'env-ready'}' ]; then "
         "printf '{\"envs\":[\"/tmp/hallullm-test\"]}\\n'; "
         "else printf '{\"envs\":[]}\\n'; fi\n",
         encoding="utf-8",
@@ -93,6 +93,7 @@ def test_hub_clones_installs_and_starts_only_on_first_start(tmp_path):
     with TestClient(create_app(config)) as client:
         chapters = client.get("/api/chapters").json()
         assert [chapter["toolkit"] for chapter in chapters] == ["hallullm"]
+        assert not (root / "HalluLLM").exists()
         assert not (root / "workspace" / "HalluLLM").exists()
         base = "/api/chapters/hallullm/server"
         for _ in range(2):
@@ -106,13 +107,15 @@ def test_hub_clones_installs_and_starts_only_on_first_start(tmp_path):
             time.sleep(0.05)
         assert status["state"] == "ready", status
         assert 4 in steps
+        assert not (root / "workspace" / "HalluLLM").exists()
+        assert (root / "workspace" / "frontend_servers" / "hallullm.log").exists()
         assert client.get(base + "/install-log").text.count("[hub-stage] 4") == 1
-        assert (root / "workspace" / "HalluLLM" / "env-ready").is_file()
-        installed_at = (root / "workspace" / "HalluLLM" / "env-ready").stat().st_mtime_ns
-        assert (root / "workspace" / "HalluLLM" / ".git").is_dir()
+        assert (root / "HalluLLM" / "env-ready").is_file()
+        installed_at = (root / "HalluLLM" / "env-ready").stat().st_mtime_ns
+        assert (root / "HalluLLM" / ".git").is_dir()
         assert client.post("/api/chapters/hallullm/server/start", json={}).status_code == 200
         assert client.get("/api/chapters/hallullm/server").json()["state"] == "ready"
-        assert (root / "workspace" / "HalluLLM" / "env-ready").stat().st_mtime_ns == installed_at
+        assert (root / "HalluLLM" / "env-ready").stat().st_mtime_ns == installed_at
 
 
 def test_existing_non_chapter_directory_is_preserved(tmp_path):
@@ -158,3 +161,15 @@ def test_source_reuses_legacy_directory_without_cloning(tmp_path):
     })
     assert ChapterSourceManager(config).ensure("hallullm").directory == legacy
     assert not (tmp_path / "HalluLLM").exists()
+
+
+def test_workspace_checkout_is_ignored(tmp_path):
+    old = tmp_path / "workspace" / "HalluLLM"
+    old.mkdir(parents=True)
+    _git(old, "init", "-b", "main")
+    (old / "chapter.yaml").write_text(MANIFEST)
+    config = HubConfig(tmp_path, tmp_path / "hub", {
+        "chapter_dirs": [".", "workspace"],
+        "chapter_sources": {"hallullm": {"directory": "HalluLLM", "url": "unused"}},
+    })
+    assert config.find_chapter_dir("hallullm") is None

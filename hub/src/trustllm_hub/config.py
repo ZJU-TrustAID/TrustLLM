@@ -20,8 +20,7 @@ DEFAULTS: dict[str, Any] = {
     "conda_bin": "conda",
     "workspace_dir": "workspace",
     # Directories scanned for chapter.yaml: the directory itself and its direct
-    # children. Catalog manifests cover chapters before their workspace clone
-    # exists. Existing root-level checkouts remain a development fallback.
+    # children. Catalog manifests cover chapters before the first root-level clone.
     "chapter_dirs": ["."],
     # Only explicitly listed chapters can be cloned by the hub.
     "chapter_sources": {},
@@ -124,13 +123,15 @@ class HubConfig:
         managed = set()
         for toolkit, source in self.chapter_sources.items():
             name = source.get("directory", "")
-            candidate = self.workspace / name
+            candidate = self.root / name
             if name and Path(name).name == name and _manifest_toolkit(candidate) == toolkit:
                 found.append(candidate)
                 managed.add(toolkit)
         for base in self.chapter_roots:
             candidates = [base, *sorted(p for p in base.iterdir() if p.is_dir())] if base.is_dir() else []
             for candidate in candidates:
+                if candidate == self.workspace or self.workspace in candidate.parents:
+                    continue
                 if candidate.name.startswith(".") or candidate.name in _EXCLUDED_DIR_NAMES:
                     continue
                 if (candidate / "chapter.yaml").is_file():
