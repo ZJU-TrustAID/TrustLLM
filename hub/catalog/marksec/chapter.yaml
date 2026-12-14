@@ -3,7 +3,7 @@ chapter: 7
 title: 文本水印
 toolkit: marksec
 name: MarkSec   # hub 左侧目录显示的工具包名；toolkit 是内部标识（URL/接口/存储键），保持不变
-version: 1.0.1   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.2   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: MarkSec 文本水印实验台：独立选择水印与 LLMP、SIRA、SA 擦除方法，比较检测证据。
 

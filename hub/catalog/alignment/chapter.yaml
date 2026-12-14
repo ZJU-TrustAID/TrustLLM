@@ -3,7 +3,7 @@ chapter: 4
 title: 安全对齐
 toolkit: alignment
 name: AlignLLM   # hub 左侧目录显示的工具包名；toolkit 是内部标识（URL/接口/存储键），保持不变
-version: 1.0.3   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.4   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 安全对齐实验：SFT / DPO / RLHF 多阶段流水线（默认 TRL 后端，LoRA 可选），训练后自动做 refusal_heuristic 安全评估。
 
