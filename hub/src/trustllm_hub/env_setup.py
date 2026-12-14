@@ -92,7 +92,8 @@ def ensure_chapter_env(
         return False
     check = env_exists or conda_env_exists
     env_name = manifest.setup_env or ""
-    if check(conda_bin, env_name):
+    incomplete = Path(log_path).with_suffix(".incomplete")
+    if not incomplete.exists() and check(conda_bin, env_name):
         return False
     script = manifest.setup_script
     if script is None or not script.is_file():
@@ -102,16 +103,18 @@ def ensure_chapter_env(
         )
 
     with _toolkit_lock(manifest.toolkit):
-        if check(conda_bin, env_name):  # another thread installed while we waited
+        if not incomplete.exists() and check(conda_bin, env_name):  # another thread installed while we waited
             return False
         env = chapter_env()
         # 约定：脚本可直接读取环境名，不必把名字硬编码两遍。
         env["HUB_CONDA_ENV"] = env_name
         log_path = Path(log_path)
         log_path.parent.mkdir(parents=True, exist_ok=True)
+        incomplete.touch()
+        env.setdefault("PIP_PROGRESS_BAR", "on")
         with log_path.open("a", encoding="utf-8") as log_handle:
             log_handle.write(
-                f"\n--- conda 环境 {env_name} 不存在，hub 自动执行 {script.name}（首次安装可能需要数十分钟） ---\n"
+                f"\n--- conda 环境 {env_name}，hub 自动执行 {script.name}（首次安装可能需要数十分钟） ---\n"
             )
             log_handle.flush()
             try:
@@ -142,6 +145,7 @@ def ensure_chapter_env(
             raise ChapterEnvError(
                 f"安装脚本已执行但 conda 环境 {env_name} 仍不存在，请检查 {script.name} 是否创建了该环境"
             )
+        incomplete.unlink(missing_ok=True)
     return True
 
 

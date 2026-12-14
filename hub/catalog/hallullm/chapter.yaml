@@ -3,7 +3,7 @@ chapter: 6
 title: 幻觉检测与缓解
 toolkit: hallullm
 name: HalluLLM   # hub 左侧目录显示的工具包名；toolkit 是 URL、接口与存储键使用的内部标识
-version: 1.0.2   # 本章独立版本号（与包内 __version__、versions.json 同步）
+version: 1.0.3   # 本章独立版本号（与包内 __version__、versions.json 同步）
 enabled: true
 brief: 幻觉检测与缓解：白盒/黑盒/证据验证检测，推理时缓解（DoLa / CAD / ITI / CoVe）与对话式工作台。
 

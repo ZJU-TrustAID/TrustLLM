@@ -253,3 +253,15 @@ def test_chapter_server_status_reports_installing(tmp_path: Path, monkeypatch) -
     status = manager.status(manifest)
     assert status["state"] == "installing"
     assert status["log"].endswith("fakekit.log")
+
+
+def test_partial_install_retries_even_when_conda_env_exists(tmp_path):
+    manifest = _chapter(tmp_path, script="touch installed.marker\nexit 1\n")
+    kwargs = dict(conda_bin="conda", log_path=tmp_path / "install.log",
+                  env_exists=lambda *_: _marker_exists(tmp_path))
+    with pytest.raises(ChapterEnvError):
+        ensure_chapter_env(manifest, **kwargs)
+    assert _marker_exists(tmp_path)
+    manifest.setup_script.write_text(MARKER_SCRIPT)
+    assert ensure_chapter_env(manifest, **kwargs)
+    assert not ensure_chapter_env(manifest, **kwargs)

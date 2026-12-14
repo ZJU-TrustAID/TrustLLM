@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 
+from .install_progress import current_job
 from .config import HubConfig
 from .registry import ChapterManifest, ManifestError, load_manifest
 
@@ -79,12 +80,20 @@ class ChapterSourceManager:
             self._cloning.add(toolkit)
         try:
             env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/true")
-            result = subprocess.run(
-                ["git", "clone", "--depth", "1", "--branch", branch, "--", url, str(staging)],
-                capture_output=True, text=True, timeout=600, env=env,
-            )
+            job = current_job.get()
+            env["LC_ALL"] = "C"
+            command = ["git", "clone", "--progress", "--depth", "1", "--branch", branch, "--", url, str(staging)]
+            if job:
+                job.cloning = True
+                with job.path.open("ab") as output:
+                    result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, timeout=600, env=env)
+                job.read()
+                message = " ".join(job.tail[-3:])
+            else:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=600, env=env)
+                message = result.stderr or result.stdout or ""
             if result.returncode:
-                raise ChapterSourceError(f"克隆 {toolkit} 失败: {(result.stderr or result.stdout).strip()[-400:]}")
+                raise ChapterSourceError(f"克隆 {toolkit} 失败: {message.strip()[-400:]}")
             manifest = load_manifest(staging / "chapter.yaml")
             if manifest.toolkit != toolkit:
                 raise ChapterSourceError(f"远程仓库的 toolkit 是 {manifest.toolkit}，预期为 {toolkit}")

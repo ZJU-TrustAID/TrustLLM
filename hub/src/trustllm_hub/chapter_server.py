@@ -21,6 +21,7 @@ from typing import Any
 from urllib.request import ProxyHandler, build_opener
 
 from .child_env import chapter_env
+from .install_progress import current_job, clean
 from .config import HubConfig
 from .devices import resolve_auto_device
 from .env_setup import ChapterEnvError, ensure_chapter_env
@@ -84,7 +85,7 @@ class ChapterServerManager:
             "owned": owned,
             "log": str(log_path) if show_log else None,
             # 启动/安装中的进度反馈：日志最后两行（如 vLLM 权重加载百分比、pip 进度）
-            "log_tail": self._log_tail(log_path, lines=2) if show_log and log_path else "",
+            "log_tail": clean(self._log_tail(log_path, lines=2)) if show_log and log_path else "",
         }
 
     # -- control ---------------------------------------------------------------
@@ -132,7 +133,7 @@ class ChapterServerManager:
             self._installing.add(manifest.toolkit)
         if not already:
             try:
-                ensure_chapter_env(
+                created = ensure_chapter_env(
                     manifest, conda_bin=self._config.conda_bin, log_path=self._install_log(manifest.toolkit)
                 )
             except ChapterEnvError as exc:
@@ -141,6 +142,10 @@ class ChapterServerManager:
                 with self._lock:
                     self._installing.discard(manifest.toolkit)
 
+        job = current_job.get()
+        if job:
+            job.read()
+            job.advance(6, [] if already or created else [3, 4, 5])
         config_path: str | None = None
         if server.get("config") is not None:
             config_path = str(self._render_server_config(manifest, server, port, params or {}))

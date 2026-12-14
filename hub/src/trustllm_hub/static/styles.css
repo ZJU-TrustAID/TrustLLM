@@ -380,3 +380,30 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 @media (prefers-reduced-motion:reduce) { .chapter-marksec .config-panel { transition:none; } }
 /* The global environment badge is unrelated to the chapter's explicit snapshot. */
 .chapter-marksec [hidden] { display:none !important; }
+
+/* Chapter setup */
+.chapter-toolbar .chip { white-space: nowrap; flex-shrink: 0; }
+.embed-slot { min-height: 0; overflow: auto; }
+.install {
+  width: min(860px, 100%); min-width: 0; margin: auto; padding: clamp(16px, 3vw, 32px);
+  background: var(--panel); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+}
+.install header, .install-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.install header { justify-content: space-between; font-size: 20px; }
+.install time, .install-detail { font: 13px/1.7 var(--mono); overflow-wrap: anywhere; }
+.install ol { list-style: none; padding: 0; margin: 24px 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); gap: 6px; }
+.install li { border-top: 4px solid var(--border); padding: 12px 4px; font-size: 13px; color: var(--ink-soft); }
+.install li.done { border-color: var(--accent); color: var(--accent-ink); }
+.install li.current { border-color: var(--warn); background: var(--warn-weak); color: var(--warn); font-weight: 600; }
+.install small { display: block; margin-top: 6px; }
+.install progress { width: 100%; accent-color: var(--accent); height: 10px; }
+.install [hidden] { display: none; }
+.install p, .install details { font-size: 13px; line-height: 1.8; color: var(--ink-soft); }
+.install .attention { color: var(--warn); }
+.install.failed .current, .install-error { color: var(--bad); overflow-wrap: anywhere; }
+.install-error:not(:empty) { margin-bottom: 12px; }
+.install details { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 20px; }
+.install summary { cursor: pointer; color: var(--accent-ink); }
+.install-actions { margin-top: 10px; }
+.install pre { max-height: 28vh; overflow: auto; background: #192b25; color: #daede2; padding: 14px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.65 var(--mono); }
+.install pre .danger { color: #ffb19c; }

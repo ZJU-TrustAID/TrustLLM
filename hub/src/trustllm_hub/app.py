@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import release_metadata
+from .install_progress import InstallJob, current_job, clean
 from ._version import __version__
 from .chapter_server import ChapterServerError, ChapterServerManager
 from .chapter_source import ChapterSourceError, ChapterSourceManager
@@ -113,7 +114,15 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=f"章节 {manifest.title} 尚未启用")
         return manifest
 
+    jobs: dict[str, InstallJob] = {}
+    jobs_lock = threading.Lock()
+
     def _server_status(manifest):
+        job = jobs.get(manifest.toolkit)
+        if job and (not job.end or job.error):
+            progress = job.snapshot()
+            state = "failed" if progress["error"] else "starting" if progress["step"] == 6 else "installing"
+            return dict(supported=True, owned=False, state=state, progress=progress)
         status = chapter_servers.status(manifest)
         if chapter_sources.is_cloning(manifest.toolkit):
             status.update(state="installing", log_tail="正在克隆章节源码")
@@ -182,6 +191,9 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         install_id = str(payload.get("install_id") or "")
         update_root = hub_config.root
         command = [sys.executable]
+        with jobs_lock:
+            if any(not job.end and component in ("hub", key) for key, job in jobs.items()):
+                raise HTTPException(409, "请等待章节安装或启动完成后再更新")
         if component != "hub":
             manifest = _manifest_or_404(component)
             if component not in hub_config.chapter_sources:
@@ -422,21 +434,44 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
 
     # -- chapter frontend servers --------------------------------------------------------------
     @app.post("/api/chapters/{toolkit}/server/start")
-    def chapter_server_start(toolkit: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    def chapter_server_start(toolkit: str, payload: dict[str, Any] = Body(default={}),
+                             background: bool = False) -> dict[str, Any]:
+        manifest = _manifest_or_404(toolkit)
+        with jobs_lock:
+            job = jobs.get(toolkit)
+            if job and not job.end:
+                return _server_status(manifest)
+            if background:
+                job = InstallJob(hub_config.workspace / "frontend_servers" / f"{toolkit}.log")
+                jobs[toolkit] = job
+                threading.Thread(target=job.run, args=(lambda: _launch(toolkit, payload),),
+                                 name=f"launch-{toolkit}", daemon=True).start()
+                return _server_status(manifest)
+            jobs.pop(toolkit, None)
+        try:
+            return _launch(toolkit, payload)
+        except (ChapterSourceError, ChapterServerError, ManifestError) as exc:
+            raise HTTPException(400 if isinstance(exc, ManifestError) else 502, clean(str(exc))) from exc
+
+    @app.get("/api/chapters/{toolkit}/server/install-log")
+    def install_log(toolkit: str):
+        _manifest_or_404(toolkit)
+        job = jobs.get(toolkit)
+        return Response(job.logs() if job else "", media_type="text/plain",
+                        headers={"Cache-Control": "no-store", "Content-Disposition": "attachment"})
+
+    def _launch(toolkit, payload):
         manifest = _manifest_or_404(toolkit)
         params = payload if isinstance(payload, dict) else {}
-        try:
-            installed = chapter_sources.ensure(toolkit)
-            if installed is not None:
-                registry.replace(installed)
-                manifest = installed
-            return chapter_servers.start(manifest, params=params)
-        except ChapterSourceError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-        except ChapterServerError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-        except ManifestError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        installed = chapter_sources.ensure(toolkit)
+        if installed is not None:
+            registry.replace(installed)
+            manifest = installed
+        job = current_job.get()
+        if job:
+            job.read()
+            job.advance(2, [] if job.cloning else [1])
+        return chapter_servers.start(manifest, params=params)
 
     @app.post("/api/chapters/{toolkit}/server/stop")
     def chapter_server_stop(toolkit: str) -> dict[str, Any]:

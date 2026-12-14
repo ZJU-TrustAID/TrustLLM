@@ -86,7 +86,7 @@ const Workbench = {
       roles: [], paramValues: {},
       storedEnv: loadStoredEnv(toolkit),   // 章节前端回传值；null = 尚未回传
       status: null,                        // 最近一次 /server 状态
-      startedAt: null, startTimer: null,   // 启动进度
+      submitting: false, startTimer: null,   // 启动进度
       slot: null, frame: null,             // 固定容器 + 常驻 iframe
       snapshot: null, snapshotRequests: new Map(),
       autostarted: false,
@@ -302,35 +302,44 @@ const Workbench = {
     d.btnServer.disabled = state === "ready" || state === "starting" || state === "installing";
     d.btnStop.disabled = !status || !status.owned;
     d.btnReset.disabled = !st.frame;
-    const tail = status && status.log_tail ? ` · ${status.log_tail}` : "";
-    if (state === "installing") {
-      // 首次使用：章节 conda 环境缺失，hub 正在跑该章 setup.sh（pip 下载可能很久）。
-      this.setSub(st, t("chapter.sub.installing") + tail);
-    } else if (state === "starting") {
-      this.setSub(st, t("chapter.sub.starting") + (st.startedAt ? ` (${Math.round((Date.now() - st.startedAt) / 1000)}s)` : "") + tail);
-    } else {
-      this.setSub(st, "");
+    this.setSub(st, "");
+    if (status?.progress && st.slot) {
+      renderInstall(st, status.progress, () => this.startServer(st));
     }
   },
 
   /* ---- 交互前端服务 ---- */
   async refreshServer(st) {
+    this.clearStartTimer(st);
+    const request = st.request = Symbol();
     let status;
     try {
       status = await HUB.get(`/api/chapters/${st.toolkit}/server`);
-    } catch (err) { return null; }
+    } catch (err) {
+      if (request === st.request) {
+        st.startTimer = setTimeout(() => this.refreshServer(st), 4000);
+        if (st === this.active) this.setSub(st, lang() === "en" ? "Reconnecting…" : "正在重新连接…");
+      }
+      return null;
+    }
+    if (request !== st.request) return null;
     st.status = status;
     if (status.state === "ready") {
-      st.startedAt = null;
       this.clearStartTimer(st);
       Shell.setChapterState(st.toolkit, t("sidebar.ready"));
       // 已有常驻 iframe 就保留（哪怕服务是被别人重启的，章节前端的轮询会自己接上）
       if (!st.frame) this.mountFrame(st);
-    } else if (status.state !== "starting" && status.state !== "installing") {
-      st.startedAt = null;
+    } else if (status.state === "starting" || status.state === "installing") {
+      const label = status.progress ? installSteps()[status.progress.step-1] : t("chip." + status.state);
+      Shell.setChapterState(st.toolkit, label);
+      st.startTimer = setTimeout(() => this.refreshServer(st), 2000);
+    } else {
       this.clearStartTimer(st);
-      Shell.setChapterState(st.toolkit, t("sidebar.stopped"));
+      Shell.setChapterState(st.toolkit, t(status.progress?.error ? "chip.failed" : "sidebar.stopped"));
       this.destroyFrame(st);
+      if (st === this.active && status.progress?.error && this.isEnvError(status.progress.error)) {
+        this.showEnvModal(st, this.missingRoles(st), status.progress.error);
+      }
     }
     this.renderServer(st);
     return status;
@@ -372,7 +381,7 @@ const Workbench = {
   },
 
   clearStartTimer(st) {
-    clearInterval(st.startTimer);
+    clearTimeout(st.startTimer);
     st.startTimer = null;
   },
 
@@ -444,22 +453,14 @@ const Workbench = {
       if (st === this.active) this.showEnvModal(st, missing);
       return;
     }
-    st.startedAt = Date.now();
-    this.renderServer(st);
-    // 启动期间每 2s 轮询一次，把 vLLM 等后端的加载进度显示在工具栏。
-    this.clearStartTimer(st);
-    st.startTimer = setInterval(() => {
-      HUB.get(`/api/chapters/${st.toolkit}/server`).then((s) => {
-        st.status = s;
-        if (s.state === "installing" || s.state === "starting") this.renderServer(st);
-      }).catch(() => {});
-    }, 2000);
+    if (st.submitting) return;
+    st.submitting = true;
+    st.request = null;
     try {
-      const status = await HUB.post(`/api/chapters/${st.toolkit}/server/start`, {
+      const status = await HUB.post(`/api/chapters/${st.toolkit}/server/start?background=true`, {
         models: this.collectRoles(st),
         common: { ...effectiveEnv(st), lang: lang() },
       });
-      this.clearStartTimer(st);
       await this.refreshServer(st);
       if (status.state === "ready" && st === this.active) toast(t("chapter.toast.ready"));
     } catch (err) {
@@ -469,7 +470,7 @@ const Workbench = {
       // 服务端仍判定环境不全（如角色填了 API 源）：同样走弹窗，而不是一闪而过的 toast。
       if (this.isEnvError(err)) this.showEnvModal(st, this.missingRoles(st), err.message);
       else toast(t("chapter.toast.startFailed") + err.message, true);
-    }
+    } finally { st.submitting = false; }
   },
 
   /* 停止 = 停掉该章服务进程并销毁它的 iframe（章内未保存的状态随之丢失）；其它章节不受影响 */

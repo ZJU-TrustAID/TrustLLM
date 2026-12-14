@@ -31,3 +31,11 @@
 - 上述都是工具包自报事件，不计入教材页面 PV，也不是实验次数。离线使用不会产生检查记录。
 
 数据库使用 `TOOLKIT_STATS_DB` 指定的持久绝对路径；`TOOLKIT_INSTALL_SALT` 发版间保持不变。已有历史数据不清空，旧 `hallucination` 标识归入 HalluLLM 展示。官网版本缓存命中不会跳过统计；统计写入或转发失败不应阻断版本响应。
+
+## 章节首次启动
+
+工作台调用 `POST /api/chapters/{toolkit}/server/start?background=true`，同一 Hub 进程内同章重复请求复用正在执行的任务。原同步接口仍可使用。页面每两秒通过 `GET /api/chapters/{toolkit}/server` 查看当前阶段，服务就绪后自动打开章节。关闭浏览器不影响安装，请保持 Hub 进程运行。重启 Hub 后无法接管之前的任务。
+
+Hub 负责获取源码、检查环境和启动服务。章节安装脚本在创建环境、安装依赖、验证依赖前分别输出 `[hub-stage] 3`、`[hub-stage] 4`、`[hub-stage] 5`。Git 百分比仅对应当前操作，pip 百分比仅对应当前文件。部分 pip 版本在输出重定向后只显示文件大小。长时间无新日志也可能是依赖求解或编译。
+
+面板保留最近 120 行，可通过 `GET /api/chapters/{toolkit}/server/install-log` 下载本次启动日志。接口遮盖常见凭据格式，分享前请复核敏感信息。本地原始日志位于工作区的 `frontend_servers` 目录。安装失败后保留同名 `.incomplete` 文件，重试会再次运行安装脚本，成功后自动删除标记。

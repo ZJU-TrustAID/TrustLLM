@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import subprocess
 import socket
+import time
 import json
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def test_hub_clones_installs_and_starts_only_on_first_start(tmp_path):
     _git(remote, "config", "user.name", "Test")
     _git(remote, "config", "user.email", "test@example.org")
     (remote / "chapter.yaml").write_text(manifest_text, encoding="utf-8")
-    (remote / "setup.sh").write_text("#!/bin/sh\ntouch env-ready\n", encoding="utf-8")
+    (remote / "setup.sh").write_text("#!/bin/sh\necho '[hub-stage] 4'\nsleep 0.4\ntouch env-ready\n", encoding="utf-8")
     (remote / "web_demo").mkdir()
     (remote / "web_demo" / "server.py").write_text(
         "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
@@ -93,7 +94,19 @@ def test_hub_clones_installs_and_starts_only_on_first_start(tmp_path):
         chapters = client.get("/api/chapters").json()
         assert [chapter["toolkit"] for chapter in chapters] == ["hallullm"]
         assert not (root / "workspace" / "HalluLLM").exists()
-        assert client.post("/api/chapters/hallullm/server/start", json={}).status_code == 200
+        base = "/api/chapters/hallullm/server"
+        for _ in range(2):
+            assert client.post(base + "/start?background=true", json={}).json()["state"] == "installing"
+        steps = set()
+        for _ in range(200):
+            status = client.get(base).json()
+            if status["state"] in ("failed", "ready"):
+                break
+            steps.add(status["progress"]["step"])
+            time.sleep(0.05)
+        assert status["state"] == "ready", status
+        assert 4 in steps
+        assert client.get(base + "/install-log").text.count("[hub-stage] 4") == 1
         assert (root / "workspace" / "HalluLLM" / "env-ready").is_file()
         installed_at = (root / "workspace" / "HalluLLM" / "env-ready").stat().st_mtime_ns
         assert (root / "workspace" / "HalluLLM" / ".git").is_dir()
