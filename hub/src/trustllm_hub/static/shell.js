@@ -111,7 +111,6 @@ const Shell = {
     // 旧版后端进程的 hub-info 没有 version 字段时保持角标原样（重启后端后生效）。
     if (!this.localVersion) return;
     this.repo = String(info.update_check_repo || "");
-    this.updateBase = String(info.update_check_base || "");
     this.running = info.running;
     this.maxRuns = info.max_concurrent_runs;
     this.latest = null;
@@ -140,7 +139,7 @@ const Shell = {
 
   async checkUpdate() {
     if (!this.repo) return null;
-    const latest = await fetchLatestVersion(this.repo, this.updateBase, this.localVersion);
+    const latest = await fetchLatestVersion();
     if (latest) {
       this.latest = latest;
       this.renderBadge();
@@ -157,7 +156,7 @@ const Shell = {
     const latest = await this.checkUpdate();
     if (latest && this.hasUpdate()) this.showUpdateModal();
     else if (latest) toast(t("update.latest"));
-    else toast(t("update.checkFailed"), true);
+    else toast(checkError, true);
   },
 
   showUpdateModal() {
@@ -193,14 +192,7 @@ const Shell = {
     modal.addEventListener("click", (event) => event.stopPropagation());
     mask.append(modal);
     document.body.append(mask);
-    fetchRemoteText(this.repo, "hub/CHANGELOG.md").then((text) => {
-      const box = body.querySelector(".changelog-box");
-      box.classList.remove("muted");
-      box.innerHTML = mdToHtml(text);
-    }).catch(() => {
-      const box = body.querySelector(".changelog-box");
-      box.textContent = t("update.logFailed");
-    });
+    loadReleaseNotes(body.querySelector(".changelog-box"), this.localVersion, this.latest);
   },
 
   async waitForHubRestart(target) {
@@ -466,50 +458,53 @@ function validateEnvModel(box) {
   });
 }
 
-/* ---- 更新检查工具 ----
- * 远端唯一事实源是仓库根 versions.json（main 分支）：官网版本代理优先（官网服务器代拉并按组件
- * 与本地版本统计拉取次数，base 来自 /api/hub-info 的 update_check_base），不可达时回退
- * raw.githubusercontent / jsdelivr 直连；CHANGELOG 与 Releases 链接始终直连 GitHub。
- * fork/内网镜像可通过 hub.config.local.json 的 update_check_repo / update_check_base 覆盖。
- * 测试钩子：localStorage["update.test.remote"] 可模拟「远端最新版本」离线验证提醒 UI。
- */
-const UPDATE_TIMEOUT_MS = 5000;
+const updateEnglish = () => document.documentElement.lang.startsWith("en");
+let checkError = "";
 
-function updateSources(repo, base, localVersion) {
-  const site = base || "https://trustllm.trustaid.net";
-  return [`${site}/api/toolkit/versions/?c=hub&i=${encodeURIComponent(Shell.installId())}` +
-    (localVersion ? `&v=${encodeURIComponent(localVersion)}` : "")];
+async function updateMetadata(path, params) {
+  const response = await fetch("/api/" + path + "?" + new URLSearchParams(params), {
+    cache: "no-store", signal: AbortSignal.timeout(20000),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "SITE_ERROR");
+  return data;
 }
 
-async function fetchWithTimeout(url, timeoutMs) {
-  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response;
-}
-
-async function fetchRemoteText(repo, path, timeoutMs) {
-  const urls = [
-    `https://raw.githubusercontent.com/${repo}/main/${path}`,
-    `https://cdn.jsdelivr.net/gh/${repo}@main/${path}`,
-  ];
-  for (const url of urls) {
-    try {
-      return await (await fetchWithTimeout(url, timeoutMs || UPDATE_TIMEOUT_MS)).text();
-    } catch (err) { /* 尝试下一个镜像 */ }
-  }
-  throw new Error("unreachable");
-}
-
-async function fetchLatestVersion(repo, base, localVersion) {
+async function fetchLatestVersion() {
   const forced = localStorage.getItem("update.test.remote");
   if (forced) return forced;
-  for (const url of updateSources(repo, base, localVersion)) {
-    try {
-      const data = await (await fetchWithTimeout(url, UPDATE_TIMEOUT_MS)).json();
-      if (data && typeof data.hub === "string" && data.hub) return data.hub;
-    } catch (err) { /* 尝试下一个镜像 */ }
+  try {
+    const data = await updateMetadata("check-update", { i: Shell.installId(), v: Shell.localVersion });
+    if (!data["hub"]) throw new Error("MISSING_VERSION");
+    return data["hub"];
+  } catch (err) {
+    const messages = {
+      SITE_TIMEOUT: ["连接官网超时，请检查服务器代理", "Website timed out. Check the server proxy."],
+      SITE_UNREACHABLE: ["服务器无法连接官网", "The server cannot reach the website."],
+      SITE_ERROR: ["官网版本服务暂时不可用", "Version service unavailable."],
+      MISSING_VERSION: ["未获取到此组件的版本", "Component version unavailable."],
+    };
+    checkError = (messages[err.message] || ["无法连接工具包后端", "Cannot reach the toolkit server."])[updateEnglish() ? 1 : 0];
+    return null;
   }
-  return null;
+}
+
+async function loadReleaseNotes(box, from, to) {
+  const en = updateEnglish();
+  box.textContent = en ? "Loading…" : "正在加载更新日志…";
+  try {
+    const data = await updateMetadata("changelog", { from, to, lang: en ? "en" : "zh" });
+    box.classList.remove("muted");
+    box.innerHTML = mdToHtml(data.changelog);
+  } catch {
+    box.textContent = en ? "Release notes unavailable. " : "更新日志暂时无法加载。";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn";
+    retry.textContent = en ? "Retry" : "重新加载";
+    retry.onclick = () => loadReleaseNotes(box, from, to);
+    box.append(retry);
+  }
 }
 
 function compareVersions(a, b) {

@@ -18,6 +18,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import release_metadata
 from ._version import __version__
 from .chapter_server import ChapterServerError, ChapterServerManager
 from .chapter_source import ChapterSourceError, ChapterSourceManager
@@ -36,7 +37,7 @@ UPDATE_SCRIPT_NAME = "scripts/one_click_update.py"
 
 
 def _loopback_origin_ok(origin: str) -> bool:
-    if not origin:
+    if not origin or release_metadata.trusted_origin(origin):
         return True
     parsed = urlsplit(origin)
     return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost")
@@ -162,6 +163,12 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         return result
 
     # -- one-click source update ----------------------------------------------------
+    @app.get("/api/check-update")
+    @app.get("/api/changelog")
+    def release_info(request: Request):
+        status, data = release_metadata.metadata(request.url.path, request.url.query, hub_config.update_check_base)
+        return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
+
     @app.post("/api/update")
     def one_click_update(request: Request, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         if request.headers.get("x-trustllm-update") != "1":
@@ -450,6 +457,8 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
     )
     async def proxy_chapter(toolkit: str, path: str, request: Request) -> Response:
+        if path == "api/update" and not _loopback_origin_ok(request.headers.get("origin") or ""):
+            raise HTTPException(403, "不接受跨站更新请求")
         if not registry.has(toolkit):
             raise HTTPException(status_code=404, detail=f"未注册的章节工具包: {toolkit}")
         manifest = registry.get(toolkit)
