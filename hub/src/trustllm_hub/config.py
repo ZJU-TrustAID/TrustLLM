@@ -20,7 +20,8 @@ DEFAULTS: dict[str, Any] = {
     "conda_bin": "conda",
     "workspace_dir": "workspace",
     # Directories scanned for chapter.yaml: the directory itself and its direct
-    # children. The default scans the repository root's top-level folders.
+    # children. Catalog manifests cover chapters before their workspace clone
+    # exists. Existing root-level checkouts remain a development fallback.
     "chapter_dirs": ["."],
     # Only explicitly listed chapters can be cloned by the hub.
     "chapter_sources": {},
@@ -120,13 +121,21 @@ class HubConfig:
     def iter_chapter_dirs(self) -> list[Path]:
         """Directories to scan for chapter.yaml, excluding hub-internal folders."""
         found: list[Path] = []
+        managed = set()
+        for toolkit, source in self.chapter_sources.items():
+            name = source.get("directory", "")
+            candidate = self.workspace / name
+            if name and Path(name).name == name and _manifest_toolkit(candidate) == toolkit:
+                found.append(candidate)
+                managed.add(toolkit)
         for base in self.chapter_roots:
             candidates = [base, *sorted(p for p in base.iterdir() if p.is_dir())] if base.is_dir() else []
             for candidate in candidates:
                 if candidate.name.startswith(".") or candidate.name in _EXCLUDED_DIR_NAMES:
                     continue
                 if (candidate / "chapter.yaml").is_file():
-                    found.append(candidate)
+                    if not managed or _manifest_toolkit(candidate) not in managed:
+                        found.append(candidate)
         return found
 
     def find_chapter_dir(self, toolkit: str) -> Path | None:

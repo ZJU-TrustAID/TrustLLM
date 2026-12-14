@@ -78,7 +78,7 @@ class OneClickUpdateTest(unittest.TestCase):
         self.assertTrue(result["updated"])
         self.assertTrue(result["dependencies_installed"])
         args = json.loads((self.tmp / "pip-args.json").read_text())
-        self.assertEqual(args, ["install", "--disable-pip-version-check", "-e", str(self.work / "hub")])
+        self.assertEqual(args, ["install", "--disable-pip-version-check", "-e", str(self.work.resolve() / "hub")])
         self.assertEqual(result["changed"], [{
             "component": "hub", "from_version": "1.0.1", "to_version": "1.0.2",
         }])

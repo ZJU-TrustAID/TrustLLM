@@ -12,6 +12,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
+import httpx
 import yaml
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -167,16 +168,52 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="请从工具包页面发起更新")
         if not _loopback_origin_ok(request.headers.get("origin") or ""):
             raise HTTPException(status_code=403, detail="不接受跨站更新请求")
-        script = hub_config.root / UPDATE_SCRIPT_NAME
+        component = payload.get("toolkit", "hub")
+        if not isinstance(component, str) or not component.strip():
+            raise HTTPException(400, "工具包名称无效")
+        component = component.strip().lower()
+        install_id = str(payload.get("install_id") or "")
+        update_root = hub_config.root
+        command = [sys.executable]
+        if component != "hub":
+            manifest = _manifest_or_404(component)
+            if component not in hub_config.chapter_sources:
+                raise HTTPException(409, "仅支持已配置来源的章节")
+            status = chapter_servers.status(manifest)
+            if status.get("state") == "ready" and status.get("owned"):
+                # Keep chapter-specific busy checks, interpreter and restart arguments.
+                try:
+                    with httpx.Client(trust_env=False, timeout=2150) as client:
+                        response = client.post(
+                            f"http://127.0.0.1:{status['port']}/api/update",
+                            headers={"X-TrustLLM-Update": "1"},
+                            json={"install_id": install_id},
+                        )
+                    return JSONResponse(response.json(), status_code=response.status_code)
+                except (httpx.HTTPError, ValueError) as exc:
+                    raise HTTPException(502, "无法获取章节更新结果") from exc
+            if status.get("state") != "stopped":
+                raise HTTPException(409, "请等待章节启动完成或使用独立页面更新")
+            try:
+                installed = chapter_sources.ensure(component)
+            except ChapterSourceError as exc:
+                raise HTTPException(502, str(exc)) from exc
+            if installed is None:
+                raise HTTPException(409, "章节尚未安装")
+            update_root = installed.directory
+            if installed.setup_env:
+                command = [hub_config.conda_bin, "run", "--no-capture-output", "-n", installed.setup_env, "python"]
+        elif runner.active_count():
+            raise HTTPException(409, "请等待运行任务结束后再更新 Hub")
+        script = update_root / UPDATE_SCRIPT_NAME
         if not script.is_file():
             raise HTTPException(status_code=500, detail="缺少 scripts/one_click_update.py")
-        install_id = str(payload.get("install_id") or "")
         env = dict(os.environ)
         env.setdefault("TRUSTLLM_UPDATE_REPORT_URL", "https://trustllm.trustaid.net/api/toolkit/updates/")
         try:
             proc = subprocess.run(
-                [sys.executable, str(script), "--component", "hub", "--install-id", install_id],
-                cwd=str(hub_config.root), env=env, capture_output=True, text=True, timeout=2100,
+                [*command, str(script), "--component", component, "--install-id", install_id],
+                cwd=str(update_root), env=env, capture_output=True, text=True, timeout=2100,
             )
         except subprocess.TimeoutExpired as exc:
             raise HTTPException(status_code=504, detail="一键更新超时，请检查网络后重试") from exc
@@ -195,6 +232,9 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
                 "NOT_A_GIT_CHECKOUT", "NOT_FAST_FORWARD",
             }
             raise HTTPException(status_code=409 if blocked else 500, detail=result.get("message") or result)
+        if component != "hub":
+            registry.replace(load_manifest(update_root / "chapter.yaml"))
+            return {**result, "restart_required": False}
         if result.get("updated") and not os.environ.get("TRUSTLLM_UPDATE_NO_RESTART"):
             def restart_hub() -> None:
                 time.sleep(1.0)
@@ -202,7 +242,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
                 runner.shutdown()
                 os.execv(sys.executable, _restart_argv())
             threading.Thread(target=restart_hub, daemon=True).start()
-        return {**result, "restart_required": True}
+        return {**result, "restart_required": bool(result.get("updated"))}
 
     # -- model validation -----------------------------------------------------------
     @app.get("/api/devices")
