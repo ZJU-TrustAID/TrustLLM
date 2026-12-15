@@ -206,9 +206,10 @@ function qs(name) { return new URLSearchParams(location.search).get(name); }
 
 /* ---- 设备下拉（auto/cpu + nvidia-smi 枚举的 GPU，含空闲显存） ---- */
 function fillDeviceOptions(select) {
-  select.append(el("option", { value: "auto" }, t("env.device.auto")));
-  select.append(el("option", { value: "cpu" }, "cpu"));
+  const auto = el("option", { value: "auto" }, "auto");
+  select.append(auto, el("option", { value: "cpu" }, "cpu"));
   return HUB.get("/api/devices").then((info) => {
+    auto.textContent = info.gpus.length ? t("env.device.auto") : t("env.device.runtime");
     for (const gpu of info.gpus || []) {
       const value = `cuda:${gpu.index}`;
       const free = (gpu.memory_free_mb / 1024).toFixed(1);
@@ -216,7 +217,7 @@ function fillDeviceOptions(select) {
       select.append(el("option", { value }, `${value} · ${gpu.name}（空闲 ${free} GB / ${total} GB）`));
     }
   }).catch(() => {
-    for (let i = 0; i < 8; i++) select.append(el("option", { value: `cuda:${i}` }, `cuda:${i}`));
+    auto.textContent = t("env.device.failed");
   });
 }
 /* 选中存在的选项；不存在（如换主机后残留的 cuda:N）时回退 fallback */

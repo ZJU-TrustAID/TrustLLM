@@ -219,10 +219,9 @@ class ChapterServerManager:
         template = server["config"]
         flat: dict[str, Any] = {"port": port}
         flat.update(_flatten(params))
-        # 交互服务与一次性运行共用同一套设备语义：auto 在 hub 侧解析成具体
-        # cuda:N（空闲显存最大的卡），各章进程才不会各自默认挤到 cuda:0。
+        # Chapters with a runtime probe resolve auto in their own PyTorch environment.
         device = str(flat.get("common.device") or "")
-        if device == "auto":
+        if device == "auto" and not server.get("resolve_device_in_chapter"):
             resolved = resolve_auto_device()
             if resolved:
                 flat["common.device"] = resolved

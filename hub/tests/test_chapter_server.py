@@ -232,3 +232,10 @@ def test_concurrent_starts_leave_one_server_that_the_hub_owns(tmp_path) -> None:
         assert manager.status(manifest)["state"] == "stopped"
     finally:
         manager.stop(manifest.toolkit)
+
+
+def test_chapter_can_resolve_auto_in_its_runtime(tmp_path, monkeypatch):
+    manager, manifest = _manager_with_server_chapter(tmp_path, monkeypatch, resolved="cuda:6")
+    server = dict(manifest.frontend_server, resolve_device_in_chapter=True)
+    path = manager._render_server_config(manifest, server, port=8790, params=PARAMS)
+    assert json.loads(path.read_text("utf-8"))["device"] == "auto"

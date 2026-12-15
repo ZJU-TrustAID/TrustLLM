@@ -77,6 +77,8 @@ window.UI_TEXT.zh = Object.assign(window.UI_TEXT.zh || {}, {
   "env.validateOk": "校验通过",
   "env.validateBad": "存在未通过项",
   "env.validateFailed": "校验失败：",
+  "env.device.runtime": "auto（由章节自动选择）",
+  "env.device.failed": "auto（设备检测失败）",
   "env.device.auto": "auto（自动·选空闲显存最大的卡）",
   "summary.prefix": "模型",
   "summary.unset": "未设置路径",

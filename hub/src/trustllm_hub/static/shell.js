@@ -414,7 +414,15 @@ function renderEnvForm(container, onChange) {
 
   const row = el("div", { class: "row", style: "margin-top:4px" });
   const device = el("select", { id: "env-device", onchange: (e) => { common.device = e.target.value; CommonStore.save(common); if (onChange) onChange(); } });
-  fillDeviceOptions(device).then(() => syncEnvInputs());
+  fillDeviceOptions(device).then(() => {
+    if (!device.isConnected) return;
+    syncEnvInputs();
+    if (device.value !== common.device) {
+      common.device = device.value;
+      CommonStore.save(common);
+      if (onChange) onChange();
+    }
+  });
   const dtype = el("select", { id: "env-dtype", onchange: (e) => { common.dtype = e.target.value; CommonStore.save(common); if (onChange) onChange(); } });
   for (const opt of ["auto", "bfloat16", "float16", "float32"]) dtype.append(el("option", { value: opt }, opt));
   dtype.value = common.dtype;

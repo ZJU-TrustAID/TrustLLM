@@ -267,7 +267,8 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
     @app.get("/api/devices")
     def devices() -> dict[str, Any]:
         """GPU inventory for the device dropdown (empty when nvidia-smi is absent)."""
-        return {"gpus": list_gpus(), "auto_device": resolve_auto_device()}
+        gpus = list_gpus()
+        return {"gpus": gpus, "auto_device": resolve_auto_device(gpus)}
 
     @app.get("/api/models/local")
     def models_local() -> list[dict[str, Any]]:

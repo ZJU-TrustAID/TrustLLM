@@ -76,6 +76,8 @@ window.UI_TEXT.en = Object.assign(window.UI_TEXT.en || {}, {
   "env.validateOk": "Validation passed",
   "env.validateBad": "Some checks failed",
   "env.validateFailed": "Validation failed: ",
+  "env.device.runtime": "auto (selected by chapter)",
+  "env.device.failed": "auto (device detection failed)",
   "env.device.auto": "auto (pick the GPU with most free memory)",
   "summary.prefix": "Model",
   "summary.unset": "no path set",

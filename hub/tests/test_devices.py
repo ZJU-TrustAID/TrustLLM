@@ -88,3 +88,13 @@ def test_run_with_auto_device_writes_resolved_yaml(hub_env, monkeypatch) -> None
     status = manager.get(session).status()
     assert status["config"]["common"]["device"] == "cuda:5"
     assert status["device_resolution"] == {"requested": "auto", "resolved": "cuda:5"}
+
+
+def test_visible_devices_use_logical_indices(monkeypatch):
+    from trustllm_hub.devices import list_gpus
+    monkeypatch.setattr("trustllm_hub.devices._query_nvidia_smi", lambda: SAMPLE_SMI)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1,0")
+    assert [g["index"] for g in list_gpus()] == [0, 1]
+    assert resolve_auto_device() == "cuda:0"
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    assert list_gpus() == []

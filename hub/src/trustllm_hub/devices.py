@@ -8,6 +8,7 @@ Two consumers:
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from typing import Any
@@ -60,12 +61,24 @@ def list_gpus() -> list[dict[str, Any]]:
     output = _query_nvidia_smi()
     if not output:
         return []
-    return parse_smi_output(output)
+    gpus = parse_smi_output(output)
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is None:
+        return gpus
+    physical = {gpu["index"]: gpu for gpu in gpus}
+    logical = []
+    for token in visible.split(","):
+        token = token.strip()
+        if not token.isdecimal() or int(token) not in physical:
+            break
+        logical.append(dict(physical.pop(int(token)), index=len(logical)))
+    return logical
 
 
-def resolve_auto_device() -> str | None:
+def resolve_auto_device(gpus: list[dict[str, Any]] | None = None) -> str | None:
     """``cuda:N`` of the GPU with the most free memory, or None without GPU info."""
-    gpus = list_gpus()
+    if gpus is None:
+        gpus = list_gpus()
     if not gpus:
         return None
     best = max(gpus, key=lambda gpu: (gpu["memory_free_mb"], -gpu["index"]))
