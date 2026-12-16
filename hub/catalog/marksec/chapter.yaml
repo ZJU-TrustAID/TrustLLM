@@ -3,7 +3,7 @@ chapter: 7
 title: 文本水印
 toolkit: marksec
 name: MarkSec   # hub 左侧目录显示的工具包名；toolkit 是内部标识（URL/接口/存储键），保持不变
-version: 1.0.2   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.3   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: MarkSec 文本水印实验台：独立选择水印与 LLMP、SIRA、SA 擦除方法，比较检测证据。
 
@@ -17,8 +17,9 @@ frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
   autostart: true        # 模型由 worker 持有；默认每次请求结束释放，可选常驻到倒计时结束
   server:
+    resolve_device_in_chapter: true
     # 复用 MarkSec 自带工具包 API；启动器读取 hub 渲染的配置（模型/设备/端口）。
-    command: ["{conda}", "run", "--no-capture-output", "-n", "marksec", "python", "-m", "src.api.serve",
+    command: ["{conda}", "run", "--no-capture-output", "-n", "marksec", "python", "-m", "web_demo.server",
               "--config", "{config}"]
     port: 8783           # 端口约定：8781 hallucination / 8782 guardrail / 8783 marksec
     ready_path: /api/health
@@ -38,7 +39,7 @@ frontend:
   entry: /
 
 backend:
-  command: ["{conda}", "run", "--no-capture-output", "-n", "marksec", "python", "-m", "src.hub_adapter",
+  command: ["{conda}", "run", "--no-capture-output", "-n", "marksec", "python", "-m", "marksec.hub_adapter",
             "--config", "{yaml}", "--output-dir", "{output_dir}"]
   timeout: 3600
 

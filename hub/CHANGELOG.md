@@ -14,6 +14,7 @@
 
 ### Changed
 
+- 同步六个章节的内置清单，更新环境名、启动入口和默认模型。GuardLLM、HalluLLM、JailLLM 和 MarkSec 现在由章节自行选择运行设备。
 - 启动章节前端服务与一键运行之前，hub 先按 `models/<org>/<name>`（兼容平铺的 `models/<name>`）查本地完整副本：命中就把该角色改传本地路径，章节直接加载、不再下载；一键运行的 `status.json` 以 `model_resolution` 记录这次改写，会话 `config.yaml` 记录真正加载的路径。未命中时仍传仓库 ID，由章节在首次真实运行时下载。
 - `GET /api/models/local` 扫描两层（`models/<name>` 与 `models/<org>/<name>`，后者显示为 `org/name`），只列完整副本。
 - `POST /api/models/validate` 对 HuggingFace 条目增加恒为通过的信息项「本地副本」（已下载到 … / 未下载，首次运行时下载到 …）。

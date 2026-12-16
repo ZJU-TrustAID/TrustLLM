@@ -18,6 +18,7 @@ frontend:
   languages: [zh, en]    # 该章前端支持的界面语言（英文文案见 chapter.en.yaml；ENGLISH_VERSION.md §2.3）
   autostart: true        # 教学演示无模型权重，进入工作台即自动启动
   server:
+    resolve_device_in_chapter: true
     # 真后端工作台：轻服务架构——服务进程不持有权重，真实调用在 worker 子进程中
     # 执行，显存随进程退出释放。默认（空闲释放为 0）每次调用新起一个 worker、结束即退出；
     # 工作台把「空闲释放」设为大于 0 后 worker 在两次调用之间保留，加载后 N 分钟自动释放，

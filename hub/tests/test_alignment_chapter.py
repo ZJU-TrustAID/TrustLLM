@@ -1,4 +1,4 @@
-"""第四章 alignment_toolkit 清单可被 hub 正常加载。"""
+"""第四章 alignllm 清单可被 hub 正常加载。"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -16,7 +16,7 @@ def test_alignment_manifest() -> None:
     assert manifest.title == "安全对齐"
     # 后端命令走 hub_adapter 契约
     joined = " ".join(manifest.backend["command"])
-    assert "alignment_toolkit.hub_adapter" in joined and "{yaml}" in joined and "{output_dir}" in joined
+    assert "alignllm.hub_adapter" in joined and "{yaml}" in joined and "{output_dir}" in joined
     # 前端服务与端口约定
     assert manifest.frontend_server["port"] == 8786
     assert manifest.frontend_server["ready_path"] == "/api/health"

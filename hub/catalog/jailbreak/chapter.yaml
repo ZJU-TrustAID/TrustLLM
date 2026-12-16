@@ -18,6 +18,7 @@ frontend:
   mode: proxy            # 经 hub 同源反代访问（浏览器只需 hub 一个端口）
   autostart: true        # 默认预设回放；每次实时实验独立进程加载，结束即释放
   server:
+    resolve_device_in_chapter: true
     # 复用工具包自带教学前端（website/）；启动器读取 hub 渲染的配置（模型/设备/端口）。
     command: ["{conda}", "run", "--no-capture-output", "-n", "jailbreak-toolkit", "python", "website/server.py",
               "--config", "{config}"]
