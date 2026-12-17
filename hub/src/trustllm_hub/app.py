@@ -83,12 +83,22 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
     chapter_sources = ChapterSourceManager(hub_config)
     proxy_gateway = ProxyGateway()
 
+    def shutdown_services():
+        try:
+            runner.shutdown()
+        finally:
+            chapter_servers.stop_all()
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        yield
-        runner.shutdown()
-        chapter_servers.stop_all()
-        await proxy_gateway.aclose()
+        try:
+            chapter_servers.recover_all(registry.all())
+            yield
+        finally:
+            try:
+                shutdown_services()
+            finally:
+                await proxy_gateway.aclose()
 
     app = FastAPI(
         title="TrustLLM Toolkit Hub",
@@ -249,8 +259,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         if result.get("updated") and not os.environ.get("TRUSTLLM_UPDATE_NO_RESTART"):
             def restart_hub() -> None:
                 time.sleep(1.0)
-                chapter_servers.stop_all()
-                runner.shutdown()
+                shutdown_services()
                 os.execv(sys.executable, _restart_argv())
             threading.Thread(target=restart_hub, daemon=True).start()
         return {**result, "restart_required": bool(result.get("updated"))}
@@ -469,7 +478,10 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
     @app.post("/api/chapters/{toolkit}/server/stop")
     def chapter_server_stop(toolkit: str) -> dict[str, Any]:
         manifest = _manifest_or_404(toolkit)
-        stopped = chapter_servers.stop(manifest.toolkit)
+        try:
+            stopped = chapter_servers.stop(manifest.toolkit)
+        except ChapterServerError as exc:
+            raise HTTPException(409, str(exc)) from exc
         status = chapter_servers.status(manifest)
         status["stopped"] = stopped
         return status

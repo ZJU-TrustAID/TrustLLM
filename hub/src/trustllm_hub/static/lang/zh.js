@@ -94,6 +94,8 @@ window.UI_TEXT.zh = Object.assign(window.UI_TEXT.zh || {}, {
   "chip.stopped_server": "未启动",
   "chip.unknown": "未知",
   "chapter.toolbar.start": "启动",
+  "chapter.server.recovered": "Hub 已恢复对上次启动服务的管理",
+  "chapter.server.external": "外部服务，当前 Hub 无法停止",
   "chapter.toolbar.stop": "停止",
   "chapter.toolbar.reset": "重置",
   "chapter.toolbar.reset.title": "重新加载本章界面（服务不重启）",

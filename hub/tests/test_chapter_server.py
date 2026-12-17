@@ -239,3 +239,101 @@ def test_chapter_can_resolve_auto_in_its_runtime(tmp_path, monkeypatch):
     server = dict(manifest.frontend_server, resolve_device_in_chapter=True)
     path = manager._render_server_config(manifest, server, port=8790, params=PARAMS)
     assert json.loads(path.read_text("utf-8"))["device"] == "auto"
+
+
+def test_crashed_hub_recovery_via_api(tmp_path):
+    """Use a real session, a wrapper like conda run, and a different Hub PID."""
+    import os
+    import signal
+    import socket
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import pytest
+    from fastapi.testclient import TestClient
+    from trustllm_hub.app import create_app
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Linux procfs ownership")
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        port = probe.getsockname()[1]
+    manager, manifest = _startable_chapter(tmp_path, port)
+    directory = manifest.directory
+    (directory / "worker.py").write_text(SERVE_PY.replace("time.sleep(1.5)", "time.sleep(0.1)"))
+    (directory / "serve.py").write_text(
+        "import sys, subprocess\nsubprocess.run([sys.executable, 'worker.py', *sys.argv[1:]])\n"
+    )
+    owner = subprocess.Popen(
+        [sys.executable, "-c", """
+from pathlib import Path
+import signal, sys
+from conftest import make_config
+from trustllm_hub.registry import load_manifest
+from trustllm_hub.chapter_server import ChapterServerManager
+import json
+root = Path(sys.argv[1])
+manager = ChapterServerManager(make_config(root))
+manifest = load_manifest(root / "chapters/fakeserver/chapter.yaml")
+manager.start(manifest, params=json.loads(sys.argv[2]))
+print("ready", flush=True)
+signal.pause()
+""", str(tmp_path), json.dumps(PARAMS)],
+        cwd=Path(__file__).parent, stdout=subprocess.PIPE, text=True,
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
+    )
+    path = make_config(tmp_path).workspace / "frontend_servers/fakeserver-process.json"
+    group = None
+    try:
+        assert owner.stdout.readline().strip() == "ready"
+        saved = json.loads(path.read_text())
+        group = saved["pid"]
+        assert not manager.status(manifest)["owned"]  # first Hub holds the lock
+        owner.kill()
+        owner.wait(timeout=5)
+        for changes in ({"token": "0" * 64}, {"port": port + 1}, {"ticks": 0}):
+            path.write_text(json.dumps({**saved, **changes}))
+            assert not manager.status(manifest)["owned"]
+            assert not manager.stop(manifest.toolkit)
+        assert not path.exists()
+        assert not manager.status(manifest)["owned"]  # a listener alone proves nothing
+        path.write_text(json.dumps(saved))
+        from trustllm_hub.chapter_server import ChapterServerError
+        from unittest.mock import patch
+        with patch.object(manager, "probe", return_value=False):
+            with pytest.raises(ChapterServerError, match="已有服务进程"):
+                manager.start(manifest, params=PARAMS)
+        assert json.loads(path.read_text()) == saved
+        with TestClient(create_app(make_config(tmp_path))) as client:
+            url = "/api/chapters/fakeserver/server"
+            status = client.get(url).json()
+            assert status["owned"] and status["recovered"] and status["state"] == "ready"
+            assert not manager.status(manifest)["owned"]
+            result = client.post(url + "/stop").json()
+            assert result["stopped"] and not result["owned"]
+            assert not path.exists() and not manager.probe(manifest)
+            group = None
+    finally:
+        owner.kill()
+        owner.wait(timeout=5)
+        if group:
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def test_shutdown_isolates_failures(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    manager = ChapterServerManager(make_config(tmp_path))
+    first, second = Mock(), Mock()
+    first.terminate.side_effect = PermissionError("test")
+    second.lock = None
+    manager._procs.update(first=first, second=second)
+    manager.stop_all()
+    assert manager._procs == {"first": first}
+    second.release.assert_called_once()
+    first.terminate.side_effect = None
+    first.lock = None
+    assert manager.stop("first")

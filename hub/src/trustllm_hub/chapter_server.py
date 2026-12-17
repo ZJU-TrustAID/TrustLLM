@@ -13,13 +13,14 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import signal
+import logging
 import subprocess
 import threading
 import time
 from typing import Any
 from urllib.request import ProxyHandler, build_opener
 
+from .server_process import ServerProcess
 from .child_env import chapter_env
 from .install_progress import current_job, clean
 from .config import HubConfig
@@ -29,6 +30,9 @@ from .model_source import resolve_model_entry
 from .registry import ChapterManifest, ManifestError
 
 
+log = logging.getLogger(__name__)
+
+
 class ChapterServerError(RuntimeError):
     pass
 
@@ -36,11 +40,59 @@ class ChapterServerError(RuntimeError):
 class ChapterServerManager:
     def __init__(self, config: HubConfig) -> None:
         self._config = config
-        self._lock = threading.Lock()
-        self._procs: dict[str, subprocess.Popen] = {}
+        self._lock = threading.RLock()
+        self._closing = False
+        self._procs: dict[str, ServerProcess] = {}
         self._logs: dict[str, Path] = {}
         self._installing: set[str] = set()
         self._start_locks: dict[str, threading.Lock] = {}
+
+    def _record(self, manifest, port):
+        path = self._install_log(manifest.toolkit).with_name(f"{manifest.toolkit}-process.json")
+        return ServerProcess(path, port, manifest.directory.resolve())
+
+    def _managed(self, manifest, port, *, recover=False):
+        key = manifest.toolkit
+        with self._lock:
+            current = self._procs.get(key)
+            if current:
+                if current.alive():
+                    return current
+                if current.group_running():
+                    return None
+                self._forget(key, current)
+            if not recover or self._closing:
+                return None
+            record = self._record(manifest, port)
+            if not record.path.exists() or not record.acquire():
+                return None
+            try:
+                if record.recover():
+                    self._procs[key] = record
+                    log.info("Recovered chapter %s (pid %s)", key, record.pid)
+                    return record
+            except (OSError, ValueError):
+                log.warning("Cannot verify chapter record %s", record.path, exc_info=True)
+            finally:
+                if self._procs.get(key) is not record:
+                    record.release()
+            return None
+
+    def _forget(self, key, record):
+        if self._procs.get(key) is record:
+            if record.lock:
+                record.path.unlink(missing_ok=True)
+            del self._procs[key]
+            record.release()
+
+    def recover_all(self, manifests):
+        for manifest in manifests:
+            if manifest.frontend_server:
+                try:
+                    port = self._config.frontend_port(manifest.toolkit, int(manifest.frontend_server["port"]))
+                    self._managed(manifest, port, recover=True)
+                except Exception:
+                    log.exception("Cannot restore chapter %s", manifest.toolkit)
 
     # -- health ---------------------------------------------------------------
     @staticmethod
@@ -65,7 +117,8 @@ class ChapterServerManager:
             return {"supported": False, "state": "unsupported"}
         port = self._config.frontend_port(manifest.toolkit, int(server["port"]))
         ready = self.probe(manifest, port)
-        owned = manifest.toolkit in self._procs
+        record = self._managed(manifest, port, recover=ready)
+        owned = record is not None
         installing = manifest.toolkit in self._installing
         if ready:
             state = "ready"
@@ -83,6 +136,7 @@ class ChapterServerManager:
             "port": port,
             "url": manifest.frontend_url(port),
             "owned": owned,
+            "recovered": owned and record.child is None,
             "log": str(log_path) if show_log else None,
             # 启动/安装中的进度反馈：日志最后两行（如 vLLM 权重加载百分比、pip 进度）
             "log_tail": clean(self._log_tail(log_path, lines=2)) if show_log and log_path else "",
@@ -123,7 +177,7 @@ class ChapterServerManager:
             raise ChapterServerError(f"{manifest.toolkit} 未声明前端服务")
         port = self._config.frontend_port(manifest.toolkit, int(server["port"]))
         current = self.status(manifest)
-        if current["state"] == "ready":
+        if current["state"] == "ready" or current["owned"]:
             current["started_now"] = False
             return current
 
@@ -170,31 +224,39 @@ class ChapterServerManager:
         log_handle.write(f"\n--- {datetime.now():%Y-%m-%d %H:%M:%S} hub 启动 {manifest.toolkit} 前端 (端口 {port}) ---\n")
         log_handle.flush()
         try:
-            process = subprocess.Popen(
-                command,
-                cwd=str(manifest.directory),
-                env=env,
-                stdout=log_handle,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
+            record = self._record(manifest, port)
+            with self._lock:
+                if self._closing or manifest.toolkit in self._procs or not record.acquire():
+                    raise ChapterServerError(f"{manifest.toolkit} 暂时无法启动，请检查 Hub 管理状态")
+                try:
+                    # A previous Hub may have died before the server bound its port.
+                    # Preserve that record until a later health check can verify the listener.
+                    try:
+                        pending = record.matches_record()
+                    except ValueError:
+                        pending = False
+                    if pending:
+                        raise ChapterServerError(f"{manifest.toolkit} 已有服务进程，请等待端口就绪后重试")
+                    process = record.launch(command, env, log_handle)
+                except Exception:
+                    record.release()
+                    raise
+                self._procs[manifest.toolkit] = record
+                self._logs[manifest.toolkit] = log_path
         except OSError as exc:
-            log_handle.close()
             raise ChapterServerError(
                 f"启动 {manifest.toolkit} 前端服务失败: {exc}；请确认 manifest 命令与 conda 环境可用"
             ) from exc
-        with self._lock:
-            self._procs[manifest.toolkit] = process
-            self._logs[manifest.toolkit] = log_path
+        finally:
+            log_handle.close()
 
         if wait:
             try:
-                self._wait_ready(manifest, port, process, log_handle)
+                self._wait_ready(manifest, port, process, log_path)
             except ChapterServerError:
                 # 只停这一次拉起的进程：登记若已不是它（不该发生），不能顺手停掉别人的
                 self.stop(manifest.toolkit, only=process)
                 raise
-        log_handle.close()
         status = self.status(manifest)
         status["started_now"] = True
         return status
@@ -259,7 +321,7 @@ class ChapterServerManager:
         manifest: ChapterManifest,
         port: int,
         process: subprocess.Popen,
-        log_handle: Any,
+        log_path: Path,
     ) -> None:
         server = manifest.frontend_server or {}
         timeout = int(server.get("timeout") or self._config.frontend_server_timeout)
@@ -268,7 +330,7 @@ class ChapterServerManager:
         while time.monotonic() < deadline:
             code = process.poll()
             if code is not None:
-                tail = self._log_tail(log_handle.name if hasattr(log_handle, "name") else "")
+                tail = self._log_tail(log_path)
                 detail = f"，日志尾部：{tail}" if tail else ""
                 raise ChapterServerError(
                     f"{manifest.toolkit} 前端服务已退出（状态码 {code}）{detail}；"
@@ -282,32 +344,27 @@ class ChapterServerManager:
         )
 
     def stop(self, toolkit: str, *, only: subprocess.Popen | None = None) -> bool:
-        """停止 hub 为该章拉起的服务进程组。传入 ``only`` 时，登记的不是这个进程就不停。"""
         with self._lock:
-            process = self._procs.get(toolkit)
-            if process is not None and (only is None or process is only):
-                del self._procs[toolkit]
-            else:
+            record = self._procs.get(toolkit)
+            if record is None or (only is not None and record.child is not only):
                 return False
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):
-            pass
-        try:
-            process.wait(timeout=15)
-        except subprocess.TimeoutExpired:
             try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-            process.wait()
-        return True
+                if not record.terminate():
+                    raise ChapterServerError(f"{toolkit} 进程身份已改变或进程组尚未退出")
+                self._forget(toolkit, record)
+                return True
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise ChapterServerError(f"停止 {toolkit} 失败: {exc}") from exc
 
     def stop_all(self) -> None:
         with self._lock:
+            self._closing = True
             toolkits = list(self._procs)
         for toolkit in toolkits:
-            self.stop(toolkit)
+            try:
+                self.stop(toolkit)
+            except Exception:
+                log.exception("Failed to stop %s; retaining ownership record", toolkit)
 
 
 def _python_bin() -> str:

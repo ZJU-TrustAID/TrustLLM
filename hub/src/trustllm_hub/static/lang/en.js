@@ -93,6 +93,8 @@ window.UI_TEXT.en = Object.assign(window.UI_TEXT.en || {}, {
   "chip.stopped_server": "Not running",
   "chip.unknown": "Unknown",
   "chapter.toolbar.start": "Start",
+  "chapter.server.recovered": "Hub recovered this service from a previous session",
+  "chapter.server.external": "External service. This Hub cannot stop it.",
   "chapter.toolbar.stop": "Stop",
   "chapter.toolbar.reset": "Reset",
   "chapter.toolbar.reset.title": "Reload this chapter's UI (the server keeps running)",

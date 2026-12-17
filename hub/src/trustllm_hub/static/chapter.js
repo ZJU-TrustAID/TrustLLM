@@ -301,6 +301,9 @@ const Workbench = {
     d.chip.innerHTML = stateChip(state === "stopped" ? "stopped_server" : state);
     d.btnServer.disabled = state === "ready" || state === "starting" || state === "installing";
     d.btnStop.disabled = !status || !status.owned;
+    d.chip.title = status?.recovered ? t("chapter.server.recovered")
+      : state === "ready" && !status.owned ? t("chapter.server.external") : "";
+    d.btnStop.title = d.chip.title;
     d.btnReset.disabled = !st.frame;
     this.setSub(st, "");
     if (status?.progress && st.slot) {
