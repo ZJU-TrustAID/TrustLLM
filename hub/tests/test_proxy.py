@@ -54,6 +54,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        self._send(200, self.headers.get("Origin", "").encode(), "text/plain")
+
     def do_GET(self):
         if self.path == "/api/health":
             self._send(200, b'{"ok": true}', "application/json")
@@ -106,6 +109,16 @@ def test_proxy_forwards_to_running_server(proxy_env):
             except OSError:
                 time_module.sleep(0.1)
         client = TestClient(create_app(proxy_env))
+        update = "/proxy/proxykit/api/update"
+        lan = "192.168.1.100:8000"
+        headers = {"Host": lan, "Origin": "http://" + lan}
+        assert client.post(update, headers=headers).status_code == 403
+        headers["X-TrustLLM-Update"] = "1"
+        assert client.post(update, headers=headers).text == "http://127.0.0.1:8971"
+        assert client.post("/proxy/proxykit/api/echo", headers=headers).text == headers["Origin"]
+        headers["Origin"] = "http://192.168.1.100:9000"
+        assert client.post(update, headers=headers).status_code == 403
+        assert client.post("/api/update", headers=headers, json={}).status_code == 403
         page = client.get("/proxy/proxykit/")
         assert page.status_code == 200
         assert "frontend-home" in page.text

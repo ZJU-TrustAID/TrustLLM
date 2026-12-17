@@ -47,6 +47,9 @@ class ProxyGateway:
             for name, value in request.headers.items()
             if name.lower() not in _HOP_BY_HOP and name.lower() != "host"
         }
+        # The Hub already validated the browser origin for this route.
+        if path == "api/update":
+            headers["origin"] = f"http://127.0.0.1:{port}"
         body = await request.body()
         try:
             upstream = await self._client.send(

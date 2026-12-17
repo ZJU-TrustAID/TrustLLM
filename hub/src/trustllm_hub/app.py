@@ -10,7 +10,6 @@ import sys
 import threading
 import time
 from typing import Any
-from urllib.parse import urlsplit
 
 import httpx
 import yaml
@@ -35,13 +34,6 @@ from .sessions import SessionPaths, list_sessions
 
 
 UPDATE_SCRIPT_NAME = "scripts/one_click_update.py"
-
-
-def _loopback_origin_ok(origin: str) -> bool:
-    if not origin or release_metadata.trusted_origin(origin):
-        return True
-    parsed = urlsplit(origin)
-    return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost")
 
 
 def _restart_argv() -> list[str]:
@@ -182,7 +174,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
     def one_click_update(request: Request, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         if request.headers.get("x-trustllm-update") != "1":
             raise HTTPException(status_code=403, detail="请从工具包页面发起更新")
-        if not _loopback_origin_ok(request.headers.get("origin") or ""):
+        if not release_metadata.update_origin_ok(request.headers.get("origin"), request.headers.get("host"), request.url.scheme):
             raise HTTPException(status_code=403, detail="不接受跨站更新请求")
         component = payload.get("toolkit", "hub")
         if not isinstance(component, str) or not component.strip():
@@ -493,7 +485,12 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
     )
     async def proxy_chapter(toolkit: str, path: str, request: Request) -> Response:
-        if path == "api/update" and not _loopback_origin_ok(request.headers.get("origin") or ""):
+        if path == "api/update" and (
+            request.headers.get("x-trustllm-update") != "1"
+            or not release_metadata.update_origin_ok(
+                request.headers.get("origin"), request.headers.get("host"), request.url.scheme
+            )
+        ):
             raise HTTPException(403, "不接受跨站更新请求")
         if not registry.has(toolkit):
             raise HTTPException(status_code=404, detail=f"未注册的章节工具包: {toolkit}")
