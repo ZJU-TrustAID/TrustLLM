@@ -398,7 +398,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .install small { display: block; margin-top: 6px; }
 .install progress { width: 100%; accent-color: var(--accent); height: 10px; }
 .install [hidden] { display: none; }
-.install p, .install details { font-size: 13px; line-height: 1.8; color: var(--ink-soft); }
+.install p, .install details, .install-retry span { font-size: 13px; line-height: 1.8; color: var(--ink-soft); }
 .install .attention { color: var(--warn); }
 .install.failed .current, .install-error { color: var(--bad); overflow-wrap: anywhere; }
 .install-error:not(:empty) { margin-bottom: 12px; }

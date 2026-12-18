@@ -30,7 +30,10 @@ function renderInstall(st, p, retry) {
       el("ol", {}, ...steps.map(name => el("li", {}, name, el("small")))),
       el("div", {class:"install-detail"}), el("progress", {max:100}),
       el("p"), el("div", {class:"install-error"}),
-      el("button", {class:"btn primary", onclick:retry}, tr("重试", "Retry")),
+      el("div", {class:"install-actions install-retry"},
+        el("button", {class:"btn primary", onclick:retry}, tr("重试", "Retry")),
+        el("span", {}, tr("若重试失败，可将上面的报错提供给AI工具排查环境问题",
+          "If retrying fails, share the error above with an AI tool to troubleshoot your environment."))),
       el("details", {ontoggle:scroll},
         el("summary", {}, tr("查看最近日志", "Recent output")),
         el("div", {class:"install-actions"},
@@ -67,7 +70,7 @@ function renderInstall(st, p, retry) {
   msg.textContent = failed ? hint : tr("上次活动距今 ", "Last activity ") + clock(p.idle) +
     "　" + activity + tr("可切换章节或关闭页面，请保持 Hub 运行。","You can leave this page. Keep Hub running.");
   get(".install-error").textContent = p.error;
-  get("button").hidden = !failed;
+  get(".install-retry").hidden = !failed;
   const log = get("pre");
   if (get("input").checked || !log.childNodes.length) {
     log.replaceChildren(...p.lines.map(line => el("span", {class:/error|failed|fatal|失败/i.test(line) ? "danger" : ""}, line+"\n")));
