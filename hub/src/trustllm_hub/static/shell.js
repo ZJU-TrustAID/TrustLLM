@@ -377,12 +377,9 @@ function renderEnvForm(container, onChange) {
   if (common.model.source === "local_path") {
     const pathInput = el("input", {
       type: "text", id: "env-model-path", value: common.model.path,
-      placeholder: "models/<org>/<name>",
+      placeholder: t("env.path.example"),
       oninput: (e) => { common.model.path = e.target.value; CommonStore.save(common); if (onChange) onChange(); },
     });
-    Shell.hubInfo().then((info) => {
-      if (info && info.models_root) pathInput.placeholder = `${info.models_root}/Qwen/Qwen2.5-7B-Instruct`;
-    }).catch(() => {});
     fields.append(el("label", { class: "field", style: "flex:3" },
       el("span", null, t("env.path.label")),
       pathInput));
@@ -438,6 +435,7 @@ function renderEnvForm(container, onChange) {
   container.append(row);
   const resultBox = el("div", { id: "env-validate-result" });
   container.append(resultBox);
+  fields.addEventListener("input", () => resultBox.replaceChildren());
   validateBtn.addEventListener("click", () => validateEnvModel(resultBox));
   syncEnvInputs();
 }
@@ -448,9 +446,16 @@ function syncEnvInputs() {
   const s = document.getElementById("env-seed"); if (s) s.value = String(common.seed);
 }
 
-function validateEnvModel(box) {
-  box.innerHTML = "";
+function validateEnvModel(container) {
+  // Late responses can only update their own report, even after the input changes.
+  const box = el("div");
+  container.replaceChildren(box);
   const entry = CommonStore.entry(common);
+  if ((entry.source === "local_path" && !entry.path) || (entry.source === "hf" && !entry.repo)) {
+    const message = t(entry.source === "local_path" ? "env.path.required" : "env.repo.required");
+    box.append(el("p", { role: "alert", style: "color:var(--bad)" }, message));
+    return;
+  }
   return HUB.post("/api/models/validate", { entry }).then((report) => {
     const list = el("ul", { class: "checks" });
     for (const check of report.checks) {

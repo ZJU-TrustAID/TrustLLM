@@ -48,6 +48,19 @@ def test_model_validate_endpoint(client: TestClient) -> None:
     assert response.json()["ok"] is True
 
 
+@pytest.mark.parametrize("entry", [
+    {"source": "local_path"},
+    {"source": "local_path", "path": ""},
+    {"source": "local_path", "path": "  \t "},
+    {"source": "hf", "repo": "  "},
+])
+def test_model_validate_rejects_empty_target(client: TestClient, entry: dict) -> None:
+    response = client.post("/api/models/validate", json={"entry": entry})
+    assert response.status_code == 400
+    assert "detail" in response.json()
+    assert "checks" not in response.json()
+
+
 def test_model_snapshot_endpoints(client: TestClient, hub_env) -> None:
     roots = hub_env.model_roots
     entry = {"source": "hf", "repo": "org/model"}

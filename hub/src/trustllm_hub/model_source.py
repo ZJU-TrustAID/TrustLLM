@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from .schema import model_entry_string
+from .schema import ConfigError, model_entry_string
 
 _REPO_ID_PART = re.compile(r"[\w.-]+")
 
@@ -239,7 +239,10 @@ def validate_model_entry(
     summary_parts.append(source_labels[source])
 
     if source == "local_path":
-        path = Path(entry["path"])
+        raw_path = entry.get("path")
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            raise ConfigError("请先填写本地模型目录，或从下拉框选择已下载的模型。")
+        path = Path(raw_path.strip())
         target = path.name or str(path)
         summary_parts.append(target)
         exists = path.is_dir()
@@ -253,7 +256,9 @@ def validate_model_entry(
             if requires:
                 checks.extend(_check_local_role_requires(path, list(requires)))
     elif source == "hf":
-        repo = entry["repo"]
+        repo = entry.get("repo")
+        if not isinstance(repo, str) or not repo.strip():
+            raise ConfigError("请先填写 HuggingFace 仓库 ID。")
         summary_parts.append(repo)
         checks.append(_check("仓库 ID 格式", "/" in repo and " " not in repo))
         if model_roots is not None:
