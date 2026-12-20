@@ -1,4 +1,4 @@
-"""GPU inventory via nvidia-smi (keeps the hub environment torch-free).
+"""Apple Silicon and NVIDIA inventory (keeps the hub environment torch-free).
 
 Two consumers:
 - the frontend device dropdown lists ``cuda:N`` options with free memory;
@@ -8,9 +8,12 @@ Two consumers:
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import os
+import platform
 import shutil
 import subprocess
+import sys
 from typing import Any
 
 _QUERY_ARGS = (
@@ -19,10 +22,26 @@ _QUERY_ARGS = (
 )
 
 
+@lru_cache(maxsize=1)
+def apple_silicon() -> bool:
+    """Hardware hint only. Check PyTorch MPS in the model process."""
+    if platform.machine().lower() == "arm64":
+        return True
+    # Python under Rosetta reports x86_64 on Apple Silicon.
+    try:
+        result = subprocess.run(
+            ["/usr/sbin/sysctl", "-in", "sysctl.proc_translated"],
+            capture_output=True, text=True, timeout=1, check=True,
+        )
+        return result.stdout.strip() == "1"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _query_nvidia_smi() -> str | None:
     executable = shutil.which("nvidia-smi")
     if executable is None:
-        return None
+        return ""
     try:
         result = subprocess.run(
             [executable, *_QUERY_ARGS],
@@ -58,7 +77,23 @@ def parse_smi_output(output: str) -> list[dict[str, Any]]:
 
 def list_gpus() -> list[dict[str, Any]]:
     """Visible GPUs as [{index, name, memory_used_mb, memory_total_mb, memory_free_mb}]."""
+    if sys.platform == "darwin":
+        return []
+    return _visible_gpus(_query_nvidia_smi())
+
+
+def device_inventory() -> dict[str, Any]:
+    """The dropdown shows hardware. Leave auto unresolved outside CUDA."""
+    if sys.platform == "darwin":
+        return {"gpus": [], "mps": apple_silicon(), "auto_device": None}
     output = _query_nvidia_smi()
+    if output is None:
+        return {"gpus": [], "mps": False, "auto_device": None, "warning": "probe_failed"}
+    gpus = _visible_gpus(output)
+    return {"gpus": gpus, "mps": False, "auto_device": resolve_auto_device(gpus)}
+
+
+def _visible_gpus(output: str | None) -> list[dict[str, Any]]:
     if not output:
         return []
     gpus = parse_smi_output(output)
@@ -85,4 +120,4 @@ def resolve_auto_device(gpus: list[dict[str, Any]] | None = None) -> str | None:
     return f"cuda:{best['index']}"
 
 
-__all__ = ["list_gpus", "parse_smi_output", "resolve_auto_device"]
+__all__ = ["device_inventory", "list_gpus", "parse_smi_output", "resolve_auto_device"]

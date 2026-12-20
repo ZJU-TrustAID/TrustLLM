@@ -204,22 +204,49 @@ function fmtElapsed(startedAt, endedAt) {
 }
 function qs(name) { return new URLSearchParams(location.search).get(name); }
 
-/* ---- 设备下拉（auto/cpu + nvidia-smi 枚举的 GPU，含空闲显存） ---- */
-function fillDeviceOptions(select) {
-  const auto = el("option", { value: "auto" }, "auto");
-  select.append(auto, el("option", { value: "cpu" }, "cpu"));
-  return HUB.get("/api/devices").then((info) => {
-    auto.textContent = info.gpus.length ? t("env.device.auto") : t("env.device.runtime");
-    for (const gpu of info.gpus || []) {
+/* 只缓存当前页最近一次成功的设备列表，手动刷新始终重新查询显存。 */
+let deviceList = null;
+async function fillDeviceOptions(select, refresh, status, manual = false) {
+  const render = (info) => {
+    const label = info.gpus.length ? "env.device.auto" : info.mps ? "env.device.apple" : "env.device.runtime";
+    select.replaceChildren(new Option(t(label), "auto"), new Option("cpu", "cpu"));
+    if (info.mps) select.add(new Option(t("env.device.mps"), "mps"));
+    for (const gpu of info.gpus) {
       const value = `cuda:${gpu.index}`;
       const free = (gpu.memory_free_mb / 1024).toFixed(1);
       const total = (gpu.memory_total_mb / 1024).toFixed(0);
-      select.append(el("option", { value }, `${value} · ${gpu.name}（空闲 ${free} GB / ${total} GB）`));
+      select.add(new Option(`${value} · ${gpu.name} (${free} / ${total} GB)`, value));
     }
-  }).catch(() => {
-    auto.textContent = t("env.device.failed");
-  });
+    const selected = common.preferMps ? "mps" : common.device;
+    select.value = selected;
+    if (select.selectedIndex < 0) {
+      select.add(new Option(selected, selected, false, true));
+      if (info === deviceList) status.textContent = t("env.device.missing");
+    }
+  };
+  if (!manual) {
+    render(deviceList || { gpus: [] });
+    if (deviceList) return;
+  }
+  refresh.disabled = true;
+  status.textContent = t("env.device.checking");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const info = await HUB.api("/api/devices", { cache: "no-store", signal: controller.signal });
+    if (!Array.isArray(info?.gpus) || info.warning) throw new Error("Device inventory unavailable");
+    if (!select.isConnected) return;
+    deviceList = info;
+    status.textContent = "";
+    render(info);
+  } catch (_) {
+    status.textContent = t("env.device.failed");
+  } finally {
+    clearTimeout(timer);
+    refresh.disabled = false;
+  }
 }
+
 /* 选中存在的选项；不存在（如换主机后残留的 cuda:N）时回退 fallback */
 function selectValue(select, value, fallback) {
   const hit = [...select.options].some((option) => option.value === value);

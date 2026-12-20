@@ -23,7 +23,7 @@ from ._version import __version__
 from .chapter_server import ChapterServerError, ChapterServerManager
 from .chapter_source import ChapterSourceError, ChapterSourceManager
 from .config import HubConfig
-from .devices import list_gpus, resolve_auto_device
+from .devices import device_inventory
 from .model_source import local_model_options, snapshot_status
 from .model_source import validate_model_entry as check_model_entry
 from .proxy import ProxyGateway
@@ -267,9 +267,7 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
     # -- model validation -----------------------------------------------------------
     @app.get("/api/devices")
     def devices() -> dict[str, Any]:
-        """GPU inventory for the device dropdown (empty when nvidia-smi is absent)."""
-        gpus = list_gpus()
-        return {"gpus": gpus, "auto_device": resolve_auto_device(gpus)}
+        return device_inventory()
 
     @app.get("/api/models/local")
     def models_local() -> list[dict[str, Any]]:

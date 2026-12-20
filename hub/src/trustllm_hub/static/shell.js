@@ -410,16 +410,18 @@ function renderEnvForm(container, onChange) {
   }
 
   const row = el("div", { class: "row", style: "margin-top:4px" });
-  const device = el("select", { id: "env-device", onchange: (e) => { common.device = e.target.value; CommonStore.save(common); if (onChange) onChange(); } });
-  fillDeviceOptions(device).then(() => {
-    if (!device.isConnected) return;
-    syncEnvInputs();
-    if (device.value !== common.device) {
-      common.device = device.value;
-      CommonStore.save(common);
-      if (onChange) onChange();
-    }
-  });
+  const device = el("select", { id: "env-device", onchange: () => {
+    // 未适配 MPS 的独立章节也读取 hub.common.v1，给它们保留 auto。
+    common.preferMps = device.value === "mps";
+    common.device = common.preferMps ? "auto" : device.value;
+    CommonStore.save(common);
+    deviceStatus.textContent = "";
+    if (onChange) onChange();
+  } });
+  const deviceStatus = el("small", { class: "muted", role: "status" });
+  const refresh = el("button", { type: "button", class: "btn small", id: "env-refresh", style: "flex:none",
+    onclick: () => fillDeviceOptions(device, refresh, deviceStatus, true) }, t("env.device.refresh"));
+  fillDeviceOptions(device, refresh, deviceStatus);
   const dtype = el("select", { id: "env-dtype", onchange: (e) => { common.dtype = e.target.value; CommonStore.save(common); if (onChange) onChange(); } });
   for (const opt of ["auto", "bfloat16", "float16", "float32"]) dtype.append(el("option", { value: opt }, opt));
   dtype.value = common.dtype;
@@ -427,7 +429,9 @@ function renderEnvForm(container, onChange) {
     oninput: (e) => { common.seed = parseInt(e.target.value || "0", 10); CommonStore.save(common); if (onChange) onChange(); } });
   const validateBtn = el("button", { class: "btn green", id: "env-validate" }, t("env.validate"));
   row.append(
-    el("label", { class: "field" }, el("span", null, t("env.device")), device),
+    el("div", { class: "field" },
+      el("label", { class: "field-label", for: "env-device" }, t("env.device")),
+      el("div", { style: "display:flex;gap:6px" }, device, refresh), deviceStatus),
     el("label", { class: "field" }, el("span", null, t("env.dtype")), dtype),
     el("label", { class: "field" }, el("span", null, t("env.seed")), seed),
     el("div", { style: "flex:0;display:flex;align-items:flex-end;padding-bottom:12px" }, validateBtn),
@@ -441,7 +445,7 @@ function renderEnvForm(container, onChange) {
 }
 
 function syncEnvInputs() {
-  const d = document.getElementById("env-device"); if (d) selectValue(d, common.device);
+  const d = document.getElementById("env-device"); if (d) selectValue(d, common.preferMps ? "mps" : common.device);
   const p = document.getElementById("env-dtype"); if (p) p.value = common.dtype;
   const s = document.getElementById("env-seed"); if (s) s.value = String(common.seed);
 }

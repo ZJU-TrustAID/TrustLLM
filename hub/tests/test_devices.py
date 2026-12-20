@@ -1,6 +1,8 @@
 """GPU inventory (nvidia-smi) and hub-side ``auto`` device resolution."""
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import yaml
 
 import trustllm_hub.runner as runner_module
@@ -98,3 +100,26 @@ def test_visible_devices_use_logical_indices(monkeypatch):
     assert resolve_auto_device() == "cuda:0"
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
     assert list_gpus() == []
+
+
+def test_apple_hardware_does_not_pin_auto(monkeypatch):
+    from trustllm_hub import devices
+    monkeypatch.setattr(devices.sys, "platform", "darwin")
+    monkeypatch.setattr(devices.platform, "machine", lambda: "arm64")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    run = Mock()
+    monkeypatch.setattr(devices.subprocess, "run", run)
+    devices.apple_silicon.cache_clear()
+    assert devices.device_inventory() == {"gpus": [], "mps": True, "auto_device": None}
+    assert devices.resolve_auto_device() is None
+    run.assert_not_called()
+    devices.apple_silicon.cache_clear()
+
+
+def test_cpu_only_and_timeout_are_distinct(monkeypatch):
+    from trustllm_hub import devices
+    monkeypatch.setattr(devices.sys, "platform", "linux")
+    monkeypatch.setattr(devices, "_query_nvidia_smi", lambda: "")
+    assert devices.device_inventory() == {"gpus": [], "mps": False, "auto_device": None}
+    monkeypatch.setattr(devices, "_query_nvidia_smi", lambda: None)
+    assert devices.device_inventory()["warning"] == "probe_failed"
