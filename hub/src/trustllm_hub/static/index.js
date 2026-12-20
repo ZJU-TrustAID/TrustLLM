@@ -13,9 +13,15 @@ async function loadChapters() {
   let chapters;
   try {
     await Shell.init();
+    if (Shell.chapterError) throw Shell.chapterError;
     chapters = Shell.chapters;
   } catch (err) {
-    grid.innerHTML = `<p class="muted">${t("overview.chapters.error")}${escapeHtml(err.message)}</p>`;
+    for (const target of [grid, document.getElementById("chapter-loading")]) {
+      target.replaceChildren(
+        el("p", { class: "muted" }, t("overview.chapters.error") + err.message),
+        el("button", { class: "btn small", onclick: () => location.reload() }, t("chapter.retry")),
+      );
+    }
     return;
   }
   grid.innerHTML = "";
@@ -42,6 +48,7 @@ async function loadChapters() {
 }
 
 function init() {
+  document.title = t(Shell.toolkitFromUrl() ? "page.title.chapter" : "page.title.index");
   Shell.init();
   renderEnvForm(document.getElementById("env-form"), () => Shell.renderTopbar());
   loadChapters();

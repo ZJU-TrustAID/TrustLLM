@@ -9,6 +9,7 @@ const feedbackUrl = () => (lang() === "en" ? FEEDBACK_URL + "?lang=en" : FEEDBAC
 
 const Shell = {
   chapters: [],
+  chapterError: null,
   ready: null,          // init() 的 promise（可重复调用，只初始化一次）
   itemEls: {},          // toolkit -> 侧栏项（切 active 用，避免重建侧栏）
   onShow: null,         // 视图切换回调（章节工作台在此挂接：toolkit 为 null = 总览）
@@ -30,7 +31,7 @@ const Shell = {
     try {
       this.chapters = await HUB.get("/api/chapters");
     } catch (err) {
-      this.chapters = [];
+      this.chapterError = err;
     }
     this.renderSidebar();
     this.renderTopbar();
@@ -40,7 +41,9 @@ const Shell = {
     window.addEventListener("popstate", (event) => {
       this.show(event.state && "trustllm" in event.state ? event.state.toolkit : qs("toolkit"));
     });
-    this.show(qs("toolkit"));
+    const toolkit = this.toolkitFromUrl();
+    if (this.chapterError && toolkit && document.getElementById("chapter-loading")) return;
+    this.show(toolkit);
   },
 
   /* ---- 页内路由 ---- */
@@ -65,6 +68,7 @@ const Shell = {
     const chapterView = document.getElementById("view-chapter");
     if (overview) overview.hidden = !!toolkit;
     if (chapterView) chapterView.hidden = !toolkit;
+    document.documentElement.classList.remove("chapter-pending");
     for (const [key, node] of Object.entries(this.itemEls)) {
       node.classList.toggle("active", key === (toolkit || "__home"));
     }
@@ -80,11 +84,8 @@ const Shell = {
   /* 侧栏章节项的第二行状态文案（工作台启动/停止服务后调用） */
   setChapterState(toolkit, text) {
     const node = this.itemEls[toolkit];
-    const row = node && node.querySelector(".row2");
-    if (row && this.chapters.length) {
-      const chapter = this.chapters.find((item) => item.toolkit === toolkit);
-      if (chapter) row.textContent = `${chapter.name || chapter.toolkit} · ${text}`;
-    }
+    const state = node?.querySelector(".side-state");
+    if (state) state.textContent = text;
   },
 
   // 匿名安装 ID：cookie 在同一主机的不同端口间共享，localStorage 仅作回退。
@@ -257,7 +258,7 @@ const Shell = {
     // 章节列表单独放在可滚动容器里，底部的版本角标固定不被挤走
     const list = el("div", { class: "side-list" });
     const home = el("a", { class: "side-item", href: this.urlFor(null), onclick: inPage(null), "data-home": "" },
-      el("div", { class: "row1" }, el("span", { class: "num" }, t("sidebar.home.num")), el("span", { class: "title" }, t("sidebar.home"))));
+      t("sidebar.home"));
     this.itemEls.__home = home;
     list.append(home, el("div", { class: "side-label" }, t("sidebar.chapters")));
     // 英文版章节项改为两行：第一行 "Chapter x"，第二行标题（不够再换行）；中文版保持并排
@@ -278,7 +279,9 @@ const Shell = {
           el("span", { class: "num" }, tf("sidebar.chapterNum", { chapter: chapter.chapter })),
           el("span", { class: "title" }, chapterTitle(chapter))),
         // 第二行的工具包名：清单给了 name 就显示 name（产品名，如 unmirage），否则显示 toolkit 标识
-        el("div", { class: "row2" }, `${chapter.name || chapter.toolkit} · ${stateText}`),
+        el("div", { class: "row2" },
+          el("span", {}, chapter.name || chapter.toolkit),
+          el("span", { class: "side-state" }, stateText)),
       );
       list.append(item);
     }

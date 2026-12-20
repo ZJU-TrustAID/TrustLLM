@@ -31,14 +31,33 @@ const base=process.env.HUB_TEST_URL || 'http://127.0.0.1:8680';
     await page.waitForSelector('#chapter-iframe');
     const frame=await (await page.$('#chapter-iframe')).contentFrame();
     await frame.waitForSelector('[data-method="rmu"]');
-    const visible=id=>page.$eval('#'+id,el=>!!el.getClientRects().length);
-    for(const id of ['config-panel','btn-panel','btn-run'])assert.equal(await visible(id),false,id);
-    assert.equal(await page.$$('#params input,#params select,#params textarea').then(x=>x.length),0);
+    await frame.select("#model-source","huggingface");
+    await frame.$eval("#model",el=>el.value="locuslab/tofu_ft_llama2-7b");
+    assert.equal(await page.$('#config-panel,#btn-panel,#btn-run,#yaml-modal,#params'),null);
+    // Hub 已移除导出按钮，直接验证独立章节的快照协议与后端 YAML 接口。
+    const exportSnapshot=()=>page.evaluate(async()=>{
+      const target=document.querySelector('#chapter-iframe')?.contentWindow;
+      if(!target)return null;
+      const requestId=String(performance.now());
+      const config=await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(new Error('snapshot timeout')),5000);
+        function receive(event){
+          if(event.source!==target || event.origin!==location.origin ||
+             event.data?.type!=='unlearning-training-snapshot' || event.data.requestId!==requestId)return;
+          clearTimeout(timeout);
+          window.removeEventListener('message',receive);
+          resolve(event.data.config);
+        }
+        window.addEventListener('message',receive);
+        target.postMessage({type:'unlearning-request-snapshot',requestId},location.origin);
+      });
+      return config ? HUB.post('/api/yaml',config) : null;
+    });
     assert.equal(await frame.$eval('[data-retain-loss][aria-pressed="true"]',el=>el.dataset.retainLoss),'ce');
     for(const method of ['npo','rmu','dpo','idk','simnpo','ga','me']) {
       await frame.click(`[data-method="${method}"]`);
       if(method==='rmu') {
-        assert.equal(await frame.$eval('#retain-loss',el=>el.disabled),true);
+        assert.equal(await frame.$eval('[data-retain-loss="activation_mse"]',el=>el.disabled),true);
         assert.equal(await frame.$eval('[data-retain-loss][aria-pressed="true"]',el=>el.dataset.retainLoss),'activation_mse');
       } else {
         assert.equal(await frame.$eval('#retain-loss',el=>el.disabled),false);
@@ -56,12 +75,7 @@ const base=process.env.HUB_TEST_URL || 'http://127.0.0.1:8680';
         document.querySelector('#beta').value='0.24';
         document.querySelector('#gamma').value='0.6';
       });
-      const responsePromise=page.waitForResponse(r=>r.url()===base+'/api/yaml'&&r.request().method()==='POST');
-      await page.click('#btn-yaml');
-      const response=await responsePromise;
-      assert.equal(response.status(),200);
-      const result=await response.json();
-      await page.waitForFunction(()=>document.querySelector('#yaml-modal').style.display==='flex');
+      assert.ok((await exportSnapshot()).yaml);
       const config=exports.at(-1);
       assert.equal(config.chapter,'5-1');assert.equal(config.toolkit,'unlearning');
       assert.equal(config.common.seed,42);assert.equal(config.common.device,'auto');
@@ -78,34 +92,21 @@ const base=process.env.HUB_TEST_URL || 'http://127.0.0.1:8680';
       }else assert(!('layers' in config.chapter_params));
       assert.equal('chosen_path' in config.chapter_params,method==='dpo');
       assert.equal('refusal_path' in config.chapter_params,method==='idk');
-      assert.equal(await page.$eval('#yaml-text',el=>el.value),result.yaml);
-      assert.equal(await page.$eval('#yaml-text',el=>el.readOnly),true);
-      assert.equal(await visible('btn-run-modal'),false);assert.equal(await visible('btn-yaml-revalidate'),false);
-      await page.click('#btn-yaml-close');
-      assert.equal(await visible('config-panel'),false);
     }
     await frame.click('#lora');
-    const fullResponse=page.waitForResponse(r=>r.url()===base+'/api/yaml'&&r.request().method()==='POST');
-    await page.click('#btn-yaml');
-    assert.equal((await fullResponse).status(),200);
-    await page.waitForFunction(()=>document.querySelector('#yaml-modal').style.display==='flex');
+    assert.ok((await exportSnapshot()).yaml);
     assert.equal(exports.at(-1).chapter_params.lora,false);
     assert(!('lora_rank' in exports.at(-1).chapter_params));
-    await page.click('#btn-yaml-close');
     await frame.select('#benchmark','muse');
     await frame.select('#muse-corpus','books');
     for(const split of ['retain1','retain2']) {
       await frame.select('#muse-retain-split',split);
-      const responsePromise=page.waitForResponse(r=>r.url()===base+'/api/yaml'&&r.request().method()==='POST');
-      await page.click('#btn-yaml');
-      assert.equal((await responsePromise).status(),200);
-      await page.waitForFunction(()=>document.querySelector('#yaml-modal').style.display==='flex');
+      assert.ok((await exportSnapshot()).yaml);
       const params=exports.at(-1).chapter_params;
       assert.equal(params.benchmark,'muse');assert.equal(params.muse_corpus,'books');
       assert.equal(params.muse_source,'huggingface');assert.equal(params.muse_forget_split,'forget');
       assert.equal(params.muse_retain_split,split);assert(!('forget_split' in params));
       assert(!('muse_data_root' in params));
-      await page.click('#btn-yaml-close');
     }
     const reloaded=frame.waitForNavigation();await frame.evaluate(()=>location.reload());await reloaded;
     await frame.waitForSelector('#benchmark');
@@ -117,18 +118,10 @@ const base=process.env.HUB_TEST_URL || 'http://127.0.0.1:8680';
     // Invalid forms cannot export the last successful snapshot.
     await frame.$eval('#model',el=>el.value='');
     const count=exports.length;
-    await page.click('#btn-yaml');
-    await page.waitForFunction(()=>!document.querySelector('#btn-yaml').disabled);
-    assert.equal(exports.length,count);
-    assert.equal(await visible('yaml-modal'),false);
-    assert.equal(await page.$eval('#yaml-text',el=>el.value),'');
-    // Missing iframe must fail rather than fall back to cached Hub defaults.
-    await page.$eval('#chapter-iframe',el=>el.remove());
-    await page.click('#btn-yaml');
-    await page.waitForFunction(()=>!document.querySelector('#btn-yaml').disabled);
+    assert.equal(await exportSnapshot(),null);
     assert.equal(exports.length,count);
     assert.equal(runRequests,0);
     assert.deepEqual(errors,[]);
-    console.log('PASS: seven methods export fresh form snapshots through real Hub YAML API; no duplicate controls or runs; invalid and absent forms fail closed');
+    console.log('PASS: seven methods export fresh form snapshots through real Hub YAML API; no duplicate controls or runs; invalid forms fail closed');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

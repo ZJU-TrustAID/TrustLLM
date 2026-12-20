@@ -15,7 +15,7 @@
 /* ---- 章节配置状态（ENV_CARD.md）----
    「模型与运行环境」卡片内置于各章前端：iframe 初始化时复制顶栏公共参数，
    用户在章节页内修改后写回 hub.env.{toolkit}.v1 并 postMessage 回传。
-   hub 只读该 store——服务启动与一键 YAML 的 models/common 从这里取；
+   hub 只读该 store——服务启动 的 models/common 从这里取；
    store 未写入（首次进入、iframe 尚未加载）时回退：公共参数 + 清单默认值
    （default 角色复制公共模型，与卡片复制语义一致）。 */
 function loadStoredEnv(toolkit) {
@@ -56,25 +56,10 @@ function entryUsable(entry) {
   return false;
 }
 
-// 标题行 = 「第 X 章 + 章名」；小字副标题只用于安装/启动进度，就绪后清空隐藏。
-const CN_CHAPTER = { 1: "一", 2: "二", 3: "三", 4: "四", 5: "五", 6: "六", 7: "七", 8: "八", 9: "九", 10: "十" };
-
-/* 焦点圈定在弹层内（无障碍）：Tab/Shift+Tab 到头时绕回 */
-function trapFocus(root, selector, event) {
-  const nodes = [...root.querySelectorAll(selector)].filter((node) => !node.hidden && !node.disabled && node.getClientRects().length);
-  const first = nodes[0], last = nodes[nodes.length - 1];
-  if (!first) return;
-  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-}
-
 const Workbench = {
   states: new Map(),   // toolkit -> 章节状态（含常驻 iframe）
   active: null,        // 当前显示章节的状态
   dom: {},
-
-  isTraining(st) { return st.toolkit === "unlearning"; },
-  isSnapshot(st) { return st.toolkit === "marksec"; },
 
   /* ---- 每章状态 ---- */
   get(toolkit) {
@@ -84,18 +69,14 @@ const Workbench = {
     if (!chapter) return null;
     st = {
       toolkit, chapter,
-      roles: [], paramValues: {},
+      roles: [],
       storedEnv: loadStoredEnv(toolkit),   // 章节前端回传值；null = 尚未回传
       status: null,                        // 最近一次 /server 状态
       submitting: false, startTimer: null,   // 启动进度
       slot: null, frame: null,             // 固定容器 + 常驻 iframe
-      snapshot: null, snapshotRequests: new Map(),
       autostarted: false,
     };
     this.initRoles(st);
-    for (const spec of chapter.params || []) {
-      if (!(spec.key in st.paramValues)) st.paramValues[spec.key] = spec.default !== undefined ? spec.default : "";
-    }
     this.states.set(toolkit, st);
     return st;
   },
@@ -129,7 +110,7 @@ const Workbench = {
   collectRoles(st) {
     const models = {};
     for (const role of st.roles) {
-      // 可选角色（如辅助模型）留空时不进 YAML，由章节侧回退默认。
+      // 可选角色（如辅助模型）留空时不随启动请求发送，由章节侧回退默认。
       if (!role.required && !entryUsable(role.entry)) continue;
       models[role.role] = role.entry;
     }
@@ -142,24 +123,7 @@ const Workbench = {
     const $ = (id) => document.getElementById(id);
     d.title = $("chapter-title"); d.sub = $("chapter-sub"); d.chip = $("server-chip");
     d.btnServer = $("btn-server"); d.btnStop = $("btn-server-stop"); d.btnReset = $("btn-reset");
-    d.slots = $("embed-slots"); d.params = $("params"); d.panel = $("config-panel"); d.panelTitle = $("panel-title");
-    d.btnRun = $("btn-run");
-    d.modal = $("yaml-modal"); d.modalBox = d.modal.querySelector(".modal"); d.modalBody = d.modal.querySelector(".body");
-    d.yamlText = $("yaml-text"); d.yamlError = $("yaml-error");
-    d.btnRunModal = $("btn-run-modal"); d.btnRevalidate = $("btn-yaml-revalidate");
-    this.defaultPanelTitle = d.panelTitle.textContent;
-
-    /* 章节专属装饰（原来是 chapter.html 按章节写死的 DOM 改动）在这里一次性建好，applyMode 按当前章节显隐 */
-    this.trainingNote = el("p", { class: "muted" }, "当前训练表单的只读快照。请在章内修改参数并启动训练。");
-    this.configHash = el("p", { class: "muted" });
-    d.modalBody.prepend(this.trainingNote, this.configHash);
-    this.drawerMask = el("button", { id: "marksec-drawer-mask", class: "snapshot-mask", type: "button", "aria-label": "关闭高级配置" });
-    this.drawerMask.hidden = true;
-    this.drawerMask.addEventListener("click", () => this.toggleSnapshotDrawer(false));
-    document.body.append(this.drawerMask);
-    this.drawerClose = el("button", { id: "marksec-drawer-close", class: "btn small", type: "button" }, "关闭");
-    this.drawerClose.addEventListener("click", () => this.toggleSnapshotDrawer(false));
-    d.panel.querySelector(".panel-scroll").prepend(this.drawerClose);
+    d.slots = $("embed-slots");
 
     Shell.onShow = (toolkit) => {
       this.active = null;
@@ -167,21 +131,10 @@ const Workbench = {
       if (toolkit) this.activate(toolkit);
     };
 
-    d.btnRun.addEventListener("click", () => { d.panel.classList.add("open"); this.openYamlModal(); });
-    $("btn-yaml-close").addEventListener("click", () => { d.modal.style.display = "none"; });
-    d.btnRevalidate.addEventListener("click", () => this.revalidateYaml());
-    $("btn-yaml-download").addEventListener("click", () => {
-      const blob = new Blob([d.yamlText.value], { type: "text/yaml" });
-      const st = this.active;
-      const link = el("a", { href: URL.createObjectURL(blob), download: tf("chapter.yaml.file", { toolkit: st ? st.toolkit : "chapter" }) });
-      link.click();
-    });
-    d.btnRunModal.addEventListener("click", () => this.executeRun());
     d.btnServer.addEventListener("click", () => { if (this.active) this.startServer(this.active); });
     d.btnStop.addEventListener("click", () => { if (this.active) this.stopServer(this.active); });
     d.btnReset.addEventListener("click", () => { if (this.active) this.reset(this.active); });
 
-    document.addEventListener("keydown", (event) => this.onKeydown(event));
     window.addEventListener("storage", (event) => this.onStorage(event));
     window.addEventListener("message", (event) => this.onMessage(event));
 
@@ -195,14 +148,11 @@ const Workbench = {
     const st = this.get(toolkit);
     if (!st) { toast(t("chapter.toast.missing"), true); Shell.navigate(null, { replace: true }); return; }
     this.active = st;
-    this.closeOverlays();
-    this.applyMode(st);
     this.ensureSlot(st);
     this.showSlots();
     this.dom.title.textContent = `${tf("sidebar.chapterNum", { chapter: st.chapter.chapter })} ${chapterTitle(st.chapter)}`;
     this.setSub(st, "");
     this.renderServer(st);
-    this.renderParams(st);
     /* 隐藏期间初始化的组件可能按 0 宽度布局（canvas 等），切回时补发一次 resize */
     if (st.frame && st.frame.contentWindow) {
       try { st.frame.contentWindow.dispatchEvent(new Event("resize")); } catch (err) { /* 跨源或已卸载 */ }
@@ -234,58 +184,6 @@ const Workbench = {
     return el("div", { class: "embed-placeholder" },
       el("div", { class: "big" }, t("chapter.placeholder.big")),
       el("div", null, t("chapter.placeholder.desc").replace("<br>", " ")));
-  },
-
-  closeOverlays() {
-    this.dom.modal.style.display = "none";
-    this.dom.panel.classList.remove("open");
-    this.drawerMask.hidden = true;
-  },
-
-  /* ---- 章节专属装饰：训练章（unlearning）隐藏执行配置；快照章（marksec）把配置面板变成抽屉 ---- */
-  applyMode(st) {
-    const d = this.dom;
-    const training = this.isTraining(st), snapshot = this.isSnapshot(st);
-    document.body.classList.toggle("chapter-marksec", snapshot);
-    for (const node of [d.panel, d.btnRun, d.btnRunModal, d.btnRevalidate]) {
-      node.hidden = training;
-      node.style.display = training ? "none" : "";
-      node.inert = training;
-    }
-    d.btnRun.hidden = training || snapshot;
-    d.yamlText.readOnly = training;
-    d.modalBox.setAttribute("role", "dialog");
-    d.modalBox.setAttribute("aria-modal", "true");
-    if (training) d.modalBox.setAttribute("aria-label", "当前训练配置 YAML");
-    else if (snapshot) d.modalBox.setAttribute("aria-label", "实验配置 YAML");
-    else d.modalBox.removeAttribute("aria-label");
-    this.trainingNote.style.display = training ? "" : "none";
-    this.configHash.style.display = snapshot ? "" : "none";
-    this.drawerClose.style.display = snapshot ? "" : "none";
-    d.panelTitle.textContent = snapshot ? "当前实验快照" : this.defaultPanelTitle;
-    d.btnStop.textContent = t("chapter.toolbar.stop");
-    if (snapshot) {
-      d.panel.setAttribute("role", "dialog");
-      d.panel.setAttribute("aria-label", "当前实验快照");
-      d.panel.setAttribute("aria-modal", "true");
-      d.panel.setAttribute("aria-hidden", "true");
-      d.panel.inert = true;
-    } else {
-      for (const attr of ["role", "aria-label", "aria-modal", "aria-hidden"]) d.panel.removeAttribute(attr);
-      d.panel.inert = false;
-    }
-  },
-
-  toggleSnapshotDrawer(force) {
-    const st = this.active;
-    if (!st || !this.isSnapshot(st)) return;
-    const panel = this.dom.panel;
-    const open = force === undefined ? !panel.classList.contains("open") : force;
-    panel.classList.toggle("open", open);
-    this.drawerMask.hidden = !open;
-    panel.setAttribute("aria-hidden", String(!open));
-    panel.inert = !open;
-    if (open) this.drawerClose.focus();
   },
 
   /* ---- 工具栏 ---- */
@@ -491,182 +389,8 @@ const Workbench = {
   reset(st) {
     if (!st.frame) return;
     if (!confirm(t("chapter.reset.confirm"))) return;
-    this.closeOverlays();
-    st.snapshot = null;
     this.mountFrame(st, { reset: true });
-    this.renderParams(st);
     toast(t("chapter.toast.reset"));
-  },
-
-  /* ---- 章节参数表单 ---- */
-  renderParams(st = this.active) {
-    if (!st || st !== this.active) return;
-    const box = this.dom.params;
-    if (this.isTraining(st)) { box.replaceChildren(); return; }
-    if (this.isSnapshot(st)) { this.renderSnapshotSummary(st); return; }
-    box.innerHTML = "";
-    const paramValues = st.paramValues;
-    for (const spec of st.chapter.params || []) {
-      const key = spec.key;
-      if (!(key in paramValues)) paramValues[key] = spec.default !== undefined ? spec.default : "";
-      const wrap = el("label", { class: "field", "data-when-key": (spec.when && Object.keys(spec.when)[0]) || "", "data-when-value": spec.when ? Object.values(spec.when)[0] : "" });
-      const type = spec.type || "text";
-      let input;
-      if (type === "enum") {
-        input = el("select", { onchange: (e) => { paramValues[key] = e.target.value; this.syncWhen(st); } });
-        // option_labels：清单覆盖层给枚举选项的显示名（提交的值不变）；没有就显示选项值本身
-        for (const option of spec.options) {
-          input.append(el("option", { value: option }, (spec.option_labels && spec.option_labels[option]) || option));
-        }
-        input.value = String(paramValues[key]);
-        wrap.append(el("span", null, spec.title || key), input);
-      } else if (type === "bool") {
-        input = el("input", { type: "checkbox", onchange: (e) => { paramValues[key] = e.target.checked; } });
-        input.checked = !!paramValues[key];
-        wrap.style.display = "flex";
-        wrap.style.alignItems = "center";
-        wrap.style.gap = "6px";
-        wrap.append(input, el("span", { style: "margin:0" }, spec.title || key));
-        box.append(wrap);
-        continue;
-      } else if (type === "int" || type === "float") {
-        input = el("input", { type: "number", step: type === "int" ? "1" : "any", value: String(paramValues[key]),
-          oninput: (e) => { paramValues[key] = type === "int" ? parseInt(e.target.value || "0", 10) : parseFloat(e.target.value || "0"); } });
-        wrap.append(el("span", null, spec.title || key), input);
-      } else {
-        input = el("textarea", { rows: key === "prompt" || key === "text" || key === "response" ? 3 : 2,
-          oninput: (e) => { paramValues[key] = e.target.value; } });
-        input.value = String(paramValues[key] == null ? "" : paramValues[key]);
-        wrap.append(el("span", null, spec.title || key), input);
-      }
-      box.append(wrap);
-    }
-    this.syncWhen(st);
-  },
-
-  syncWhen(st) {
-    const paramValues = st.paramValues;
-    document.querySelectorAll("#params .field[data-when-key]").forEach((node) => {
-      const key = node.getAttribute("data-when-key");
-      if (!key) return;
-      const value = node.getAttribute("data-when-value");
-      node.style.display = String(paramValues[key]) === value ? "" : "none";
-    });
-  },
-
-  renderSnapshotSummary(st) {
-    const box = this.dom.params;
-    box.replaceChildren();
-    const snapshot = st.snapshot;
-    if (!snapshot || !snapshot.config) {
-      box.append(el("p", { class: "muted" }, (snapshot && snapshot.error) || "正在等待章节配置…"));
-      return;
-    }
-    const config = snapshot.config, params = config.chapter_params, entry = config.models.default;
-    box.append(el("p", { class: "snapshot-origin" }, snapshot.mode === "preset" ? "当前选择的真实回放记录" : "当前实时实验表单"));
-    box.append(el("p", null, `${params.watermark} · ${params.attack} · seed=${config.common.seed}`));
-    box.append(el("p", { class: "snapshot-model" }, entry.path || entry.repo));
-    box.append(el("p", { class: "snapshot-prompt" }, params.prompt));
-    const details = el("details", null, el("summary", null, "完整配置快照"), el("pre", null, JSON.stringify(config, null, 2)));
-    box.append(details, el("p", { class: "muted" }, "参数在章内修改；运行、导出与实验记录使用同一份配置。"));
-  },
-
-  /* ---- 组合统一 YAML ---- */
-  composeConfig(st) {
-    if (this.isSnapshot(st)) {
-      if (!st.snapshot || !st.snapshot.config) throw new Error((st.snapshot && st.snapshot.error) || "章节配置尚未就绪。");
-      return JSON.parse(JSON.stringify(st.snapshot.config));
-    }
-    return {
-      version: 1,
-      chapter: st.chapter.chapter,
-      toolkit: st.chapter.toolkit,
-      common: { ...effectiveEnv(st), lang: lang() },
-      models: this.collectRoles(st),
-      chapter_params: JSON.parse(JSON.stringify(st.paramValues)),
-    };
-  },
-
-  requestChapterSnapshot(st) {
-    if (!st || !st.frame) return Promise.reject(new Error("请先启动章节交互页面。"));
-    const requestId = (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2));
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { st.snapshotRequests.delete(requestId); reject(new Error("章节配置尚未就绪，请稍后重试。")); }, 4000);
-      st.snapshotRequests.set(requestId, { resolve, reject, timer });
-      st.frame.contentWindow.postMessage({ type: this.isTraining(st) ? "unlearning-request-snapshot" : "marksec-request-snapshot", requestId }, location.origin);
-    });
-  },
-
-  async openYamlModal() {
-    const st = this.active;
-    if (!st) return;
-    const d = this.dom;
-    const training = this.isTraining(st), snapshot = this.isSnapshot(st);
-    if (training) {
-      d.yamlText.value = "";
-      d.modal.style.display = "none";
-    }
-    try {
-      const payload = training || snapshot ? await this.requestChapterSnapshot(st) : this.composeConfig(st);
-      const result = await HUB.post(snapshot ? "/proxy/marksec/v1/experiments/preview" : "/api/yaml", snapshot ? { config: payload } : payload);
-      d.yamlText.value = result.yaml;
-      d.yamlError.textContent = "";
-      if (snapshot) {
-        d.yamlText.readOnly = true;
-        d.btnRevalidate.hidden = true;
-        d.btnRunModal.disabled = !!st.snapshot?.running;
-        this.configHash.textContent = "配置快照 " + result.config_hash.slice(0, 16) + " · 参数请在章节内修改";
-      }
-      d.modal.style.display = "flex";
-    } catch (err) { toast(t("chapter.toast.yamlFailed") + err.message, true); }
-  },
-
-  async revalidateYaml() {
-    const d = this.dom;
-    try {
-      const result = await HUB.post("/api/yaml", { yaml: d.yamlText.value });
-      d.yamlText.value = result.yaml;
-      d.yamlError.textContent = "";
-      toast(t("chapter.toast.yamlOk"));
-    } catch (err) {
-      d.yamlError.textContent = t("chapter.yaml.invalid") + err.message;
-    }
-  },
-
-  async executeRun() {
-    const st = this.active;
-    if (!st || this.isTraining(st)) return;
-    let session;
-    try {
-      const result = await HUB.post("/api/runs", { yaml: this.dom.yamlText.value });
-      session = result.session;
-    } catch (err) {
-      this.dom.yamlError.textContent = t("chapter.toast.runFailed") + err.message;
-      return;
-    }
-    location.href = `run.html?session=${session}`;
-  },
-
-  /* ---- 事件 ---- */
-  onKeydown(event) {
-    const st = this.active;
-    if (!st) return;
-    const d = this.dom;
-    const yamlOpen = d.modal.style.display === "flex";
-    if (this.isTraining(st)) {
-      if (!yamlOpen) return;
-      if (event.key === "Escape") d.modal.style.display = "none";
-      if (event.key === "Tab") trapFocus(d.modalBox, "button,textarea", event);
-      return;
-    }
-    if (this.isSnapshot(st)) {
-      const drawerOpen = d.panel.classList.contains("open");
-      if (event.key === "Escape") {
-        if (yamlOpen) d.modal.style.display = "none";
-        else if (drawerOpen) this.toggleSnapshotDrawer(false);
-      }
-      if (event.key === "Tab" && (yamlOpen || drawerOpen)) trapFocus(yamlOpen ? d.modal : d.panel, "button,textarea,summary,a[href]", event);
-    }
   },
 
   /* 章节前端在另一文档写 hub.env.{toolkit}.v1 时（同源 storage 事件）实时采纳 */
@@ -679,11 +403,7 @@ const Workbench = {
     this.applyStoredEnv(st);
   },
 
-  /* 扩展点：章节前端可通过 postMessage 把内部配置回传给 hub（按来源窗口找到对应章节）。
-     {type: "trustllm-hub-params", chapter_params: {...}}：章节参数（原有）。
-     {type: "trustllm-hub-env", common: {device,dtype,seed}, models: {role: entry}}：
-     章节内置「模型与运行环境」卡片的变更回传（ENV_CARD.md；store 已由 iframe
-     自己写入，这里只同步内存态，供服务启动与一键 YAML 使用）。 */
+  // 只同步各章回传的模型和环境设置，供下次启动服务使用。
   onMessage(event) {
     const data = event.data;
     if (!data || typeof data.type !== "string") return;
@@ -692,34 +412,6 @@ const Workbench = {
       if (item.frame && event.source === item.frame.contentWindow) { st = item; break; }
     }
     if (!st) return;
-    const active = st === this.active;
-    if (this.isTraining(st) && event.origin === location.origin && data.type === "unlearning-training-snapshot") {
-      const pending = st.snapshotRequests.get(data.requestId);
-      if (!pending) return;
-      clearTimeout(pending.timer); st.snapshotRequests.delete(data.requestId);
-      if (data.error || !data.config || data.config.toolkit !== "unlearning" || data.config.chapter !== "5-1") {
-        pending.reject(new Error(data.error || "没有可导出的训练配置。"));
-      } else pending.resolve(data.config);
-      return;
-    }
-    if (this.isSnapshot(st) && event.origin === location.origin && data.type === "marksec-experiment-snapshot") {
-      st.snapshot = data;
-      if (active) this.renderSnapshotSummary(st);
-      const pending = st.snapshotRequests.get(data.requestId);
-      if (pending) { clearTimeout(pending.timer); st.snapshotRequests.delete(data.requestId); data.error || !data.config ? pending.reject(new Error(data.error || "没有可导出的实验配置。")) : pending.resolve(data.config); }
-      return;
-    }
-    if (data.type === "trustllm-hub-params" && data.chapter_params) {
-      if (this.isTraining(st)) return;
-      Object.assign(st.paramValues, data.chapter_params);
-      // 只有当前显示的章节才会弹出配置面板，后台章节只记录参数
-      if (active) {
-        this.renderParams(st);
-        this.dom.panel.classList.add("open");
-        toast(t("chapter.toast.params"));
-      }
-      return;
-    }
     if (data.type === "trustllm-hub-env" && data.common && data.models) {
       const rolesFromMsg = {};
       for (const [role, entry] of Object.entries(data.models)) rolesFromMsg[role] = { entry };

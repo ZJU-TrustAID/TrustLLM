@@ -122,22 +122,30 @@ a:hover { text-decoration: underline; }
   padding-top: 14px;
 }
 .side-list { flex: 1; min-height: 0; overflow-y: auto; }
-.side-label {
-  font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.6px; text-transform: uppercase;
-  color: var(--dim); padding: 14px 16px 6px;
+.side-item[data-home], .side-label {
+  padding: 8px 14px; font-size: 15px; font-weight: 650; color: var(--ink-soft);
 }
-.side-item {
-  display: block; padding: 9px 16px 9px 18px; border-left: 3px solid transparent;
-  cursor: pointer; color: var(--ink-soft);
+.side-label { margin: 8px 14px 4px; padding: 14px 0 6px; border-top: 1px solid var(--border); }
+.side-item { display: block; cursor: pointer; color: var(--ink-soft); }
+.side-item[data-toolkit] {
+  margin: 0 10px 0 18px; padding: 8px 6px 8px 13px;
+  border-left: 1px solid var(--border);
 }
 .side-item:hover { background: #f3f1e9; text-decoration: none; }
-.side-item.active { border-left-color: var(--accent); background: var(--accent-weak); color: var(--ink); }
+.side-item.active {
+  background: var(--accent-weak); color: var(--ink);
+  box-shadow: inset 3px 0 var(--accent); border-left-color: var(--accent);
+}
 .side-item.locked { opacity: 0.45; cursor: not-allowed; }
-.side-item .row1 { display: flex; align-items: baseline; gap: 8px; }
-.side-item .num { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); min-width: 30px; }
+.side-item .row1 { display: grid; grid-template-columns: 56px 1fr; align-items: baseline; }
+.side-item .num { font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--accent-ink); }
 .side-item.locked .num { color: var(--dim); }
 .side-item .title { font-size: 13.5px; font-weight: 600; }
-.side-item .row2 { font-family: var(--mono); font-size: 10.5px; color: var(--dim); margin-top: 1px; }
+.side-item .row2 {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+  font: 11px/1.6 var(--mono); color: #717c74; margin-top: 2px; overflow-wrap: anywhere;
+}
+.side-item .side-state { text-align: right; }
 /* 英文版：Chapter x 单独一行，标题另起一行 */
 .side-item.stacked .row1 { display: block; }
 .side-item.stacked .title { display: block; margin-top: 3px; line-height: 1.35; }
@@ -294,7 +302,11 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .embed-wrap { flex: 1; min-width: 0; padding: 14px; display: flex; }
 /* 常驻外壳：总览/章节是同一文档的两个视图；每个章节一个固定 slot，切换只显隐（iframe 不销毁） */
 .view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.view[hidden] { display: none; }
+.view[hidden], .chapter-pending #view-overview, #chapter-loading { display: none; }
+.chapter-pending #chapter-loading {
+  display: flex; flex: 1; align-items: center; justify-content: center; gap: 12px;
+  color: var(--ink-soft);
+}
 .embed-slot[hidden] { display: none; }
 
 /* 章节内嵌区：模型与运行环境配置已内置于各章前端（ENV_CARD.md），本页无参数卡片 */
@@ -308,15 +320,6 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
   gap: 8px; color: var(--dim); background: #f7f5ee; text-align: center; padding: 30px;
 }
 .embed-placeholder .big { font-size: 15px; color: var(--ink); font-family: var(--serif); font-weight: 700; }
-
-.config-panel {
-  width: 0; flex-shrink: 0; overflow: hidden; background: var(--panel);
-  border-left: 1px solid var(--border); transition: width 0.2s ease;
-  display: flex; flex-direction: column;
-}
-.config-panel.open { width: 340px; }
-.config-panel .panel-scroll { width: 340px; overflow-y: auto; padding: 16px 16px 30px; }
-.config-panel .panel-title { font-family: var(--mono); font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; }
 
 /* ============ 运行页 ============ */
 .state-line { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -364,22 +367,6 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 }
 .toast.err { background: var(--bad); }
 @keyframes fadein { from { opacity: 0; transform: translate(-50%, 8px); } }
-
-/* MarkSec pilot: overlay-only advanced configuration; no duplicate chapter form. */
-/* MarkSec inherits the shared .embed-wrap spacing and rounded .embed-frame surface. */
-.chapter-marksec .config-panel { position:fixed;top:112px;right:16px;bottom:16px;z-index:56;width:min(380px,calc(100vw - 32px));border:1px solid var(--border);border-radius:10px;box-shadow:0 16px 40px rgb(29 42 36 / .16);visibility:hidden;opacity:0;pointer-events:none;transform:translateX(calc(100% + 24px));transition:transform .18s ease,opacity .18s ease,visibility .18s; }
-.chapter-marksec .config-panel.open { width:min(380px,calc(100vw - 32px));visibility:visible;opacity:1;pointer-events:auto;transform:translateX(0); }
-.chapter-marksec .config-panel .panel-scroll { width:auto;padding:16px; }
-.chapter-marksec .snapshot-mask { position:fixed;inset:var(--topbar-h) 0 0;z-index:55;border:0;background:rgb(29 42 36 / .12); }
-.chapter-marksec .snapshot-mask[hidden] { display:none; }
-#marksec-drawer-close { float:right; }
-.chapter-marksec .snapshot-origin { color:var(--accent-ink);font-size:12px; }
-.chapter-marksec .snapshot-model,.chapter-marksec .snapshot-prompt { overflow-wrap:anywhere;font-size:13px; }
-.chapter-marksec #params pre { white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px; }
-.chapter-marksec #params summary { cursor:pointer;font-size:12px; }
-@media (prefers-reduced-motion:reduce) { .chapter-marksec .config-panel { transition:none; } }
-/* The global environment badge is unrelated to the chapter's explicit snapshot. */
-.chapter-marksec [hidden] { display:none !important; }
 
 /* Chapter setup */
 .chapter-toolbar .chip { white-space: nowrap; flex-shrink: 0; }
