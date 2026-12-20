@@ -5,6 +5,7 @@ by the configured index can be fetched through the local server.
 """
 from __future__ import annotations
 
+import configparser
 import hashlib
 import html
 import os
@@ -30,29 +31,79 @@ _LIMIT = 20 * 1024**3
 _HASH = re.compile(r"[0-9a-f]{64}")
 
 
-def _source(env):
-    if env.get("HUB_PACKAGE_CACHE") == "0" or os.name != "posix":
-        return None
-    # Do not shadow pip.conf, private credentials, or custom TLS/proxy settings.
-    if any(env.get(k) for k in ("PIP_CONFIG_FILE", "PIP_CLIENT_CERT", "PIP_CERT",
-                                "PIP_PROXY", "PIP_NO_INDEX", "PIP_NO_CACHE_DIR")):
-        return None
-    if not env.get("PIP_INDEX_URL"):
-        home = Path.home()
-        configs = [Path("/etc/pip.conf"), home / ".pip/pip.conf",
-                   Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "pip/pip.conf",
-                   home / "Library/Application Support/pip/pip.conf"]
-        configs.extend(Path(p) / "pip/pip.conf" for p in
-                       env.get("XDG_CONFIG_DIRS", "/etc/xdg").split(":"))
-        if any(p.is_file() for p in configs):
-            return None
-    source = env.get("PIP_INDEX_URL", "https://pypi.org/simple").rstrip("/") + "/"
-    parsed = urlsplit(source)
-    if parsed.username is not None or parsed.query or parsed.fragment or not parsed.hostname:
-        return None
-    if parsed.scheme == "https" or (parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1")):
-        return source
-    return None
+def _config_files(env):
+    """Global and user files in pip precedence order, before Conda env creation."""
+    home = Path(env.get("HOME") or Path.home())
+    if sys.platform == "darwin":
+        yield Path("/Library/Application Support/pip/pip.conf")
+        user = home / "Library/Application Support/pip"
+        if not user.is_dir():
+            user = home / ".config/pip"
+    else:
+        for directory in (env.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(os.pathsep):
+            if directory:
+                yield Path(directory) / "pip/pip.conf"
+        yield Path("/etc/pip.conf")
+        user = Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "pip"
+    yield home / ".pip/pip.conf"
+    yield user / "pip.conf"
+
+
+def _install_options(env):
+    # Read only. An unreadable file must not silently switch the user to PyPI.
+    parser = configparser.RawConfigParser()
+    parser.optionxform = lambda key: key.lower().replace("_", "-").removeprefix("--")
+    for filename in _config_files(env):
+        try:
+            with filename.open(encoding="utf-8") as stream:
+                parser.read_file(stream)
+        except FileNotFoundError:
+            continue
+    options = {}
+    for section in ("global", "install"):
+        if parser.has_section(section):
+            options.update((k, v) for k, v in parser.items(section) if v)
+    for key, value in env.items():
+        if key.startswith("PIP_") and value:
+            options[key[4:].lower().replace("_", "-")] = value
+    return options
+
+
+def _resolve(env):
+    if env.get("HUB_PACKAGE_CACHE") == "0":
+        return None, "HUB_PACKAGE_CACHE=0"
+    if os.name != "posix":
+        return None, "当前平台不支持文件锁"
+    if env.get("PIP_CONFIG_FILE"):
+        return None, "指定了 PIP_CONFIG_FILE"
+    try:
+        options = _install_options(env)
+    except (OSError, configparser.Error, UnicodeError):
+        return None, "无法读取或解析 pip.conf"
+    for key in ("client-cert", "cert", "proxy", "no-index", "no-cache-dir"):
+        if options.get(key):
+            return None, f"pip 使用了 {key} 配置"
+    source = options.get("index-url", "https://pypi.org/simple").rstrip("/") + "/"
+    try:
+        parsed = urlsplit(source)
+        host = parsed.hostname
+        if parsed.username is not None or parsed.query or parsed.fragment:
+            return None, "软件源包含认证或查询信息"
+        if not host or parsed.port == 0 or any(c.isspace() for c in source):
+            return None, "软件源地址无效"
+    except ValueError:
+        return None, "软件源地址无效"
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and host in ("localhost", "127.0.0.1")):
+        return None, "软件源协议不支持协调缓存"
+    options["index-url"] = source
+    return options, ""
+
+
+def _log_cache(path, message):
+    # Never include raw URLs, parser exceptions, configuration values or credentials.
+    with suppress(OSError):
+        with path.open("a", encoding="utf-8") as log:
+            log.write(f"\n[hub-cache] {message}\n")
 
 
 class _Links(HTMLParser):
@@ -78,12 +129,15 @@ class _Links(HTMLParser):
         self.rows.append(f"<a {rendered}>{html.escape(name)}</a>")
 
 
-def _pip_cache(env):
+def _pip_cache(env, options):
     # Read only. A change to pip's http-v2 layout is just a cache miss.
-    base = env.get("PIP_CACHE_DIR")
+    base = options.get("cache-dir")
     if not base:
-        default = Path.home() / ("Library/Caches" if sys.platform == "darwin" else ".cache")
-        base = Path(env.get("XDG_CACHE_HOME") or default) / "pip"
+        home = Path(env.get("HOME") or Path.home())
+        if sys.platform == "darwin":
+            base = home / "Library/Caches/pip"
+        else:
+            base = Path(env.get("XDG_CACHE_HOME") or home / ".cache") / "pip"
     return Path(base).expanduser() / "http-v2"
 
 
@@ -276,12 +330,13 @@ def shared_index(env, root: Path, log_path: Path):
     """Only change the environment copy passed to a single setup subprocess."""
     index = None
     try:
-        source = _source(env)
-        if source:
+        options, reason = _resolve(env)
+        if options:
+            source = options["index-url"]
             root.mkdir(mode=0o700, parents=True, exist_ok=True)
             if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o022:
                 raise OSError("Unsafe package cache directory")
-            index = _Index(root, source, log_path, _pip_cache(env))
+            index = _Index(root, source, log_path, _pip_cache(env, options))
             server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
             server.index = index
             thread = threading.Thread(target=server.serve_forever, args=(0.1,), daemon=True)
@@ -291,17 +346,19 @@ def shared_index(env, root: Path, log_path: Path):
                 server.server_close()
                 raise
     except (OSError, ValueError, RuntimeError):
-        source = None
-    if not source:
+        options, reason = None, "缓存目录或本地索引服务不可用"
+    if not options:
+        _log_cache(log_path, f"未启用共享依赖缓存，沿用原生 pip（{reason}）")
         if index is not None:
             index.client.close()
         yield env
         return
     try:
+        _log_cache(log_path, f"已启用共享依赖缓存，软件源 {urlsplit(source).hostname}，缓存目录 {root}")
         child = env.copy()
         child["PIP_INDEX_URL"] = f"http://127.0.0.1:{server.server_port}{index.prefix}"
         # The first byte is served only once the entire wheel has been verified.
-        if "PIP_DEFAULT_TIMEOUT" not in env:
+        if not (options.get("timeout") or options.get("default-timeout")):
             child.setdefault("PIP_TIMEOUT", "1800")
         previous = env.get("no_proxy") or env.get("NO_PROXY") or ""
         if previous != "*":
