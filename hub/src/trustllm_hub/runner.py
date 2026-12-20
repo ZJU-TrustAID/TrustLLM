@@ -128,7 +128,10 @@ class RunManager:
         # 新用户没有该章 conda 环境时，先跑章节自带的安装脚本（setup 节声明）；
         # 安装输出写入同一个 run.log，运行页的日志流里可以看到安装进度。
         try:
-            ensure_chapter_env(manifest, conda_bin=self._config.conda_bin, log_path=paths.run_log)
+            ensure_chapter_env(
+                manifest, conda_bin=self._config.conda_bin, log_path=paths.run_log,
+                cache_root=self._config.workspace / "package_cache",
+            )
         except ChapterEnvError as exc:
             log_handle.close()
             paths.write_status(

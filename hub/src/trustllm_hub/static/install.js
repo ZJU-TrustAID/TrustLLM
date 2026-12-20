@@ -29,7 +29,7 @@ function renderInstall(st, p, retry) {
       el("header", {}, el("strong", {"aria-live": "polite"}), el("time")),
       el("ol", {}, ...steps.map(name => el("li", {}, name, el("small")))),
       el("div", {class:"install-detail"}), el("progress", {max:100}),
-      el("p"), el("div", {class:"install-error"}),
+      el("small", {class:"install-cache"}), el("p"), el("div", {class:"install-error"}),
       el("div", {class:"install-actions install-retry"},
         el("button", {class:"btn primary", onclick:retry}, tr("重试", "Retry")),
         el("span", {}, tr("若重试失败，可将上面的报错提供给AI工具排查环境问题",
@@ -55,11 +55,23 @@ function renderInstall(st, p, retry) {
       done ? tr("✓ 完成","✓ Done") : !active ? tr("等待","Pending") :
       failed ? tr("失败","Failed") : tr("进行中","Running");
   });
-  get(".install-detail").textContent = p.detail + (p.percent != null && p.step !== 1 ? " · "+p.percent+"%" : "");
+  const labels = {
+    waiting: tr("等待其他章节下载", "Waiting for another chapter"),
+    reused: tr("复用已校验的安装包", "Reusing verified wheel"),
+    downloading: tr("正在下载", "Downloading"),
+    downloaded: tr("已下载并校验", "Downloaded and verified"),
+    direct: tr("转由 pip 直接下载", "Downloading directly with pip"),
+  };
+  const detail = p.detail.replace(/^\[(\w+)\]/, (all, key) => labels[key] || all);
+  get(".install-detail").textContent = detail + (p.percent != null && p.step !== 1 ? " · "+p.percent+"%" : "");
+  const cache = get(".install-cache");
+  cache.hidden = !p.reused_bytes;
+  cache.textContent = cache.hidden ? "" : tr("累计复用安装包 ", "Reused packages: ") +
+    (p.reused_bytes / 1e6).toFixed(1) + " MB";
   const bar = get("progress");
   bar.hidden = failed || p.percent == null;
   bar.value = p.percent || 0;
-  bar.setAttribute("aria-label", p.detail);
+  bar.setAttribute("aria-label", detail);
   const msg = get("p");
   msg.className = p.idle >= 120 || failed ? "attention" : "";
   const hint = p.step === 1 ? tr("请检查 GitHub 网络和仓库权限。", "Check GitHub access and permissions.") :

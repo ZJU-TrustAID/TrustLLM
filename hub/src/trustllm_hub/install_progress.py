@@ -31,6 +31,7 @@ class InstallJob:
         self.error = self.detail = ""
         self.percent = None
         self.tail = []
+        self.reused_bytes = 0
 
     def advance(self, step, reused=()):
         with self.lock:
@@ -47,7 +48,16 @@ class InstallJob:
         self.tail.append(line[:1000])
         del self.tail[:-120]
         marker = re.fullmatch(r"\[hub-stage\] ([345])", line)
-        if marker:
+        wheel = re.fullmatch(r"\[hub-wheel\] (waiting|reused|downloading|downloaded|direct) (\d+) (\d+) (\S+)", line)
+        if wheel and self.step <= 4:
+            self.advance(4)
+            state, done, total, name = wheel.groups()
+            self.percent = min(100, int(done) * 100 // int(total)) if int(total) else None
+            if state == "reused":
+                self.reused_bytes += int(done)
+            size = f" · {int(done) / 1e6:.1f} MB" if int(done) else ""
+            self.detail = f"[{state}] {name[:90]}{size}"
+        elif marker:
             self.advance(int(marker[1]))
         elif self.step == 1:
             git = re.search(r"(Receiving objects|Resolving deltas|Updating files):\s*(\d+)%", line)
@@ -117,5 +127,6 @@ class InstallJob:
             self.read()
             now = self.end or time.monotonic()
             return dict(step=self.step, elapsed=int(now-self.start), idle=int(now-self.activity),
-                        reused=list(self.reused), detail=self.detail, percent=self.percent,
+                        reused=list(self.reused), reused_bytes=self.reused_bytes,
+                        detail=self.detail, percent=self.percent,
                         error=self.error, lines=self.tail.copy())

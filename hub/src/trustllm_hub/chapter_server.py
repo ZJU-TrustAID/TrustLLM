@@ -188,7 +188,8 @@ class ChapterServerManager:
         if not already:
             try:
                 created = ensure_chapter_env(
-                    manifest, conda_bin=self._config.conda_bin, log_path=self._install_log(manifest.toolkit)
+                    manifest, conda_bin=self._config.conda_bin, log_path=self._install_log(manifest.toolkit),
+                    cache_root=self._config.workspace / "package_cache",
                 )
             except ChapterEnvError as exc:
                 raise ChapterServerError(str(exc)) from exc

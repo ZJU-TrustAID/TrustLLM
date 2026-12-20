@@ -140,6 +140,12 @@ hub/
 
 hub 在**启动章节前端服务**和**执行一次性运行**前都会检查 `setup.conda_env` 是否存在（`conda env list`）；不存在则自动 `bash setup.sh`（工作目录 = 章节目录），装好后继续原启动流程。安装进度写入 `workspace/frontend_servers/<toolkit>.log`（或会话的 `run.log`），前端状态栏实时显示（状态徽章「安装环境中」）。环境已存在时脚本不会被执行，因此装过的用户零等待。
 
+**多章节并发安装**。Linux 和 macOS 上，Hub 在运行安装脚本期间为每个任务临时启动一个仅监听 `127.0.0.1` 的 pip 索引。各章仍在各自的 Conda 环境中解析和安装依赖。相同下载地址、相同 SHA-256 的 wheel 只需一个任务下载，其他任务等待校验完成后复用。不同文件可并行下载。安装进度中显示等待、下载、复用及累计复用字节数。已安装的环境不会启动索引。
+
+- 支持默认 PyPI 及通过 `PIP_INDEX_URL` 指定的无认证 HTTPS Simple HTML 镜像，缓存范围为同源或 `files.pythonhosted.org` 上带 SHA-256 的 wheel。源码包、额外索引、脚本显式指定的其他源、Conda 包和模型权重仍走原下载流程。
+- Hub 先校验并复用 `workspace/package_cache/` 或本机 pip 的 `http-v2` 缓存。新文件写入临时文件，校验成功才发布。进程退出会释放文件锁，下次请求会清除该文件的残留临时数据。每次安装结束时按最近使用时间清理 Hub 的 wheel 缓存，默认保留最多 20 GiB。没有安装任务时可删除该目录，不影响已安装的环境。
+- 仅安装子进程使用临时索引，未配置 pip 超时时默认等候 1800 秒，以便大文件完成校验。上游文件请求的读取超时为 30 秒。缓存不可用或上游下载异常时交回 pip 直接请求。带凭据的索引、定制证书、显式 `PIP_CONFIG_FILE` 和未用环境变量指定主源的常见 `pip.conf` 配置默认沿用原生 pip。可设置 `HUB_PACKAGE_CACHE=0` 关闭协调。手动执行章节脚本不受影响。
+
 对脚本的要求（模板见 [HalluLLM/setup.sh](https://github.com/ZJU-TrustAID/HalluLLM/blob/main/setup.sh)）：
 
 1. **幂等**：环境已存在时跳过创建、只补装依赖（用户可能手动重跑）。

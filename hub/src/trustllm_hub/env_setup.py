@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable
 
 from .child_env import chapter_env
+from .package_cache import shared_index
 from .registry import ChapterManifest
 
 DEFAULT_SETUP_TIMEOUT = 7200
@@ -77,6 +78,7 @@ def ensure_chapter_env(
     *,
     conda_bin: str,
     log_path: Path | str,
+    cache_root: Path | None = None,
     timeout: int | None = None,
     env_exists: Callable[[str, str], bool] | None = None,
 ) -> bool:
@@ -112,7 +114,10 @@ def ensure_chapter_env(
         log_path.parent.mkdir(parents=True, exist_ok=True)
         incomplete.touch()
         env.setdefault("PIP_PROGRESS_BAR", "on")
-        with log_path.open("a", encoding="utf-8") as log_handle:
+        with (
+            shared_index(env, cache_root or log_path.parent / "package_cache", log_path) as install_env,
+            log_path.open("a", encoding="utf-8") as log_handle,
+        ):
             log_handle.write(
                 f"\n--- conda 环境 {env_name}，hub 自动执行 {script.name}（首次安装可能需要数十分钟） ---\n"
             )
@@ -121,7 +126,7 @@ def ensure_chapter_env(
                 process = subprocess.Popen(
                     ["bash", str(script)],
                     cwd=str(manifest.directory),
-                    env=env,
+                    env=install_env,
                     stdout=log_handle,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
