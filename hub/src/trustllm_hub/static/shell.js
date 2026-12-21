@@ -437,12 +437,13 @@ function renderEnvForm(container, onChange) {
     oninput: (e) => { common.seed = parseInt(e.target.value || "0", 10); CommonStore.save(common); if (onChange) onChange(); } });
   const validateBtn = el("button", { class: "btn green", id: "env-validate" }, t("env.validate"));
   row.append(
-    el("div", { class: "field" },
+    el("div", { class: "field", style: "flex:1.5;min-width:min(280px,100%)" },
       el("label", { class: "field-label", for: "env-device" }, t("env.device")),
       el("div", { style: "display:flex;gap:6px" }, device, refresh), deviceStatus),
-    el("label", { class: "field" }, el("span", null, t("env.dtype")), dtype),
-    el("label", { class: "field" }, el("span", null, t("env.seed")), seed),
-    el("div", { style: "flex:0;display:flex;align-items:flex-end;padding-bottom:12px" }, validateBtn),
+    el("div", { class: "row", style: "flex:2;min-width:min(292px,100%)" },
+      el("label", { class: "field" }, el("span", null, t("env.dtype")), dtype),
+      el("label", { class: "field" }, el("span", null, t("env.seed")), seed)),
+    el("div", { style: "flex:none;min-width:auto;margin-left:auto;display:flex;align-items:flex-end;padding-bottom:12px" }, validateBtn),
   );
   container.append(row);
   const resultBox = el("div", { id: "env-validate-result" });
