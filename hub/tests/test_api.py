@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,6 +47,33 @@ def test_model_validate_endpoint(client: TestClient) -> None:
     )
     assert response.status_code == 200
     assert response.json()["ok"] is True
+
+
+def test_model_validate_invalid_repo_language(client: TestClient) -> None:
+    payload = {"entry": {"source": "hf", "repo": "org/bad name"}}
+    headers = {"X-TrustLLM-Lang": "en"}
+    report = client.post("/api/models/validate", json=payload, headers=headers).json()
+    assert report["ok"] is False
+    assert report["checks"] == [
+        {"name": "Repo ID format", "ok": False, "detail": ""},
+        {"name": "Local copy", "ok": True, "detail": "Not downloaded"},
+    ]
+
+    zh = client.post("/api/models/validate?lang=zh", json=payload, headers=headers).json()
+    assert [check["name"] for check in zh["checks"]] == ["仓库 ID 格式", "本地副本"]
+    assert zh["checks"][-1]["detail"] == "未下载"
+
+
+def test_model_validate_local_english(client: TestClient, tmp_path: Path) -> None:
+    path = make_snapshot(tmp_path, "org/model")
+    report = client.post(
+        "/api/models/validate?lang=en", json={"entry": {"source": "local_path", "path": str(path)}}
+    ).json()
+    assert report["ok"] is True
+    assert report["summary"] == "Local model · model"
+    assert report["checks"][0] == {"name": "Directory exists", "ok": True, "detail": str(path)}
+    assert report["checks"][-1]["name"] == "Weight shard index"
+    assert "single weight file" in report["checks"][-1]["detail"]
 
 
 @pytest.mark.parametrize("entry", [

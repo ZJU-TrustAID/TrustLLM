@@ -289,13 +289,17 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
 
     @app.post("/api/models/validate")
     def models_validate(
+        request: Request,
         payload: dict[str, Any] = Body(...),
     ) -> dict[str, Any]:
+        language = _request_language(request)
         entry = payload.get("entry")
         toolkit = payload.get("toolkit")
         role = payload.get("role")
         if not isinstance(entry, dict):
-            raise HTTPException(status_code=400, detail="缺少 entry 模型配置")
+            raise HTTPException(
+                status_code=400, detail="Missing model entry" if language == "en" else "缺少 entry 模型配置"
+            )
         requires: list[str] = []
         if toolkit and role:
             try:
@@ -309,12 +313,20 @@ def create_app(config: HubConfig | None = None) -> FastAPI:
                     if accepts and entry.get("source") not in accepts:
                         raise HTTPException(
                             status_code=400,
-                            detail=f"角色 {role} 仅支持模型源 {accepts}，当前为 {entry.get('source')}",
+                            detail=(
+                                f"Role {role} only supports {accepts}, got {entry.get('source')}"
+                                if language == "en"
+                                else f"角色 {role} 仅支持模型源 {accepts}，当前为 {entry.get('source')}"
+                            ),
                         )
                     requires = list(spec.get("requires") or [])
         try:
             return check_model_entry(
-                entry, role=str(role or "default"), requires=requires, model_roots=hub_config.model_roots
+                entry,
+                role=str(role or "default"),
+                requires=requires,
+                model_roots=hub_config.model_roots,
+                language=language,
             )
         except ConfigError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
