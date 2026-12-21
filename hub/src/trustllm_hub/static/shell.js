@@ -394,6 +394,11 @@ function renderEnvForm(container, onChange) {
       el("span", null, t("env.repo.label")),
       el("input", {
         type: "text", value: common.model.repo, placeholder: "Qwen/Qwen2.5-7B-Instruct",
+        onclick: ({ target }) => {
+          if (target.value) return;
+          target.value = target.placeholder;
+          target.dispatchEvent(new Event("input", { bubbles: true }));
+        },
         oninput: (e) => { common.model.repo = e.target.value; CommonStore.save(common); if (onChange) onChange(); trackSnapshot(); },
       })));
     container.append(fields);
