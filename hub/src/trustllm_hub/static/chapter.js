@@ -39,7 +39,7 @@ function effectiveEnv(st) {
   if (env && env.device !== undefined) {
     return { device: env.device || "auto", dtype: env.dtype || "auto", seed: env.seed ?? 0 };
   }
-  const preferMps = common.preferMps && ["datamark", "hallullm", "marksec"].includes(st.toolkit);
+  const preferMps = common.preferMps && ["datamark", "hallullm", "marksec", "alignment", "unlearning", "guardrail"].includes(st.toolkit);
   return { device: preferMps ? "mps" : common.device, dtype: common.dtype, seed: common.seed };
 }
 
