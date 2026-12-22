@@ -1,6 +1,6 @@
-# 可信大模型交互式教学平台（TrustLLM Toolkit Hub）· 集成前端
+# 可信大模型交互式教学平台（TrustLLM Demo Hub）· 集成前端
 
-> 已配置 HalluLLM、JailLLM、AlignLLM、UnlearnLLM、GuardLLM、MarkSec 六个独立仓库的首次拉取；DataMark 暂未加入远程配置。安装与配置命令见[根 README](../README.md)，发布范围见[发布结构](docs/publishing.md)。
+> Hub 支持按需安装第 2 至 7 章的七个工具包。教材与快速入门见[仓库首页](../README.md)，发布范围见[发布结构](docs/publishing.md)。
 
 《可信大模型》教材各章工具包的**统一入口**：一处设置公共参数（模型、设备、随机种子），选择章节进入各自的专业前端做交互式教学实验。定位类似 llama-factory 的 LlamaBoard：hub 负责环境配置、章节服务的启停与同源反代，各章 toolkit 保持独立可用。hub 后端仍保留统一 YAML / 一次性执行接口（`POST /api/yaml`、`POST /api/runs`，可直接 CLI 复跑），但教学演示以各章前端为主，界面上不再提供这两个入口。
 
@@ -8,12 +8,26 @@
 用户请求（总览页设置公共参数）
     → 选择章节 → 章节工作台（iframe 嵌各章自带前端；hub 拉起 / 停止 / 重置该章服务）
     → 在章节前端里做交互实验（方法、参数、环境卡都在各章自己的界面里）
-    （可复现：统一 YAML / 一次性执行接口仍可用，见第 3 节）
+    （可复现：统一 YAML / 一次性执行接口仍可用，见第 5 节）
 ```
 
-## 1. 安装与启动
+## 1. 章节工具包
 
-hub 本体依赖 `fastapi`、`uvicorn`、`pyyaml`、`httpx`（不需要 torch / GPU）。各章 toolkit 使用独立的 conda 环境（环境隔离是设计使然：guardrail 钉死 transformers 5.x + vllm，与第六章白盒栈互不兼容）——**环境缺失时 hub 会自动执行该章的 `setup.sh` 安装**（见第 5 节），因此通常无需手动预装各章环境。
+| 教材章节 | 工具包 | 主要功能 |
+| --- | --- | --- |
+| 第 2 章：数据集水印 | [DataMark](https://github.com/ZJU-TrustAID/DataMark) | 水印嵌入、模型微调与检测 |
+| 第 3 章：越狱攻击 | [JailLLM](https://github.com/ZJU-TrustAID/JailLLM) | 11 种越狱方法，涵盖人工设计、模型生成与优化驱动攻击，对比攻击前后的回答 |
+| 第 4 章：安全对齐 | [AlignLLM](https://github.com/ZJU-TrustAID/AlignLLM) | SFT、DPO 和 SFT → 奖励模型 → PPO 的 RLHF 训练 |
+| 第 5 章：机器遗忘 | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM) | 组合遗忘与保留目标、执行训练，通过 CLI/Python 独立开展 TOFU、MUSE 评估 |
+| 第 5 章：安全护栏 | [GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) | 输入审计、输出审计与动态审计，展示判定、类别分数和解释 |
+| 第 6 章：幻觉检测与缓解 | [HalluLLM](https://github.com/ZJU-TrustAID/HalluLLM) | 白盒、黑盒和证据验证检测，以及 DoLa、CAD、ITI、CoVe 等缓解方法 |
+| 第 7 章：文本水印 | [MarkSec](https://github.com/ZJU-TrustAID/MarkSec) | 文本水印生成、擦除攻击与检测，比较方法效果和可视化结果 |
+
+支持预设回放的章节可以先浏览内置案例，再配置真实模型。AlignLLM 和 UnlearnLLM 提供真实训练工作台，没有预设训练回放。
+
+## 2. 安装与启动
+
+hub 本体依赖 `fastapi`、`uvicorn`、`pyyaml`、`httpx`（不需要 torch / GPU）。各章 toolkit 使用独立的 conda 环境（环境隔离是设计使然：guardrail 钉死 transformers 5.x + vllm，与第六章白盒栈互不兼容）——**环境缺失时 hub 会自动执行该章的 `setup.sh` 安装**（见第 7.1 节），因此通常无需手动预装各章环境。
 
 ```bash
 cd hub
@@ -33,7 +47,61 @@ python hub/start.py          # http://127.0.0.1:8680
 
 模型和数据集目录不入库，默认位于 hub 仓库根目录的 `models/`、`datasets/`。`TRUSTLLM_MODELS_ROOT` 与 `TRUSTLLM_DATASETS_ROOT` 可分别覆盖路径；章节进程继承这两个环境变量。
 
-## 2. 三种模型来源（本地模型不需要固定路径）
+### 2.1 复用已有资源与修改端口
+
+默认使用根目录的 `models/`、`datasets/`，日志和任务结果保存到 `workspace/`。可在启动前指定共享资源位置：
+
+```bash
+conda activate hub
+export TRUSTLLM_MODELS_ROOT="$PWD/models"
+export TRUSTLLM_DATASETS_ROOT="$PWD/datasets"
+mkdir -p "$TRUSTLLM_MODELS_ROOT" "$TRUSTLLM_DATASETS_ROOT"
+python hub/start.py
+```
+
+将变量值换成已有资源的绝对目录即可复用。Hub 将这两个变量传给章节进程；各章具体数据格式、额外缓存和模型要求见其 README。按章节支持情况选择本地模型、Hugging Face ID 或 API，API 凭据按章节要求设置为环境变量。
+
+临时修改监听地址或端口：
+
+```bash
+python hub/start.py --host 127.0.0.1 --port 8683
+```
+
+长期配置写入不入库的 `hub/hub.config.local.json`。下面命令适用于尚未创建该文件的情况；已有配置请编辑原文件并保留其他配置项。
+
+```bash
+cat > hub/hub.config.local.json <<'JSON'
+{
+  "host": "127.0.0.1",
+  "port": 8683,
+  "conda_bin": "conda"
+}
+JSON
+python hub/start.py
+```
+
+`conda_bin` 可改为 Conda 可执行文件的绝对路径。本机配置覆盖同名顶层配置项；覆盖 `chapter_sources` 时需提供完整的章节映射。
+
+## 3. 更新 Hub 与章节工具包
+
+Hub 和各章是独立 Git 仓库。更新 Hub 不会自动更新各章。各章的一键更新仅更新本章代码。
+
+Hub 和 HalluLLM 的一键更新会在拉取新代码后，使用当前服务的 Python 环境自动补装依赖，成功后才重启。没有代码更新且没有待重试的安装时，不重复安装。安装失败会返回错误并保留日志（仓库 Git 目录中的 `trustllm-update-dependencies.log`）。再次点击更新可重试，即使代码已拉取完成。单次依赖安装最多等待 30 分钟。安装失败不会自动回滚代码或已经变更的依赖。
+
+```bash
+# 在 TrustLLM 根目录执行
+conda activate hub
+git pull --ff-only origin main
+python -m pip install -e ./hub
+
+# 更新已安装的 HalluLLM，其他章节依其说明安装依赖
+git -C HalluLLM pull --ff-only origin main
+bash HalluLLM/setup.sh
+```
+
+更新后重启相关服务。更多细节见[工具包下载与更新流程](docs/toolkit-lifecycle.md)。
+
+## 4. 三种模型来源（本地模型不需要固定路径）
 
 总览页「模型与运行环境」中的模型，三种来源任选：
 
@@ -45,7 +113,7 @@ python hub/start.py          # http://127.0.0.1:8680
 
 角色化章节（第五章的 guard / target）在**该章前端内置的「模型与运行环境」卡片**里单独填写（嵌入 hub 时自动复制总览页的公共参数，修改后回传）。模型目录必须完整（`config.json` + `tokenizer_config.json`）；XGuard 系护栏模型还会额外校验 `id2risk` 标签映射。
 
-## 3. 使用流程
+## 5. 使用流程
 
 1. **总览页**：选模型来源并填写路径 → 「校验模型」→ 选设备 / dtype / seed。
 2. **章节卡片 / 左侧目录** → 进入工作台，主区就是该章自带前端（iframe）。工具栏三个按钮：
@@ -60,7 +128,7 @@ conda run -n hallullm python -m hallullm.hub_adapter --config xxx.yaml --output-
 ```
 `POST /api/runs` 则由 hub 起子进程执行并在 `run.html?session=<会话ID>` 查看实时日志与结果。运行产物在 `workspace/sessions/<会话ID>/`：`config.yaml`、`run.log`、`result.json`、`report.md` 等。
 
-## 4. 目录结构
+## 6. 目录结构
 
 ```text
 hub/
@@ -81,7 +149,7 @@ hub/
 └── src/<pkg>/hub_adapter.py
 ```
 
-## 5. 接入一个新章节
+## 7. 接入一个新章节
 
 新增章节（如第七章生成内容溯源）只需要两步，hub 零改动：
 
@@ -136,7 +204,7 @@ hub/
 
 可用命令占位符：`{conda}`（hub.config 的 conda_bin）、`{python}`（hub 自身解释器）、`{yaml}`、`{output_dir}`、`{port}`、`{config}`（前端服务渲染后的配置文件）。`enabled: false` 的章节在总览页显示"建设中"。
 
-### 5.1 环境自动配置（setup.sh 编写要求）
+### 7.1 环境自动配置（setup.sh 编写要求）
 
 hub 在**启动章节前端服务**和**执行一次性运行**前都会检查 `setup.conda_env` 是否存在（`conda env list`）；不存在则自动 `bash setup.sh`（工作目录 = 章节目录），装好后继续原启动流程。安装进度写入 `workspace/frontend_servers/<toolkit>.log`（或会话的 `run.log`），前端状态栏实时显示（状态徽章「安装环境中」）。环境已存在时脚本不会被执行，因此装过的用户零等待。
 
@@ -157,7 +225,7 @@ hub 在**启动章节前端服务**和**执行一次性运行**前都会检查 `
 5. **conda 需在 PATH**：脚本开头 `command -v conda` 检查并给出安装提示；hub 进程自身就是靠 PATH 找 conda 的。
 6. 可通过环境变量覆盖默认值（如 `HUB_PYTHON_VERSION`、`HUB_EXTRAS`），方便自定义安装。
 
-### 5.2 各章需要增加的文件（仿照 `HalluLLM/`）
+### 7.2 各章需要增加的文件（仿照 `HalluLLM/`）
 
 每章只需**两个文件**，完全仿照 `HalluLLM/` 的做法：
 
@@ -184,7 +252,7 @@ bash <章节>/setup.sh
 #    若想观察自动安装分支，把该章环境 conda env remove 后再点一次启动即可。
 ```
 
-## 6. 设计要点
+## 8. 设计要点
 
 - **界面中英文切换**：顶栏右上角「中文 / EN」按钮切换 hub 自身 UI 语言（存 `localStorage["hub.lang.v1"]`，地址里的 `?lang=` 也会被记住，切换后整页刷新）。运行库是与各章共享的 `static/lang.js`，界面词典在 `static/lang/zh.js`、`lang/en.js`，静态文案用 `data-text*` 标注，JS 内文案走 `t()/tf()`。章节的标题与简介优先取各章的 `chapter.en.yaml`（hub 启动时校验，`GET /api/chapters` 按请求语言返回），没有覆盖层的章节暂由 `static/lang/chapters.en.js` 兜底。章节前端需自行处理语言参数。
 
@@ -197,7 +265,7 @@ bash <章节>/setup.sh
 - **常驻外壳、章节前端常驻**：`index.html` 是唯一的外壳文档，总览（`/`）与各章工作台（`/?toolkit=x`）用 `history.pushState` 页内切换，绝不整页跳转；每个章节一个固定的 `.embed-slot`，iframe 就绪后一直活着，切换只是显隐，所以章内的对话、表单、进行中的请求在切走再切回后原样保留。只有「停止」（销毁 iframe）、「重置」（重载 iframe，地址带 `?reset=1`）和整页刷新会重建。「重置」等同于对该章做一次浏览器刷新，不清各章持久化到 localStorage 的草稿、不重启服务；各章可自行响应 `reset=1`，清理本章草稿。旧链接 `chapter.html?toolkit=x` 自动转到新地址。
 - **YAML 即实验配置**：统一结构为 `version / chapter / toolkit / common / models / chapter_params`；`chapter_params` 由各章适配器严格校验。`chapter: "4-5"` 这类范围字符串用于覆盖多章的 toolkit。
 
-## 7. 测试
+## 9. 测试
 
 ```bash
 cd hub
@@ -208,7 +276,7 @@ python -m pytest tests -q      # schema / 清单 / 运行器 / API 全链路（�
 node tests/shell_persistence.browser.mjs        # HUB_TEST_URL / CHROMIUM_PATH 可覆盖默认值
 ```
 
-## 8. 已知边界
+## 10. 已知边界
 
 - guardrail 一次性执行（full 模式）会为每次运行拉起并关闭 vLLM，适合低频审计；批量审计建议在工作台交互前端中进行（服务保持常驻）。
 - 修改某章 `chapter.yaml` 后需重启 hub（清单在启动时扫描）。
