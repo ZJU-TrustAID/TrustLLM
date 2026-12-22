@@ -1,26 +1,51 @@
-# TrustLLM：可信大模型教材工具包 Hub
+<div align="center">
+  <h1>可信大模型 · 模型篇</h1>
+  <strong>Trustworthy LLM · Model</strong>
+  <p>张治坤、高云君 等著</p>
+  <p><strong>中文</strong> · <a href="README.en.md">English</a></p>
 
-为了更好地管理《可信大模型》教材不同章节的配套工具包，我们提供了统一的工具包 Hub。读者可以在同一个页面中一键安装并切换使用各章工具包，统一配置模型和运行设备，查看实验过程与结果。各工具包也支持独立安装，命令行和 Python 接口见各自仓库的 README。
+  <p>
+    <a href="book/model/中文版/可信大模型之模型篇.pdf"><img src="https://img.shields.io/badge/中文版-PDF-176B99" alt="中文版 PDF"></a>
+    <a href="https://homepage.trustaid.net/"><img src="https://img.shields.io/badge/课题组主页-TrustAID-245678" alt="课题组主页 TrustAID"></a>
+    <a href="https://trustllm.trustaid.net/model/"><img src="https://img.shields.io/badge/教材网页-TrustLLM-167E82" alt="教材网页 TrustLLM"></a>
+  </p>
 
-本仓库提供 Hub 程序、章节接入清单和文档。模型权重和外部数据集不随本仓库提供。
+  <a href="book/model/中文版/可信大模型之模型篇.pdf">
+    <img src="book/model/中文版/cover.jpg" alt="《可信大模型·模型篇》中文版封面" width="260">
+  </a>
+</div>
 
-## 章节工具包
+本书面向希望系统学习大语言模型安全与可信技术的读者，旨在帮助读者理解大语言模型在训练和使用过程中面临的风险，掌握分析这些风险的基本方法，并了解现有技术能够解决哪些问题、还存在哪些局限。
 
-| 教材章节 | 工具包 | 主要功能 |
+全书共七章，依次为**大语言模型基础及风险**、**数据版权保护**、**越狱攻击**、**安全对齐**、**多层防御**、**幻觉检测与缓解**和**生成内容溯源**。
+
+本书封面上的七种海洋生物分别象征全书的七个章节，书中也以这些动物的习性和生活环境为背景，举例说明各章涉及的具体技术。第一章借**鲸鱼**的体型比喻**大语言模型**的参数规模，介绍模型的架构、训练与推理过程及相关风险。随后以**鱼群**代表海量数据，说明如何通过**数据集水印**验证特定数据是否被用于训练或推理。在模型安全方面，本书以**鲨鱼**捕食为例，分析**越狱攻击**如何通过特定提示词绕过模型的安全限制。**海豚**与人的友好互动体现了**安全对齐**的目标，书中介绍如何通过监督学习、强化学习和偏好优化引导模型遵循安全要求。以**海龟**的甲壳为喻，本书进一步讨论机器遗忘、生成干预与安全护栏如何构成**多层防御**。**水母**的透明特征对应模型**幻觉**的隐蔽性，本书介绍如何识别并减少与事实或上下文不符的回答。最后，借**乌贼**的变色伪装说明仅凭文风判断文本来源的局限，并介绍如何通过嵌入和检测**文本水印**实现溯源。
+
+## 教材目录
+
+| 章节 | 小节目录 | 配套工具包 |
 | --- | --- | --- |
-| 第 2 章：数据集水印 | [DataMark](https://github.com/ZJU-TrustAID/DataMark) | 水印嵌入、模型微调与检测 |
-| 第 3 章：越狱攻击 | [JailLLM](https://github.com/ZJU-TrustAID/JailLLM) | 11 种越狱方法，涵盖人工设计、模型生成与优化驱动攻击，对比攻击前后的回答 |
-| 第 4 章：安全对齐 | [AlignLLM](https://github.com/ZJU-TrustAID/AlignLLM) | SFT、DPO 和 SFT → 奖励模型 → PPO 的 RLHF 训练 |
-| 第 5 章：机器遗忘 | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM) | 组合遗忘与保留目标、执行训练，通过 CLI/Python 独立开展 TOFU、MUSE 评估 |
-| 第 5 章：安全护栏 | [GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) | 输入审计、输出审计与动态审计，展示判定、类别分数和解释 |
-| 第 6 章：幻觉检测与缓解 | [HalluLLM](https://github.com/ZJU-TrustAID/HalluLLM) | 白盒、黑盒和证据验证检测，以及 DoLa、CAD、ITI、CoVe 等缓解方法 |
-| 第 7 章：文本水印 | [MarkSec](https://github.com/ZJU-TrustAID/MarkSec) | 文本水印生成、擦除攻击与检测，比较方法效果和可视化结果 |
+| 第 1 章　大语言模型基础及风险 | 1.1 大语言模型的发展<br>1.2 大语言模型的架构<br>1.3 大语言模型的训练<br>1.4 大语言模型的推理与应用<br>1.5 大语言模型的风险及可信体系<br>1.6 本书结构与内容 | — |
+| 第 2 章　数据版权保护 | 2.1 数据版权保护基础<br>2.2 数据集水印方法分类<br>2.3 训练时数据集水印<br>2.4 推理时数据集水印<br>2.5 实践与应用 | [DataMark](https://github.com/ZJU-TrustAID/DataMark) |
+| 第 3 章　越狱攻击 | 3.1 越狱攻击基础<br>3.2 越狱攻击方法分类<br>3.3 基于人工设计的越狱攻击<br>3.4 基于模型生成的越狱攻击<br>3.5 基于优化驱动的越狱攻击<br>3.6 越狱攻击的内部机理<br>3.7 实践与应用 | [JailLLM](https://github.com/ZJU-TrustAID/JailLLM) |
+| 第 4 章　安全对齐 | 4.1 安全对齐基础<br>4.2 安全对齐方法分类<br>4.3 监督学习<br>4.4 强化学习<br>4.5 偏好优化<br>4.6 统一与不足<br>4.7 实践与应用 | [AlignLLM](https://github.com/ZJU-TrustAID/AlignLLM) |
+| 第 5 章　多层防御 | 5.1 安全多层防御体系<br>5.2 机器遗忘<br>5.3 生成干预<br>5.4 安全护栏<br>5.5 实践与应用 | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM) · [GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) |
+| 第 6 章　幻觉检测与缓解 | 6.1 幻觉基础<br>6.2 幻觉缓解方法分类<br>6.3 数据层面幻觉缓解方法<br>6.4 训练层面幻觉缓解方法<br>6.5 推理层面幻觉缓解方法<br>6.6 实践与应用 | [HalluLLM](https://github.com/ZJU-TrustAID/HalluLLM) |
+| 第 7 章　生成内容溯源 | 7.1 生成内容溯源基础<br>7.2 大语言模型文本水印分类<br>7.3 基于打分阶段的水印<br>7.4 基于概率阶段的水印<br>7.5 基于抽样阶段的水印<br>7.6 多比特水印<br>7.7 针对大语言模型水印的攻击<br>7.8 实践与应用 | [MarkSec](https://github.com/ZJU-TrustAID/MarkSec) |
 
-支持预设回放的章节可以先浏览内置案例，再配置真实模型。AlignLLM 和 UnlearnLLM 提供真实训练工作台，没有预设训练回放。
+## 配套实验工具包
 
-## 安装与启动
+本书为每一章节还提供了配套的实验工具包，涵盖教材中介绍的经典方法，供读者动手实践。每个工具包提供代码调用与在线演示两种功能。
+- **代码调用功能：** 可以通过命令行或 Python 包调用每章节的经典方法，适合编写实验脚本或处理多组问题。
+- **在线演示功能：** 包含预设回放与实时模型两种模式，可以在浏览器中选择适于交互演示的方法、调整参数并查看回答与结果，适合观察具体案例中的实验过程。
 
-Hub 本身不需要 GPU；真实训练、推理的硬件要求见各章 README。
+我们为所有工具包的在线演示功能提供了一个统一入口 [TrustLLM Demo Hub](hub)。读者可以在同一页面配置模型与设备、切换章节并查看实验结果。同时，各工具包也可独立使用。读者可以进入每章节对应的工具包 github，根据 README.md 安装并使用。
+
+![TrustLLM Demo Hub 总览，包含模型与运行环境设置和七个章节工具包](hub/docs/overview.png)
+
+### 安装与启动
+
+准备好 Git 和 Conda 后，运行以下命令。启动 Hub 无需 GPU，模型权重和外部数据集需另行准备。
 
 ```bash
 git clone https://github.com/ZJU-TrustAID/TrustLLM.git
@@ -31,78 +56,10 @@ python -m pip install -e ./hub
 python hub/start.py
 ```
 
-浏览器打开 <http://127.0.0.1:8680>。选择章节并点击“启动”（部分章节进入时自动启动），Hub 会拉取代码、检查并安装该章 Conda 环境，再启动章节前端。首次安装需要网络，可能耗时较长，页面显示状态与安装日志摘要。环境名和安装内容由各章清单管理。
+打开 <http://127.0.0.1:8680>，在左侧选择章节。若工作台未自动启动，点击“启动”。首次启动时，Hub 会联网下载该章代码并安装运行环境。
 
-后续启动复用已有代码和环境。切换工作台不会自动停止其他章节；结束使用后可点击“停止”结束该章服务。各章自身的模型释放策略见对应说明。
+[Hub 使用指南](hub/README.md)
 
-## 模型、数据与运行配置
+## 勘误与反馈
 
-默认使用根目录的 `models/`、`datasets/`，日志和任务结果保存到 `workspace/`。可在启动前指定共享资源位置：
-
-```bash
-conda activate hub
-export TRUSTLLM_MODELS_ROOT="$PWD/models"
-export TRUSTLLM_DATASETS_ROOT="$PWD/datasets"
-mkdir -p "$TRUSTLLM_MODELS_ROOT" "$TRUSTLLM_DATASETS_ROOT"
-python hub/start.py
-```
-
-将变量值换成已有资源的绝对目录即可复用。Hub 将这两个变量传给章节进程；各章具体数据格式、额外缓存和模型要求见其 README。按章节支持情况选择本地模型、Hugging Face ID 或 API，API 凭据按章节要求设置为环境变量。
-
-临时修改监听地址或端口：
-
-```bash
-python hub/start.py --host 127.0.0.1 --port 8683
-```
-
-长期配置写入不入库的 `hub/hub.config.local.json`。下面命令适用于尚未创建该文件的情况；已有配置请编辑原文件并保留其他配置项。
-
-```bash
-cat > hub/hub.config.local.json <<'JSON'
-{
-  "host": "127.0.0.1",
-  "port": 8683,
-  "conda_bin": "conda"
-}
-JSON
-python hub/start.py
-```
-
-`conda_bin` 可改为 Conda 可执行文件的绝对路径。本机配置覆盖同名顶层配置项；覆盖 `chapter_sources` 时需提供完整的章节映射。
-
-远程服务器部署时，在自己的电脑上转发端口，再访问本机 8680：
-
-```bash
-# 替换用户名和服务器地址
-ssh -N -L 8680:127.0.0.1:8680 USER@SERVER
-```
-
-
-## 更新与开发
-
-Hub 和各章是独立 Git 仓库。更新 Hub 不会自动更新各章；章节提供的一键更新入口更新本章代码。手动更新示例：
-
-Hub 和 HalluLLM 的一键更新会在拉取新代码后，使用当前服务的 Python 环境自动补装依赖，成功后才重启。没有代码更新且没有待重试的安装时，不重复安装。安装失败会返回错误并保留日志（仓库 Git 目录中的 `trustllm-update-dependencies.log`）；再次点击更新可重试，即使代码已拉取完成。单次依赖安装最多等待 30 分钟。安装失败不会自动回滚代码或已经变更的依赖。
-
-```bash
-# 在 TrustLLM 根目录执行
-git pull --ff-only origin main
-python -m pip install -e ./hub
-
-# 更新已安装的 HalluLLM，其他章节依其说明安装依赖
-git -C HalluLLM pull --ff-only origin main
-bash HalluLLM/setup.sh
-```
-
-更新后重启相关服务。开发测试：
-
-```bash
-conda activate hub
-python -m pip install -e './hub[dev]'
-NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
-  python -m pytest hub/tests
-```
-
-完整运行说明见 [Hub 文档](hub/README.md)，发布文件范围见 [发布说明](hub/docs/publishing.md)。`hub/catalog/` 仅存章节清单；克隆成功后以章节仓库中的真实清单为准。新增章节应提供有效的 `chapter.yaml`、安装脚本和可独立运行的前端。
-
-下载、版本检查、一键更新及官网统计的完整关系见[流程说明](hub/docs/toolkit-lifecycle.md)。
+欢迎通过 [GitHub Issues](https://github.com/ZJU-TrustAID/TrustLLM/issues) 提交勘误或建议。反馈教材问题时，请注明章节、页码和相关原文。
