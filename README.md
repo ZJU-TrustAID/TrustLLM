@@ -6,7 +6,7 @@
 
   <p>
     <a href="book/model/中文版/可信大模型之模型篇.pdf"><img src="https://img.shields.io/badge/中文版-PDF-176B99" alt="中文版 PDF"></a>
-    <a href="https://homepage.trustaid.net/"><img src="https://img.shields.io/badge/课题组主页-TrustAID-245678" alt="课题组主页 TrustAID"></a>
+    <a href="https://trustaid.net/"><img src="https://img.shields.io/badge/课题组主页-TrustAID-245678" alt="课题组主页 TrustAID"></a>
     <a href="https://trustllm.trustaid.net/model/"><img src="https://img.shields.io/badge/教材网页-TrustLLM-167E82" alt="教材网页 TrustLLM"></a>
   </p>
 
