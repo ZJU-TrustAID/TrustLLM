@@ -1,0 +1,15 @@
+TrustLLM licensing
+
+Textbook
+The textbook in book/ is licensed under Creative Commons Attribution-
+NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND-4.0).
+See LICENSE-CC-BY-NC-ND and https://creativecommons.org/licenses/by-nc-nd/4.0/.
+
+Software
+The project's code in hub/, scripts/ and tests/ is licensed under the
+Apache License, Version 2.0 (Apache-2.0). See LICENSE-APACHE.
+
+Chapter toolkits are distributed in separate repositories. Consult each
+repository's license and notices, including the exceptions for individual
+components. Third-party code, models, datasets and other materials remain
+subject to their respective licenses.

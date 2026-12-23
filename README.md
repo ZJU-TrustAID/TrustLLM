@@ -10,6 +10,11 @@
     <a href="https://trustllm.trustaid.net/model/"><img src="https://img.shields.io/badge/教材网页-TrustLLM-167E82" alt="教材网页 TrustLLM"></a>
   </p>
 
+  <p>
+    <a href="LICENSE-CC-BY-NC-ND"><img src="https://img.shields.io/badge/教材-CC_BY--NC--ND_4.0-176B99" alt="教材 CC BY-NC-ND 4.0"></a>
+    <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/代码-Apache_2.0-167E82" alt="代码 Apache 2.0"></a>
+  </p>
+
   <a href="book/model/中文版/可信大模型之模型篇.pdf">
     <img src="book/model/中文版/cover.jpg" alt="《可信大模型·模型篇》中文版封面" width="260">
   </a>
@@ -63,3 +68,10 @@ python hub/start.py
 ## 勘误与反馈
 
 欢迎通过 [GitHub Issues](https://github.com/ZJU-TrustAID/TrustLLM/issues) 提交勘误或建议。反馈教材问题时，请注明章节、页码和相关原文。
+
+## 许可协议
+
+- **教材**采用 [CC BY-NC-ND 4.0（署名—非商业性使用—禁止演绎）](LICENSE-CC-BY-NC-ND) 协议。可在署名并附上协议链接的前提下，出于非商业目的分享[原版教材](book/)。本协议不允许传播改编版。
+- **配套软件**包括 Hub 和各章工具包，代码采用 [Apache License 2.0](LICENSE-APACHE) 协议，各仓库另有声明的部分除外。
+
+详见[授权范围](LICENSE)及各工具包的许可声明。第三方代码、模型和数据集遵循各自的许可协议。

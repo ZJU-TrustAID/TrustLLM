@@ -10,6 +10,11 @@
     <a href="https://trustllm.trustaid.net/model/"><img src="https://img.shields.io/badge/Book_website-TrustLLM-167E82" alt="TrustLLM book website"></a>
   </p>
 
+  <p>
+    <a href="LICENSE-CC-BY-NC-ND"><img src="https://img.shields.io/badge/Textbook-CC_BY--NC--ND_4.0-176B99" alt="Textbook CC BY-NC-ND 4.0"></a>
+    <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/Software-Apache_2.0-167E82" alt="Software Apache 2.0"></a>
+  </p>
+
   <a href="book/model/中文版/可信大模型之模型篇.pdf">
     <img src="book/model/中文版/cover.jpg" alt="Cover of Trustworthy LLM · Model, Chinese edition" width="260">
   </a>
@@ -59,3 +64,10 @@ Open <http://127.0.0.1:8680/?lang=en> and select a chapter in the sidebar. If th
 ## Errata and feedback
 
 Please use [GitHub Issues](https://github.com/ZJU-TrustAID/TrustLLM/issues) to report errors or suggest improvements. For corrections to the book, include the chapter, page number, and relevant passage.
+
+## Licensing
+
+- **Textbook** — The [textbook](book/) is licensed under [CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND). You may share unmodified copies for noncommercial purposes with attribution and a link to the license.
+- **Software** — Hub and the accompanying toolkit code are distributed under [Apache License 2.0](LICENSE-APACHE), subject to the exceptions in each repository.
+
+See the [license scope](LICENSE) and each toolkit’s notices. Third-party code, models and datasets retain their own licenses.

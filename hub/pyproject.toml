@@ -3,6 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
+license = { file = "LICENSE" }
 name = "trustllm-hub"
 version = "1.0.3"
 description = "《可信大模型》教材工具包集成前端：公共参数、章节调度、YAML 生成与执行"
