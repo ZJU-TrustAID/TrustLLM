@@ -1,6 +1,6 @@
 <div align="center">
-  <h1>Trustworthy LLM · Model</h1>
-  <strong>可信大模型 · 模型篇</strong>
+  <h1>Trustworthy LLM</h1>
+  <strong>可信大模型</strong>
   <p>Zhikun Zhang, Yunjun Gao, and coauthors</p>
   <p><a href="README.md">中文</a> · <strong>English</strong></p>
 
@@ -12,8 +12,10 @@
 
   <p>
     <a href="LICENSE-CC-BY-NC-ND"><img src="https://img.shields.io/badge/Textbook-CC_BY--NC--ND_4.0-176B99" alt="Textbook CC BY-NC-ND 4.0"></a>
-    <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/Software-Apache_2.0-167E82" alt="Software Apache 2.0"></a>
+    <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/Toolkit-Apache_2.0-167E82" alt="Toolkit Apache 2.0"></a>
   </p>
+
+  <p>The Model volume is now available. Stay tuned for <strong>Agents</strong> and <strong>Embodied AI</strong>!<br>⭐ Star this repository to find it easily when you check back for updates.</p>
 
   <a href="book/model/中文版/可信大模型之模型篇.pdf">
     <img src="book/model/中文版/cover.jpg" alt="Cover of Trustworthy LLM · Model, Chinese edition" width="260">
@@ -34,7 +36,7 @@ The book uses the size of a **whale** to illustrate the parameter scale of large
 | 2. Data Copyright Protection | 2.1 Fundamentals of Data Copyright Protection<br>2.2 Types of Dataset Watermarking<br>2.3 Training-Time Dataset Watermarks<br>2.4 Inference-Time Dataset Watermarks<br>2.5 Practice and Applications | [DataMark](https://github.com/ZJU-TrustAID/DataMark) |
 | 3. Jailbreak Attacks | 3.1 Fundamentals of Jailbreak Attacks<br>3.2 Types of Jailbreak Attacks<br>3.3 Human-Designed Jailbreaks<br>3.4 Model-Generated Jailbreaks<br>3.5 Optimization-Based Jailbreaks<br>3.6 Internal Mechanisms of Jailbreak Attacks<br>3.7 Practice and Applications | [JailLLM](https://github.com/ZJU-TrustAID/JailLLM) |
 | 4. Safety Alignment | 4.1 Fundamentals of Safety Alignment<br>4.2 Types of Safety Alignment Methods<br>4.3 Supervised Learning<br>4.4 Reinforcement Learning<br>4.5 Preference Optimization<br>4.6 A Unified Perspective and Limitations<br>4.7 Practice and Applications | [AlignLLM](https://github.com/ZJU-TrustAID/AlignLLM) |
-| 5. Layered Defenses | 5.1 A Layered Defense Framework<br>5.2 Machine Unlearning<br>5.3 Interventions During Generation<br>5.4 Safety Guardrails<br>5.5 Practice and Applications | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM) · [GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) |
+| 5. Layered Defenses | 5.1 A Layered Defense Framework<br>5.2 Machine Unlearning<br>5.3 Interventions During Generation<br>5.4 Safety Guardrails<br>5.5 Practice and Applications | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM)<br>[GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) |
 | 6. Hallucination Detection and Mitigation | 6.1 Fundamentals of Hallucinations<br>6.2 Types of Hallucination Mitigation Methods<br>6.3 Data-Level Mitigation<br>6.4 Training-Time Mitigation<br>6.5 Inference-Time Mitigation<br>6.6 Practice and Applications | [HalluLLM](https://github.com/ZJU-TrustAID/HalluLLM) |
 | 7. Tracing the Origin of Generated Content | 7.1 Fundamentals of Content Provenance<br>7.2 Types of Text Watermarking for LLMs<br>7.3 Watermarking at the Scoring Stage<br>7.4 Watermarking at the Probability Stage<br>7.5 Watermarking at the Sampling Stage<br>7.6 Multi-Bit Watermarks<br>7.7 Attacks on LLM Watermarks<br>7.8 Practice and Applications | [MarkSec](https://github.com/ZJU-TrustAID/MarkSec) |
 

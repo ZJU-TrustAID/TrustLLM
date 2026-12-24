@@ -1,6 +1,6 @@
 <div align="center">
-  <h1>可信大模型 · 模型篇</h1>
-  <strong>Trustworthy LLM · Model</strong>
+  <h1>可信大模型</h1>
+  <strong>Trustworthy LLM</strong>
   <p>张治坤、高云君 等著</p>
   <p><strong>中文</strong> · <a href="README.en.md">English</a></p>
 
@@ -12,8 +12,10 @@
 
   <p>
     <a href="LICENSE-CC-BY-NC-ND"><img src="https://img.shields.io/badge/教材-CC_BY--NC--ND_4.0-176B99" alt="教材 CC BY-NC-ND 4.0"></a>
-    <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/代码-Apache_2.0-167E82" alt="代码 Apache 2.0"></a>
+    <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/工具包-Apache_2.0-167E82" alt="工具包 Apache 2.0"></a>
   </p>
+
+  <p>《模型篇》已发布，<strong>《智能体篇》</strong>和<strong>《具身篇》</strong>敬请期待！<br>欢迎给本仓库点个 ⭐ Star，方便随时回来查看更新。</p>
 
   <a href="book/model/中文版/可信大模型之模型篇.pdf">
     <img src="book/model/中文版/cover.jpg" alt="《可信大模型·模型篇》中文版封面" width="260">
@@ -34,7 +36,7 @@
 | 第 2 章　数据版权保护 | 2.1 数据版权保护基础<br>2.2 数据集水印方法分类<br>2.3 训练时数据集水印<br>2.4 推理时数据集水印<br>2.5 实践与应用 | [DataMark](https://github.com/ZJU-TrustAID/DataMark) |
 | 第 3 章　越狱攻击 | 3.1 越狱攻击基础<br>3.2 越狱攻击方法分类<br>3.3 基于人工设计的越狱攻击<br>3.4 基于模型生成的越狱攻击<br>3.5 基于优化驱动的越狱攻击<br>3.6 越狱攻击的内部机理<br>3.7 实践与应用 | [JailLLM](https://github.com/ZJU-TrustAID/JailLLM) |
 | 第 4 章　安全对齐 | 4.1 安全对齐基础<br>4.2 安全对齐方法分类<br>4.3 监督学习<br>4.4 强化学习<br>4.5 偏好优化<br>4.6 统一与不足<br>4.7 实践与应用 | [AlignLLM](https://github.com/ZJU-TrustAID/AlignLLM) |
-| 第 5 章　多层防御 | 5.1 安全多层防御体系<br>5.2 机器遗忘<br>5.3 生成干预<br>5.4 安全护栏<br>5.5 实践与应用 | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM) · [GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) |
+| 第 5 章　多层防御 | 5.1 安全多层防御体系<br>5.2 机器遗忘<br>5.3 生成干预<br>5.4 安全护栏<br>5.5 实践与应用 | [UnlearnLLM](https://github.com/ZJU-TrustAID/UnlearnLLM)<br>[GuardLLM](https://github.com/ZJU-TrustAID/GuardLLM) |
 | 第 6 章　幻觉检测与缓解 | 6.1 幻觉基础<br>6.2 幻觉缓解方法分类<br>6.3 数据层面幻觉缓解方法<br>6.4 训练层面幻觉缓解方法<br>6.5 推理层面幻觉缓解方法<br>6.6 实践与应用 | [HalluLLM](https://github.com/ZJU-TrustAID/HalluLLM) |
 | 第 7 章　生成内容溯源 | 7.1 生成内容溯源基础<br>7.2 大语言模型文本水印分类<br>7.3 基于打分阶段的水印<br>7.4 基于概率阶段的水印<br>7.5 基于抽样阶段的水印<br>7.6 多比特水印<br>7.7 针对大语言模型水印的攻击<br>7.8 实践与应用 | [MarkSec](https://github.com/ZJU-TrustAID/MarkSec) |
 
