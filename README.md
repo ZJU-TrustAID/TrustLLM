@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>可信大模型</h1>
+  <h1><img src="assets/title-zh.svg" width="224" alt="可信大模型"></h1>
   <strong>Trustworthy LLM</strong>
   <p>张治坤、高云君 等著</p>
   <p><strong>中文</strong> · <a href="README.en.md">English</a></p>
