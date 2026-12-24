@@ -77,3 +77,14 @@ python hub/start.py
 - **配套软件**包括 Hub 和各章工具包，代码采用 [Apache License 2.0](LICENSE-APACHE) 协议，各仓库另有声明的部分除外。
 
 详见[授权范围](LICENSE)及各工具包的许可声明。第三方代码、模型和数据集遵循各自的许可协议。
+
+## 引用
+
+```bibtex
+@book{zhang2027trustworthy,
+  author = {Zhang, Zhikun and Zhang, Yuyang and Ren, Xiao and Zhang, Jiachang and Fang, Ce and Zhu, Ying and Li, Kairong and Gao, Yunjun},
+  title  = {Trustworthy Large Language Model: Model},
+  year   = {2027},
+  url    = {https://github.com/ZJU-TrustAID/TrustLLM}
+}
+```
