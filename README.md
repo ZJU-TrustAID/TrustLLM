@@ -1,5 +1,5 @@
 <div align="center">
-  <h1><img src="assets/title-zh.svg" width="224" alt="可信大模型"></h1>
+  <h1><img src="figure/title-zh.svg" width="224" alt="可信大模型"></h1>
   <strong>Trustworthy LLM</strong>
   <p>张治坤、高云君 等著</p>
   <p><strong>中文</strong> · <a href="README.en.md">English</a></p>
@@ -18,7 +18,7 @@
   <p>《模型篇》已发布，<strong>《智能体篇》</strong>和<strong>《具身篇》</strong>敬请期待！<br>欢迎给本仓库点个 ⭐ Star，方便随时回来查看更新。</p>
 
   <a href="book/model/中文版/可信大模型之模型篇.pdf">
-    <img src="book/model/中文版/cover.jpg" alt="《可信大模型·模型篇》中文版封面" width="260">
+    <img src="figure/cover.jpg" alt="《可信大模型·模型篇》中文版封面" width="260">
   </a>
 </div>
 
@@ -48,7 +48,7 @@
 
 我们为所有工具包的在线演示功能提供了一个统一入口 [TrustLLM Demo Hub](hub)。读者可以在同一页面配置模型与设备、切换章节并查看实验结果。同时，各工具包也可独立使用。读者可以进入每章节对应的工具包 github，根据 README.md 安装并使用。
 
-![TrustLLM Demo Hub 总览，包含模型与运行环境设置和七个章节工具包](hub/docs/overview.png)
+![TrustLLM Demo Hub 总览，包含模型与运行环境设置和七个章节工具包](figure/overview.png)
 
 ### 安装与启动
 
@@ -65,7 +65,7 @@ python hub/start.py
 
 打开 <http://127.0.0.1:8680>，在左侧选择章节。若工作台未自动启动，点击“启动”。首次启动时，Hub 会联网下载该章代码并安装运行环境。
 
-[Hub 使用指南](hub/README.md)
+[Hub 使用指南](hub/README.md) · [更新日志](hub/CHANGELOG.md)
 
 ## 勘误与反馈
 

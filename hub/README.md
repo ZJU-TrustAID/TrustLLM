@@ -2,7 +2,7 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-167E82)](LICENSE)
 
-> Hub 支持按需安装第 2 至 7 章的七个工具包。教材与快速入门见[仓库首页](../README.md)，发布范围见[发布结构](docs/publishing.md)。
+> Hub 支持按需安装第 2 至 7 章的七个工具包。教材与快速入门见[仓库首页](../README.md)。
 
 《可信大模型》教材各章工具包的**统一入口**：一处设置公共参数（模型、设备、随机种子），选择章节进入各自的专业前端做交互式教学实验。定位类似 llama-factory 的 LlamaBoard：hub 负责环境配置、章节服务的启停与同源反代，各章 toolkit 保持独立可用。hub 后端仍保留统一 YAML / 一次性执行接口（`POST /api/yaml`、`POST /api/runs`，可直接 CLI 复跑），但教学演示以各章前端为主，界面上不再提供这两个入口。
 

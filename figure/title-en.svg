@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="52" viewBox="0 0 432 52" lang="en">
+  <style>
+    text { fill: #1f2328; }
+    @media (prefers-color-scheme: dark) { text { fill: #f0f6fc; } }
+  </style>
+  <text x="216" y="41" text-anchor="middle" font-family="system-ui, sans-serif" font-size="40" font-weight="700">Trustworthy LLM</text>
+</svg>

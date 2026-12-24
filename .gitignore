@@ -56,3 +56,10 @@ coverage.xml
 *.bak
 *.bak-*
 *~
+
+# 本地迁移清单与旧发布模板
+/hub/docs/chapter-migration/
+/hub/docs/hub-repo-README.md
+/hub/docs/hub-repo-versions.json
+/hub/docs/hub-repo.gitignore
+/hub/docs/publishing.md

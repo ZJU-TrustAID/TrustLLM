@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>Trustworthy LLM</h1>
+  <h1><img src="figure/title-en.svg" width="432" alt="Trustworthy LLM"></h1>
   <strong>可信大模型</strong>
   <p>Zhikun Zhang, Yunjun Gao, and coauthors</p>
   <p><a href="README.md">中文</a> · <strong>English</strong></p>
@@ -18,15 +18,15 @@
   <p>The Model volume is now available. Stay tuned for <strong>Agents</strong> and <strong>Embodied AI</strong>!<br>⭐ Star this repository to find it easily when you check back for updates.</p>
 
   <a href="book/model/中文版/可信大模型之模型篇.pdf">
-    <img src="book/model/中文版/cover.jpg" alt="Cover of Trustworthy LLM · Model, Chinese edition" width="260">
+    <img src="figure/cover.jpg" alt="Cover of Trustworthy LLM · Model, Chinese edition" width="260">
   </a>
 </div>
 
-*Trustworthy LLM · Model* introduces the risks that arise when training and using large language models (LLMs). It explains how to analyze those risks, how current safeguards work, and where they fall short.
+*Trustworthy LLM · Model* is a guide to LLM safety and trustworthiness. It introduces the risks that arise when training and using large language models (LLMs). It explains how to analyze those risks, how current safeguards work, and where they fall short.
 
 The seven chapters are **LLM Fundamentals and Risks**, **Data Copyright Protection**, **Jailbreak Attacks**, **Safety Alignment**, **Layered Defenses**, **Hallucination Detection and Mitigation**, and **Tracing the Origin of Generated Content**.
 
-The book uses the size of a **whale** to illustrate the parameter scale of large language models and introduces the risks associated with model architecture, training, and inference. A **school of fish** represents the volume of data these models use, introducing the question of how dataset watermarks can reveal whether specific data was used during training or inference. The hunting behavior of a **shark** illustrates how jailbreak attacks exploit weaknesses in model safeguards through carefully crafted prompts. Interactions between **dolphins** and humans illustrate the goal of safety alignment, which uses supervised learning, reinforcement learning, and preference optimization to bring model behavior in line with human safety requirements. The shell of a **sea turtle** introduces the concept of layered defense through machine unlearning, interventions during generation, and safety guardrails. The transparency of a **jellyfish** illustrates why hallucinations can be difficult to detect and motivates methods for identifying and reducing responses that contradict facts or context. Finally, the camouflage of a **cuttlefish** illustrates the limits of attributing text by style alone and introduces the use of watermark embedding and detection to trace its origin.
+Each of the seven marine creatures on the cover represents a chapter. The book draws on their behavior and habitats to explain technical concepts. The first chapter uses the size of a **whale** to illustrate the parameter scale of **large language models** and introduces the risks associated with model architecture, training, and inference. A **school of fish** represents the volume of data these models use, introducing the question of how **dataset watermarks** can reveal whether specific data was used during training or inference. The hunting behavior of a **shark** illustrates how **jailbreak attacks** exploit weaknesses in model safeguards through carefully crafted prompts. Interactions between **dolphins** and humans illustrate the goal of **safety alignment**, which uses supervised learning, reinforcement learning, and preference optimization to bring model behavior in line with human safety requirements. The shell of a **sea turtle** introduces the concept of **layered defense** through machine unlearning, interventions during generation, and safety guardrails. The transparency of a **jellyfish** illustrates why **hallucinations** can be difficult to detect and motivates methods for identifying and reducing responses that contradict facts or context. Finally, the camouflage of a **cuttlefish** illustrates the limits of attributing text by style alone and explains how embedding and detecting **text watermarks** can help trace the origin of generated text.
 
 ## Contents
 
@@ -42,9 +42,14 @@ The book uses the size of a **whale** to illustrate the parameter scale of large
 
 ## Companion toolkits
 
-TrustLLM Hub brings all seven toolkits together in one interface. You can configure models and devices, switch between chapters, and review experiment results. Each toolkit also runs independently.
+The seven companion toolkits let you try the methods described in the book. Each toolkit supports two ways to run experiments.
 
-![TrustLLM Hub showing model and runtime settings and the seven chapter toolkits](hub/docs/overview.en.png)
+- **Command line or Python** — Run methods from the command line or import the Python package to write experiment scripts and process batches of prompts.
+- **Browser demos** — Replay preset examples or run a model live. Choose a method, adjust its parameters, and inspect the responses and results.
+
+[TrustLLM Demo Hub](hub) brings all seven toolkits’ demos together in one interface. You can configure models and devices, switch between chapters, and review experiment results. To run a toolkit independently, follow the installation and usage instructions in its repository’s README. The table above links to each repository.
+
+![TrustLLM Demo Hub showing model and runtime settings and the seven chapter toolkits](figure/overview.en.png)
 
 ### Installation and startup
 
@@ -69,7 +74,18 @@ Please use [GitHub Issues](https://github.com/ZJU-TrustAID/TrustLLM/issues) to r
 
 ## Licensing
 
-- **Textbook** — The [textbook](book/) is licensed under [CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND). You may share unmodified copies for noncommercial purposes with attribution and a link to the license.
+- **Textbook** — The [textbook](book/) is licensed under [CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND). You may share unmodified copies for noncommercial purposes with attribution and a link to the license. The license does not permit sharing adapted versions.
 - **Software** — Hub and the accompanying toolkit code are distributed under [Apache License 2.0](LICENSE-APACHE), subject to the exceptions in each repository.
 
 See the [license scope](LICENSE) and each toolkit’s notices. Third-party code, models and datasets retain their own licenses.
+
+## Citation
+
+```bibtex
+@book{zhang2027trustworthy,
+  author = {Zhang, Zhikun and Zhang, Yuyang and Ren, Xiao and Zhang, Jiachang and Fang, Ce and Zhu, Ying and Li, Kairong and Gao, Yunjun},
+  title  = {Trustworthy Large Language Model: Model},
+  year   = {2027},
+  url    = {https://github.com/ZJU-TrustAID/TrustLLM}
+}
+```
