@@ -83,7 +83,7 @@ python hub/start.py
 ```bibtex
 @book{zhang2027trustworthy,
   author = {Zhang, Zhikun and Zhang, Yuyang and Ren, Xiao and Zhang, Jiachang and Fang, Ce and Zhu, Ying and Li, Kairong and Gao, Yunjun},
-  title  = {Trustworthy Large Language Model: Model},
+  title  = {{Trustworthy Large Language Model: Model Volume}},
   year   = {2027},
   url    = {https://github.com/ZJU-TrustAID/TrustLLM}
 }
