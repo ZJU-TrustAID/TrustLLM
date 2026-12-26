@@ -1,6 +1,5 @@
 <div align="center">
   <h1><img src="figure/title-zh.svg" width="224" alt="可信大模型"></h1>
-  <strong>Trustworthy LLM</strong>
   <p>张治坤、高云君 等著</p>
   <p><strong>中文</strong> · <a href="README.en.md">English</a></p>
 
@@ -15,7 +14,7 @@
     <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/工具包-Apache_2.0-167E82" alt="工具包 Apache 2.0"></a>
   </p>
 
-  <p>《模型篇》已发布，<strong>《智能体篇》</strong>和<strong>《具身篇》</strong>敬请期待！<br>欢迎给本仓库点个 ⭐ Star，方便随时回来查看更新。</p>
+  <p>《模型篇》已发布，<strong>《智能体篇》</strong>和<strong>《具身篇》</strong>正在编写中，敬请期待！<br>欢迎给本仓库点个 ⭐ Star，方便随时回来查看更新。</p>
 
   <a href="book/model/中文版/可信大模型之模型篇.pdf">
     <img src="figure/cover.jpg" alt="《可信大模型·模型篇》中文版封面" width="260">
