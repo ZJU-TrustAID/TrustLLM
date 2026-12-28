@@ -3,7 +3,7 @@ chapter: 2
 title: 数据集水印
 toolkit: datamark
 name: DataMark   # hub 左侧目录显示的工具包名；toolkit 是内部标识（URL/接口/存储键），保持不变
-version: 1.0.2   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: DataMark 数据集水印实验台：5 类训练时水印（金丝雀记忆 / 版本对照 / 虚构知识 / 分布统计 / 触发行为）真实嵌入 → 微调可疑模型 → 论文检测，按实验配置中的 α 判定。
 

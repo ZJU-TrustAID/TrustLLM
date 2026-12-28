@@ -3,7 +3,7 @@ chapter: "5-2"
 title: 安全护栏
 toolkit: guardrail
 name: GuardLLM   # hub 左侧目录显示的工具包名；toolkit 是内部标识（URL/接口/存储键），保持不变
-version: 1.0.4   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
+version: 1.0.0   # 本章独立版本号（与根 versions.json、CHANGELOG.md 同步）
 enabled: true
 brief: 安全护栏（5-2）：YuFeng-XGuard 输入/输出护栏 + Qwen 生成的实验台（审计判定、29 类分数、判断解释）。
 
