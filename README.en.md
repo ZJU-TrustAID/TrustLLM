@@ -1,6 +1,5 @@
 <div align="center">
   <h1><img src="figure/title-en.svg" width="432" alt="Trustworthy LLM"></h1>
-  <strong>可信大模型</strong>
   <p>Zhikun Zhang, Yunjun Gao, and coauthors</p>
   <p><a href="README.md">中文</a> · <strong>English</strong></p>
 
