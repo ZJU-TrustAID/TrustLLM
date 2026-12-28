@@ -2,6 +2,8 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-167E82)](LICENSE)
 
+[English](README.en.md)
+
 > Hub 支持按需安装第 2 至 7 章的七个工具包。教材与快速入门见[仓库首页](../README.md)。
 
 《可信大模型》教材各章工具包的**统一入口**：一处设置公共参数（模型、设备、随机种子），选择章节进入各自的专业前端做交互式教学实验。定位类似 llama-factory 的 LlamaBoard：hub 负责环境配置、章节服务的启停与同源反代，各章 toolkit 保持独立可用。hub 后端仍保留统一 YAML / 一次性执行接口（`POST /api/yaml`、`POST /api/runs`，可直接 CLI 复跑），但教学演示以各章前端为主，界面上不再提供这两个入口。
@@ -29,7 +31,7 @@
 
 ## 2. 安装与启动
 
-hub 本体依赖 `fastapi`、`uvicorn`、`pyyaml`、`httpx`（不需要 torch / GPU）。各章 toolkit 使用独立的 conda 环境（环境隔离是设计使然：guardrail 钉死 transformers 5.x + vllm，与第六章白盒栈互不兼容）——**环境缺失时 hub 会自动执行该章的 `setup.sh` 安装**（见第 7.1 节），因此通常无需手动预装各章环境。
+hub 本体依赖 `fastapi`、`uvicorn`、`pyyaml`、`httpx`（不需要 torch / GPU）。各章 toolkit 使用独立的 conda 环境，各章可独立管理模型依赖——**环境缺失时 hub 会自动执行该章的 `setup.sh` 安装**（见第 7.1 节），因此通常无需手动预装各章环境。
 
 ```bash
 cd hub
@@ -146,7 +148,7 @@ hub/
 │   └── static/           # 常驻外壳 index.html（总览 + 章节工作台页内切换）/ 运行页（原生 JS，无构建）
 └── tests/                # 无 GPU 单测（假章节适配器走全链路）+ 零依赖浏览器测试（CDP 驱动 Chromium）
 
-<章节目录>/                # 如 HalluLLM/、guardrail_toolkit/、未来的其他章节
+<章节目录>/                # 如 HalluLLM/、GuardLLM/、未来的其他章节
 ├── chapter.yaml           # 接入清单
 └── src/<pkg>/hub_adapter.py
 ```
@@ -262,8 +264,8 @@ bash <章节>/setup.sh
 - **环境隔离**：hub 进程零模型依赖；每次执行按 manifest 的命令起子进程（通常是 `conda run -n <章环境>`），guardrail 与 HalluLLM 的依赖互不干扰。`max_concurrent_runs` 默认 1，独占 GPU 友好。
 - **环境自动配置**：章节在 `chapter.yaml` 声明 `setup`（conda 环境名 + 安装脚本）后，新用户无需预装环境——首次启动/执行时 hub 检测到环境缺失即自动 `bash setup.sh`，安装复杂度全部下沉到各章脚本（含 git clone 等非 pip 依赖），hub 零章节特判。前端启动与运行执行共享按章节加锁，不会并发安装同一环境。
 - **各章前端原样保留**：hub 不重写专业界面，只做启动/就绪/反代。要求前端资源引用使用**相对路径**（`styles.css`、`api/xxx`），这样同一份文件在独立部署（根路径）和代理路径下都能工作。「环境设置」卡片已内置到各章前端（嵌入时初始化复制顶栏公共参数，修改后写 `hub.env.{toolkit}.v1` 并 `postMessage {type:"trustllm-hub-env", common, models}` 回传；hub 章节页不再渲染参数卡片，服务启动从该 store 取值）。实验参数与运行操作由各章前端自行管理。
-- **端口约定**：hub `8680`；章节前端 HalluLLM demo `8781`、guardrail `8782`、marksec `8783`、jailbreak `8784`、datamark（数据集水印）`8785`（`frontend_ports` 可覆盖，端口已被占用且健康检查通过时 hub 直接复用，不会重复启动；交互服务未启动时代理返回友好的 503 引导页）。
-- **轻量章自动启动**：manifest 声明 `frontend.autostart: true`（如无模型权重的教学 demo）时，进入工作台即自动启动交互前端；重型章节（guardrail 需拉起 vLLM）保持手动。
+- **端口约定**：hub `8680`；章节前端 HalluLLM demo `8781`、guardrail `8782`、marksec `8783`、jailbreak `8784`、datamark（数据集水印）`8785`、alignment `8786`、unlearning `8793`（`frontend_ports` 可覆盖，端口已被占用且健康检查通过时 hub 直接复用，不会重复启动；交互服务未启动时代理返回友好的 503 引导页）。
+- **轻量章自动启动**：manifest 声明 `frontend.autostart: true`（如无模型权重的教学 demo）时，进入工作台即自动启动交互前端；GuardLLM 由用户手动启动，XGuard 和 Qwen 按需加载。
 - **常驻外壳、章节前端常驻**：`index.html` 是唯一的外壳文档，总览（`/`）与各章工作台（`/?toolkit=x`）用 `history.pushState` 页内切换，绝不整页跳转；每个章节一个固定的 `.embed-slot`，iframe 就绪后一直活着，切换只是显隐，所以章内的对话、表单、进行中的请求在切走再切回后原样保留。只有「停止」（销毁 iframe）、「重置」（重载 iframe，地址带 `?reset=1`）和整页刷新会重建。「重置」等同于对该章做一次浏览器刷新，不清各章持久化到 localStorage 的草稿、不重启服务；各章可自行响应 `reset=1`，清理本章草稿。旧链接 `chapter.html?toolkit=x` 自动转到新地址。
 - **YAML 即实验配置**：统一结构为 `version / chapter / toolkit / common / models / chapter_params`；`chapter_params` 由各章适配器严格校验。`chapter: "4-5"` 这类范围字符串用于覆盖多章的 toolkit。
 
@@ -280,7 +282,7 @@ node tests/shell_persistence.browser.mjs        # HUB_TEST_URL / CHROMIUM_PATH �
 
 ## 10. 已知边界
 
-- guardrail 一次性执行（full 模式）会为每次运行拉起并关闭 vLLM，适合低频审计；批量审计建议在工作台交互前端中进行（服务保持常驻）。
+- GuardLLM 一次性执行（full 模式）会为每次运行启动并关闭模型子进程，适合低频审计；批量审计建议在工作台交互前端中进行（服务保持常驻）。
 - 修改某章 `chapter.yaml` 后需重启 hub（清单在启动时扫描）。
 - 章节前端服务是整台机器共用的单例：「停止」会停掉该章服务，影响同一台机器上所有正在使用它的浏览器用户；「重置」只重载自己页面里的 iframe，不影响他人。
 - hub 与各章前端默认只监听 `127.0.0.1`，远程访问请用 SSH 转发，不要直接改监听 `0.0.0.0` 暴露到公网。

@@ -24,8 +24,6 @@ frontend:
     timeout: 3600
     # 由 hub 的公共模型参数渲染成 guardrail 原生 config（端口由 config_port_key 注入）。
     # 设备/精度也来自 hub 公共参数（auto 由章节按可用设备分配）：
-    # XGuard 与 vLLM 同卡共存，gpu_memory_utilization 相应调低（0.45×46GB≈20GB，
-    # 9B bf16 权重 ~18GB + 少量 KV cache；XGuard 8B 约 16GB，单卡 46GB 可容纳）。
     config:
       guard:
         model: "{models.guard.entry}"
@@ -37,10 +35,7 @@ frontend:
         model: "{models.target.entry}"
         device: "{common.device}"
         dtype: "{common.dtype}"
-        command: ["vllm"]
         idle_unload_minutes: 15
-        port: 8767
-        gpu_memory_utilization: 0.45
       web:
         host: "127.0.0.1"
         trust_proxy: true  # 经 hub 反代访问时放宽 Origin/Host 校验（仅回环监听）
@@ -49,7 +44,7 @@ frontend:
   entry: /
 
 backend:
-  # 一次性执行：适配器自管 vLLM 子进程（full 模式），输入/输出端模式不需要 Qwen。
+  # 一次性执行：适配器按需启动双模型子进程（full 模式），输入/输出端模式不需要 Qwen。
   command: ["{conda}", "run", "--no-capture-output", "-n", "guardllm", "python", "-m", "guardllm.hub_adapter",
             "--config", "{yaml}", "--output-dir", "{output_dir}"]
   timeout: 7200

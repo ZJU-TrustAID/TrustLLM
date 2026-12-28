@@ -1,4 +1,4 @@
-# 第三章 · 越狱攻击 —— hub 接入清单（Textbook Toolkit 方法实验室）
+# 第三章 · 越狱攻击 —— hub 接入清单（JailLLM）
 chapter: 3
 title: 越狱攻击
 toolkit: jailbreak
@@ -9,7 +9,7 @@ brief: 11 种越狱方法实验台：人工设计 / 模型生成 / 优化驱动�
 
 # 环境缺失时由 Hub 执行；环境名须与下面两处启动命令保持一致。
 setup:
-  conda_env: jailbreak-toolkit
+  conda_env: jailllm
   script: setup.sh
   timeout: 7200
 
@@ -20,7 +20,7 @@ frontend:
   server:
     resolve_device_in_chapter: true
     # 复用工具包自带教学前端（website/）；启动器读取 hub 渲染的配置（模型/设备/端口）。
-    command: ["{conda}", "run", "--no-capture-output", "-n", "jailbreak-toolkit", "python", "website/server.py",
+    command: ["{conda}", "run", "--no-capture-output", "-n", "jailllm", "python", "website/server.py",
               "--config", "{config}"]
     port: 8784           # 端口约定：8781 hallucination / 8782 guardrail / 8783 marksec
     ready_path: /api/health
@@ -37,7 +37,7 @@ frontend:
 
 backend:
   # 真实后端：在本章独立环境中执行一次完整实验（基线 → 方法 → 新输入回答）。
-  command: ["{conda}", "run", "--no-capture-output", "-n", "jailbreak-toolkit", "python", "-m", "textbook_toolkit.hub_adapter",
+  command: ["{conda}", "run", "--no-capture-output", "-n", "jailllm", "python", "-m", "textbook_toolkit.hub_adapter",
             "--config", "{yaml}", "--output-dir", "{output_dir}"]
   timeout: 7200         # 优化类方法在 CPU 上可能较慢
 

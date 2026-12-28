@@ -65,7 +65,7 @@ python hub/start.py
 
 Open <http://127.0.0.1:8680/?lang=en> and select a chapter in the sidebar. If the workspace does not open automatically, click **Start**. The first launch requires an internet connection so the Hub can download the chapter code and set up its environment.
 
-[Hub guide (Chinese)](hub/README.md) · [Changelog](hub/CHANGELOG.en.md)
+[Hub guide](hub/README.en.md) · [Changelog](hub/CHANGELOG.en.md)
 
 ## Errata and feedback
 
